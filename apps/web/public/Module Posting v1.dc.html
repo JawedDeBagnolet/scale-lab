@@ -4808,20 +4808,21 @@ class Component extends DCLogic {
       const per = this.P(c.persona); const ty = this.typeOf(c.type);
       const st = { active: ['Active', '#2dd4a8'], paused: ['En pause', '#f5b04c'], done: ['Terminée', '#8a91a8'] }[c.status];
       const co = (s.colls || []).find(k => k.id === c.coll);
-      const ratio = this.collEng(c.coll);
-      const impr = c.published * Math.round(1600 + ratio * 220); const d0 = new Date(c.start);
+      const d0 = new Date(c.start);
       const accs = c.accounts.map(id => this.acc(id)).filter(Boolean);
-      const posts = [];
-      for (let k = 0; k < 8 && accs.length; k++) {
-        const a = accs[k % accs.length]; const pk = this.collPick(co, k);
-        const pub = c.status === 'done' || k >= 2 || (c.status === 'active' && k >= 2);
-        const status = c.status === 'done' ? 'published' : k < 2 ? (c.status === 'paused' ? 'paused' : 'scheduled') : (k === 4 && c.status === 'active' ? 'error' : 'published');
-        const ts = Date.now() + (2 - k) * 5.5 * 3600e3;
-        const stc = { published: ['Publié', '#2dd4a8'], scheduled: ['Planifié', '#8db4fd'], paused: ['En pause', '#f5b04c'], error: ['Erreur', '#f4728c'] }[status];
-        const m0 = pk.media && pk.media[0] ? this.med(pk.media[0]) : null;
-        const dd = new Date(ts);
-        posts.push({ rowStyle: { display: 'grid', gridTemplateColumns: '36px minmax(0,1fr) minmax(0,1fr) 110px 70px 100px', gap: 14, alignItems: 'center', padding: '9px 14px', borderTop: k ? '1px solid rgba(255,255,255,.05)' : 'none' }, thumb: { width: 36, height: 45, borderRadius: 7, background: m0 ? this.mediaBg(m0) : 'rgba(255,255,255,.04)' }, avStyle: this.avStyle(per.color, 24, 7), ini: this.ini(a.username), username: a.username, tpl: pk.label, when: dd.getDate() + ' ' + this.MOS[dd.getMonth()] + ' · ' + this.hm(ts), reach: status === 'published' ? this.compact(900 + ((k * 7919) % 4200)) : '—', stLabel: stc[0], stStyle: this.badge(stc[1]), stDot: { width: 6, height: 6, borderRadius: 99, background: stc[1] } });
-      }
+      const campPosts = (s.posts || []).filter(p => p.camp === c.id);
+      const posts = campPosts.map((p, k) => {
+        const a = this.acc(p.acc) || { username: '?' };
+        const stMap = { pub: ['Publié', '#2dd4a8'], ok: ['Planifié', '#8db4fd'], draft: ['Brouillon', '#8a91a8'], error: ['Erreur', '#f4728c'] };
+        const stc = stMap[p.status] || (c.status === 'paused' ? ['En pause', '#f5b04c'] : stMap.ok);
+        const m0 = p.media && p.media[0] ? this.med(p.media[0]) : null;
+        const dd = new Date(p.date);
+        return { rowStyle: { display: 'grid', gridTemplateColumns: '36px minmax(0,1fr) minmax(0,1fr) 110px 70px 100px', gap: 14, alignItems: 'center', padding: '9px 14px', borderTop: k ? '1px solid rgba(255,255,255,.05)' : 'none' }, thumb: { width: 36, height: 45, borderRadius: 7, background: m0 ? this.mediaBg(m0) : 'rgba(255,255,255,.04)' }, avStyle: this.avStyle(per.color, 24, 7), ini: this.ini(a.username), username: a.username, tpl: p.caption ? 'Caption #' + (campPosts.indexOf(p) + 1) : '—', when: dd.getDate() + ' ' + this.MOS[dd.getMonth()] + ' · ' + this.hm(p.date), reach: p.status === 'pub' && p.pubAt ? this.compact(p.reach || 0) : '—', stLabel: stc[0], stStyle: this.badge(stc[1]), stDot: { width: 6, height: 6, borderRadius: 99, background: stc[1] } };
+      });
+      const pubCount = campPosts.filter(p => p.status === 'pub').length;
+      const totalReach = campPosts.reduce((s, p) => s + (p.reach || 0), 0);
+      const totalImpr = campPosts.reduce((s, p) => s + (p.impr || 0), 0);
+      const avgEng = pubCount ? campPosts.filter(p => p.status === 'pub').reduce((s, p) => s + (p.eng || 0), 0) / pubCount : 0;
       const patchC = p => this.setState(x => ({ camps: x.camps.map(y => y.id === c.id ? { ...y, ...p } : y) }));
       const commit = () => { const v = (this.state.cdNameEdit || '').trim(); if (this.state.cdNameEdit == null) return; if (v && v !== c.name) { patchC({ name: v }); this.toastMsg('Campagne renommée'); } this.setState({ cdNameEdit: null }); };
       const icons = ['rocket-launch', 'lightning', 'fire', 'sun-horizon', 'moon-stars', 'coffee', 'heart', 'sparkle', 'target', 'megaphone-simple', 'flag', 'crown', 'barbell', 'airplane-tilt', 'camera', 'music-notes', 'leaf', 'star'];
@@ -4839,7 +4840,7 @@ class Component extends DCLogic {
         cdInner: { width: 'min(960px,100%)', maxHeight: 'calc(100vh - 48px)', overflowY: 'auto', overscrollBehavior: 'contain', borderRadius: 22, padding: '22px 26px 26px', display: 'flex', flexDirection: 'column', gap: 20, ...this.glassPanel() },
         cd: { icon: c.icon, name: c.name, sub: 'Depuis le ' + d0.getDate() + ' ' + this.MO[d0.getMonth()] + ' · ' + per.name + ' · ' + this.platLabel(c.plat) + ' ' + ty.label, stLabel: st[0], stStyle: this.badge(st[1]), stDot: { width: 6, height: 6, borderRadius: 99, background: st[1] }, canPause: c.status === 'active', canResume: c.status !== 'active' },
         cdPause: () => setSt('paused'), cdResume: () => setSt('active'), cdKill: () => this.setState({ confirm: { ids: [c.id] } }),
-        cdStats: [{ label: 'Publications', value: c.published, sub: 'sur ' + c.planned + ' prévues' }, { label: 'Impressions', value: this.compact(impr), sub: 'cumulées' }, { label: 'Reach', value: this.compact(Math.round(impr * .63)), sub: 'comptes uniques' }, { label: 'Engagement', value: ratio.toFixed(1).replace('.', ',') + ' %', sub: 'moyen par post' }],
+        cdStats: [{ label: 'Publications', value: pubCount, sub: 'sur ' + campPosts.length + ' prévues' }, { label: 'Impressions', value: this.compact(totalImpr), sub: 'cumulées' }, { label: 'Reach', value: this.compact(totalReach), sub: 'comptes uniques' }, { label: 'Engagement', value: avgEng.toFixed(1).replace('.', ',') + ' %', sub: 'moyen par post' }],
         cdInfo: [{ icon: c.mode === 'rotation' ? 'ph ph-arrows-clockwise' : 'ph ph-brain', label: 'Mode', value: c.mode === 'rotation' ? 'Rotation' : 'Intelligent' }, { icon: 'ph ph-clock', label: 'Fenêtre', value: this.fmtHM(c.fromM != null ? c.fromM : c.from * 60) + ' – ' + ((c.toM != null ? c.toM : c.to * 60) >= 1440 ? '24:00' : this.fmtHM(c.toM != null ? c.toM : c.to * 60)) }, { icon: 'ph ph-repeat', label: 'Fréquence', value: c.freq + ' / jour / compte' }, { icon: 'ph ph-timer', label: 'Délai entre comptes', value: this.fmtDelay(c.delay != null ? c.delay : 2) }, { icon: 'ph ph-arrows-down-up', label: 'Session feed', value: c.feed ? this.feedLabel(c.feed) : 'Non' }, { icon: 'ph ph-device-mobile', label: 'Comptes', value: String(c.accounts.length) }, { icon: 'ph ph-stack', label: 'Collection', value: co ? co.name : '—' }],
         cdPosts: posts
       });
