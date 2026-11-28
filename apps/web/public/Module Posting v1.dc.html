@@ -2661,7 +2661,7 @@ class Component extends DCLogic {
     const caps = this.caps();
     return rows.map(r => ({ id: r[0], name: r[1], persona: r[2], plat: r[3], type: r[4], caption: caps[r[2]][r[5]], ready: r[6], uses: r[7], ratio: r[8], media: this.lib(r[2], r[3], r[4]).slice(0, r[9]), sounds: r[10], variants: [], sound: (r[10] || [])[0] || null, updated: r[12], lang: r[13], fc: r[0] === 't1' ? '#fitnessfr #gainage #routine' : '', stats: r[7] ? { posts: r[7], impr: r[7] * (1500 + r[8] * 210), reach: Math.round(r[7] * (1500 + r[8] * 210) * .62), eng: r[8] } : null }));
   }
-  seedCamps() { if (this._isLive()) { const SD = window.SCALE_DATA || {}; return SD.campaigns.map(c => ({ id: c.id, name: c.name, persona: c.persona, plat: c.plat || 'ig', type: c.type || 'engagement', status: c.status || 'active', startAt: null, endAt: null, scenarios: c.scenarios || [], coll: null, tone: '', freq: { mode: 'auto', n: 3, unit: 'j' }, accs: SD.accounts.filter(a => a.persona === c.persona && a.plat === (c.plat || 'ig')).map(a => a.id) })); }
+  seedCamps() { if (this._isLive()) { const SD = window.SCALE_DATA || {}; return SD.campaigns.map(c => { const pl = c.planning || {}; return { id: c.id, name: c.name, icon: c.icon ? ('ph ph-' + c.icon) : 'ph ph-flag', persona: c.persona, plat: c.plat || 'ig', type: pl.type || c.type || 'reel', ptype: c.post_type || pl.type || c.type || 'reel', status: c.status || 'active', mode: pl.mode || 'rotation', start: c.created ? new Date(c.created).getTime() : Date.now(), coll: c.collection_id || null, accounts: Array.isArray(c.accounts) ? c.accounts : SD.accounts.filter(a => a.persona === c.persona && a.plat === (c.plat || 'ig')).map(a => a.id), from: pl.from || 8, to: pl.to || 22, fromM: pl.fromM != null ? pl.fromM : (pl.from || 8) * 60, toM: pl.toM != null ? pl.toM : (pl.to || 22) * 60, freq: pl.freq || 2, delay: pl.delay || 2, feed: pl.feed || null, published: c.post_count || 0, planned: 0, scenarios: c.scenarios || [] }; }); }
     const T = this.today0();
     const ids = (p, pl) => this.accounts().filter(a => a.persona === p && a.plat === pl).map(a => a.id);
     return [
@@ -3143,7 +3143,7 @@ class Component extends DCLogic {
     const colM = s.campMetric || 0; const rowM = s.campMetricRow || {};
     const campStat = c => { const ratio = this.collEng(c.coll); const pp = Math.round(1600 + ratio * 220); return c.published ? [this.compact(c.published * pp), this.compact(pp), ratio.toFixed(1).replace('.', ',') + ' %'] : ['0', '—', '—']; };
     const campRows = s.camps.map((c, i) => {
-      const per = this.P(c.persona); const t = this.typeOf(c.type); const st = campSt[c.status]; const d = new Date(c.start);
+      const per = this.P(c.persona); const t = this.typeOf(c.ptype || c.type) || { id: c.type, label: c.type || '—', mode: 0, plat: c.plat }; const st = campSt[c.status] || campSt.active; const d = new Date(c.start || Date.now());
       const mi = rowM[c.id] != null ? rowM[c.id] : colM; const sv = campStat(c);
       return { click: () => kill ? this.setState(x => ({ sel: { ...x.sel, [c.id]: !x.sel[c.id] } })) : this.setState({ campOpen: c.id }), selected: !!s.sel[c.id], checkStyle: this.cb(!!s.sel[c.id], true), rowStyle: { display: 'grid', gridTemplateColumns: campCols, gap: 16, alignItems: 'center', padding: '14px 18px', cursor: 'pointer', borderTop: '1px solid rgba(255,255,255,.05)' }, icon: c.icon, name: c.name, modeIcon: c.mode === 'rotation' ? 'ph ph-arrows-clockwise' : 'ph ph-brain', modeLabel: c.mode === 'rotation' ? 'Rotation' : 'Intelligent', since: d.getDate() + ' ' + this.MOS[d.getMonth()], pDot: this.dot(per.color, 8), pName: per.name, platIcon: this.platIcon(c.plat), typeLabel: t.label, nAcc: c.accounts.length + ' compte' + (c.accounts.length > 1 ? 's' : ''), ...(() => { const nb = c.status === 'active' ? c.accounts.filter(id => this.blkAcc(id)).length : 0; return { hasBlk: nb > 0, blkLabel: nb + ' bloqué' + (nb > 1 ? 's' : ''), blkTitle: c.accounts.filter(id => this.blkAcc(id)).map(id => '@' + this.acc(id).username + ' · ' + this.blkAcc(id).label).join('\n') + '\nAucune publication pour ces comptes tant qu\'ils sont indisponibles' }; })(), nTpl: ((s.colls || []).find(k => k.id === c.coll) || { name: 'Aucune collection' }).name, statValue: sv[mi], statLabel: MET[mi], statLabelStyle: { fontSize: 11, whiteSpace: 'nowrap', color: mi !== colM ? '#cbd5e1' : '#5b6175', fontWeight: mi !== colM ? 600 : 500 },
         statNext: e => { e.stopPropagation(); this.setState(x => ({ campMetricRow: { ...(x.campMetricRow || {}), [c.id]: (mi + 1) % 3 } })); }, stLabel: st[0], stStyle: this.badge(st[1]), stDot: { width: 6, height: 6, borderRadius: 99, background: st[1] } };
@@ -4805,7 +4805,7 @@ class Component extends DCLogic {
 
     const c = s.campOpen && s.camps.find(x => x.id === s.campOpen);
     if (c) {
-      const per = this.P(c.persona); const ty = this.typeOf(c.type);
+      const per = this.P(c.persona); const ty = this.typeOf(c.ptype || c.type) || { id: c.type, label: c.type || '—', mode: 0, plat: c.plat };
       const st = { active: ['Active', '#2dd4a8'], paused: ['En pause', '#f5b04c'], done: ['Terminée', '#8a91a8'] }[c.status];
       const co = (s.colls || []).find(k => k.id === c.coll);
       const d0 = new Date(c.start);
