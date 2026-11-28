@@ -51,6 +51,9 @@ class Collection(Base):
     post_type: Mapped[str | None] = mapped_column(String(20))  # post, story, reel
     captions: Mapped[list | None] = mapped_column(JSONB, default=list)
     media_ids: Mapped[list | None] = mapped_column(JSONB, default=list)
+    audio: Mapped[list | None] = mapped_column(JSONB, default=list)
+    items: Mapped[list | None] = mapped_column(JSONB, default=list)
+    media_mode: Mapped[str | None] = mapped_column(String(10), default="seq")  # seq, random
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )

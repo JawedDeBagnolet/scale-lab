@@ -14,6 +14,9 @@ class CollectionBase(BaseModel):
     post_type: str | None = Field(default=None, max_length=20)
     captions: list | None = None
     media_ids: list | None = None
+    audio: list | None = None
+    items: list | None = None
+    media_mode: str | None = None
 
 
 class CollectionCreate(CollectionBase):
@@ -28,6 +31,9 @@ class CollectionUpdate(BaseModel):
     post_type: str | None = Field(default=None, max_length=20)
     captions: list | None = None
     media_ids: list | None = None
+    audio: list | None = None
+    items: list | None = None
+    media_mode: str | None = None
 
 
 class CollectionOut(CollectionBase):

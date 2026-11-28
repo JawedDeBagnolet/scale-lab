@@ -3567,12 +3567,12 @@ class Component extends DCLogic {
     const media = !pick ? [] : g ? g.media.slice() : [pick];
     const aud = co.audio || []; return { label: 'Caption #' + (k % nc + 1), caption: cap ? cap.text : '', media, sound: aud.length ? aud[k % aud.length] : null };
   }
-  updColl(id, fn) { this.setState(x => { const newColls = x.colls.map(c => c.id === id ? { ...fn(c), updated: 0 } : c); const upd = newColls.find(c => c.id === id); const SD = window.SCALE_DATA; if (SD && SD._live && upd) { SD.apiPatch('/posting/collections/' + id, { name: upd.name, collection_type: upd.type, persona_id: upd.persona || null, plateforme: upd.plat, post_type: upd.ptype, captions: upd.captions || null, media_ids: upd.media || null }); } return { colls: newColls }; }); }
+  updColl(id, fn) { this.setState(x => { const newColls = x.colls.map(c => c.id === id ? { ...fn(c), updated: 0 } : c); const upd = newColls.find(c => c.id === id); const SD = window.SCALE_DATA; if (SD && SD._live && upd) { SD.apiPatch('/posting/collections/' + id, { name: upd.name, collection_type: upd.type, persona_id: upd.persona || null, plateforme: upd.plat, post_type: upd.ptype, captions: upd.captions || null, media_ids: upd.media || null, audio: upd.audio || null, items: upd.items || null, media_mode: upd.mediaMode || null }); } return { colls: newColls }; }); }
   dupColl(c) {
     const id = 'col' + Date.now(); const z = () => ({ posted: 0, impr: 0, eng: 0 });
     const copy = { ...JSON.parse(JSON.stringify(c)), id, name: c.name + ' (copie)', updated: 0, created: 0 };
     copy.items = copy.items.map((i, j) => ({ ...i, id: 'i' + id + j, stats: z() })); copy.captions = copy.captions.map((k, j) => ({ ...k, id: 'k' + id + j, stats: z() }));
-    const SD = window.SCALE_DATA; if (SD && SD._live) { const res = SD.apiPost('/posting/collections', { name: copy.name, collection_type: copy.type, persona_id: copy.persona || null, plateforme: copy.plat, post_type: copy.ptype, captions: copy.captions || null, media_ids: copy.media || null }); if (res && res.id) copy.id = res.id; }
+    const SD = window.SCALE_DATA; if (SD && SD._live) { const res = SD.apiPost('/posting/collections', { name: copy.name, collection_type: copy.type, persona_id: copy.persona || null, plateforme: copy.plat, post_type: copy.ptype, captions: copy.captions || null, media_ids: copy.media || null, audio: copy.audio || null, items: copy.items || null, media_mode: copy.mediaMode || null }); if (res && res.id) copy.id = res.id; }
     this.setState(x => ({ colls: [copy].concat(x.colls) })); this.toastMsg('Collection dupliquée · ' + copy.name);
   }
   openNewColl() { this.setState({ newColl: { name: '', type: 'variable', persona: null, plat: 'ig', ptype: 'reel' } }); }
