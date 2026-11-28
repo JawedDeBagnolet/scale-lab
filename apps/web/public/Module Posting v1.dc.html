@@ -1033,22 +1033,6 @@ select option { background: #151827; color: #e8eaf3; }
 <div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{ typeChips }}" as="c" hint-placeholder-count="3"><div onClick="{{ c.go }}" style="{{ c.style }}"><i class="{{ c.icon }}" style="font-size:15px"></i>{{ c.label }}</div></sc-for></div>
 </div>
 <sc-if value="{{ needsMedia }}">
-<sc-if value="{{ edIsStory }}">
-<div>
-<div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px"><span style="font-size:11.5px;font-weight:500;color:#8a91a8">Template de story</span><sc-if value="{{ edStoryTplSel }}"><span style="font-size:11px;color:#7c6cf6;font-weight:500">{{ edStoryTplName }}</span></sc-if></div>
-<sc-if value="{{ edStoryTplSel }}">
-<div style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;border:1px solid rgba(124,108,246,.5);background:rgba(124,108,246,.08)">
-<div style="{{ edStoryTplThumb }}"><div style="{{ edStoryTplStage }}"><sc-for list="{{ edStoryTplEls }}" as="el" hint-placeholder-count="2"><div style="{{ el.wrap }}"><sc-if value="{{ el.isText }}"><div style="{{ el.textStyle }}">{{ el.text }}</div></sc-if><sc-if value="{{ el.isPill }}"><div style="{{ el.pillStyle }}"><i class="{{ el.icon }}" style="font-size:16px"></i>{{ el.text }}</div></sc-if></div></sc-for></div></div>
-<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:500;color:#f2f3fa">{{ edStoryTplName }}</div><div style="font-size:11.5px;color:#8a91a8;margin-top:2px">{{ edStoryTplMeta }}</div></div>
-<span onClick="{{ openStoryPicker }}" title="Changer de template" style="height:30px;padding:0 11px;border-radius:8px;display:flex;align-items:center;font-size:12px;color:#c5c9d8;cursor:pointer" style-hover="background:rgba(255,255,255,.06)">Changer</span>
-</div>
-</sc-if>
-<sc-if value="{{ edStoryTplNone }}">
-<div onClick="{{ openStoryPicker }}" style="display:flex;align-items:center;justify-content:center;gap:9px;height:48px;border-radius:12px;border:1px dashed rgba(255,255,255,.18);color:#aab0c5;font-size:12.5px;font-weight:500;cursor:pointer" style-hover="border-color:rgba(148,163,184,.55);color:#f2f3fa;background:rgba(255,255,255,.03)"><i class="ph ph-film-strip" style="font-size:16px"></i>Choisir depuis les templates</div>
-</sc-if>
-</div>
-</sc-if>
-<sc-if value="{{ edNotStory }}">
 <div>
 <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px"><span style="font-size:11.5px;font-weight:500;color:#8a91a8">Médias</span><span style="font-size:11px;color:#5b6175">{{ mediaHint }}</span></div>
 <sc-if value="{{ mvShow }}">
@@ -1074,7 +1058,6 @@ select option { background: #151827; color: #e8eaf3; }
 </div>
 </sc-if>
 </div>
-</sc-if>
 </sc-if>
 <sc-if value="{{ isPostReel }}">
 <div>
@@ -1233,17 +1216,6 @@ select option { background: #151827; color: #e8eaf3; }
 <div style="display:flex;gap:3px"><span style="flex:1;height:2px;border-radius:2px;background:rgba(255,255,255,.9)"></span><span style="flex:1;height:2px;border-radius:2px;background:rgba(255,255,255,.35)"></span></div>
 <div style="display:flex;align-items:center;gap:8px"><span style="{{ pvAvIg }}">{{ pvIni }}</span><span style="font-size:12px;font-weight:600;color:#ffffff">{{ pvUser }}</span><span style="font-size:11.5px;color:rgba(255,255,255,.7)">{{ pvTime }}</span></div>
 </div>
-<sc-if value="{{ pvStoryTplEls }}"><div style="{{ pvStoryTplStage }}"><sc-for list="{{ pvStoryTplEls }}" as="el" hint-placeholder-count="2"><div style="{{ el.wrap }}">
-<sc-if value="{{ el.isText }}"><div style="{{ el.textStyle }}">{{ el.text }}</div></sc-if>
-<sc-if value="{{ el.isMusic }}"><sc-if value="{{ el.m.card }}"><div style="{{ el.m.cardStyle }}"><div style="{{ el.m.coverSm }}"></div><div style="{{ el.m.cardTx }}"><div style="{{ el.m.cardTi }}">{{ el.m.title }}</div><div style="{{ el.m.cardAr }}">{{ el.m.artist }}</div></div></div></sc-if><sc-if value="{{ el.m.label }}"><div style="{{ el.m.labelStyle }}"><div style="{{ el.m.labelSq }}"><i class="ph-fill ph-music-notes" style="{{ el.m.labelSqIcon }}"></i></div><div style="{{ el.m.labelTx }}"><span style="{{ el.m.labelNm }}">{{ el.m.title }}</span></div></div></sc-if><sc-if value="{{ el.m.cover }}"><div style="display:flex;flex-direction:column;align-items:center"><div style="{{ el.m.coverLg }}"></div><div style="{{ el.m.coverTi }}">{{ el.m.title }}</div><div style="{{ el.m.coverAr }}">{{ el.m.artist }}</div></div></sc-if><sc-if value="{{ el.m.vinyl }}"><div style="display:flex;flex-direction:column;align-items:center"><div style="{{ el.m.vinylDisc }}"><div style="{{ el.m.vinylLabel }}"></div></div><div style="{{ el.m.vinylTi }}">{{ el.m.title }}</div><div style="{{ el.m.vinylAr }}">{{ el.m.artist }}</div></div></sc-if><sc-if value="{{ el.m.disc }}"><div style="display:flex;flex-direction:column;align-items:center"><div style="{{ el.m.discOuter }}"><div style="{{ el.m.discCover }}"></div><div style="{{ el.m.discHub }}"></div></div><div style="{{ el.m.discTi }}">{{ el.m.title }}</div><div style="{{ el.m.discAr }}">{{ el.m.artist }}</div></div></sc-if><sc-if value="{{ el.m.lyrics }}"><div style="display:flex;flex-direction:column;align-items:center;gap:6px;max-width:250px;white-space:normal"><sc-if value="{{ el.m.bloc }}"><div style="display:flex;flex-wrap:wrap;gap:4px"><sc-for list="{{ el.m.blocWords }}" as="w" hint-placeholder-count="4"><span style="{{ w.style }}">{{ w.t }}</span></sc-for></div></sc-if><sc-if value="{{ el.m.machine }}"><div style="display:flex;flex-direction:column"><sc-for list="{{ el.m.machineLines }}" as="ln" hint-placeholder-count="2"><span style="{{ ln.style }}">{{ ln.t }}</span></sc-for></div></sc-if><sc-if value="{{ el.m.fort }}"><div style="display:flex;flex-direction:column;align-items:center"><sc-for list="{{ el.m.fortLines }}" as="ln" hint-placeholder-count="2"><span style="{{ ln.style }}">{{ ln.t }}</span></sc-for></div></sc-if><sc-if value="{{ el.m.karaoke }}"><div style="display:flex;flex-direction:column;align-items:center"><sc-for list="{{ el.m.karaokeLines }}" as="ln" hint-placeholder-count="2"><span style="{{ ln.style }}">{{ ln.t }}</span></sc-for></div></sc-if><div style="{{ el.m.tagStyle }}"><i class="ph-fill ph-music-notes" style="font-size:11px"></i><span style="white-space:nowrap">{{ el.m.title }} · {{ el.m.artist }}</span></div></div></sc-if></sc-if>
-<sc-if value="{{ el.isPill }}"><div style="{{ el.pillStyle }}"><i class="{{ el.icon }}" style="font-size:16px"></i>{{ el.text }}</div></sc-if>
-<sc-if value="{{ el.isLink }}"><div style="{{ el.linkStyle }}"><i class="ph ph-link" style="{{ el.linkIcon }}"></i>{{ el.text }}</div></sc-if>
-<sc-if value="{{ el.isLocation }}"><sc-if value="{{ el.isLocPill }}"><div style="{{ el.locStyle }}"><i class="ph-fill ph-map-pin" style="{{ el.locIcon }}"></i>{{ el.text }}</div></sc-if><sc-if value="{{ el.isLocMap }}"><div style="{{ el.locMapStyle }}"><i class="ph-fill ph-map-pin" style="font-size:24px;color:#6e3bef"></i></div></sc-if><sc-if value="{{ el.isLocFrame }}"><div style="{{ el.locFrameStyle }}"><div style="{{ el.locFrameName }}">{{ el.text }}</div><div style="{{ el.locFrameCoords }}">48,8772° N; 2,4679° E</div></div></sc-if></sc-if>
-<sc-if value="{{ el.isPoll }}"><div style="{{ el.pollWrap }}"><div style="{{ el.pollHead }}">{{ el.text }}</div><div style="{{ el.pollBody }}"><sc-for list="{{ el.pollOptList }}" as="po" hint-placeholder-count="2"><div style="{{ po.style }}">{{ po.label }}</div></sc-for></div></div></sc-if>
-<sc-if value="{{ el.isQuestion }}"><div style="{{ el.qCard }}"><div style="{{ el.qAvatar }}"><div style="{{ el.qAvatarInner }}"></div></div><div style="{{ el.qHead }}">{{ el.text }}</div><div style="{{ el.qField }}">Entrez quelque chose…</div></div></sc-if>
-<sc-if value="{{ el.isCountdown }}"><div style="{{ el.cdCard }}"><div style="font-size:13px;font-weight:800;text-align:center">{{ el.text }}</div><div style="font-size:24px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums;margin-top:6px;letter-spacing:.02em">02 : 14 : 36</div></div></sc-if>
-<sc-if value="{{ el.isSlider }}"><div style="width:220px;padding:16px;border-radius:20px;background:#ffffff;box-shadow:0 6px 24px rgba(0,0,0,.3)"><div style="font-size:16px;font-weight:800;color:#16171f;text-align:center">{{ el.text }}</div><div style="position:relative;height:6px;border-radius:99px;margin:20px 6px 8px;background:#e7e7ec"><div style="{{ el.barStyle }}"></div><i class="ph-fill ph-heart" style="{{ el.knobStyle }}"></i></div></div></sc-if>
-</div></sc-for></div></sc-if>
 <div style="position:absolute;left:12px;right:12px;bottom:14px;display:flex;align-items:center;gap:10px"><span style="flex:1;height:38px;border-radius:99px;border:1px solid rgba(255,255,255,.55);display:flex;align-items:center;padding:0 14px;font-size:12px;color:rgba(255,255,255,.85)">Envoyer un message</span><i class="ph ph-heart" style="font-size:22px;color:#ffffff"></i><i class="ph ph-paper-plane-tilt" style="font-size:22px;color:#ffffff"></i></div>
 </sc-if>
 <sc-if value="{{ pvIsReel }}">
@@ -2317,37 +2289,6 @@ select option { background: #151827; color: #e8eaf3; }
 </div>
 </sc-if>
 
-<sc-if value="{{ spkOpen }}">
-<div onClick="{{ spkCancel }}" style="{{ spkOuter }}">
-<div onClick="{{ stopProp }}" data-modal-scroll="1" style="{{ spkInner }}">
-<div style="display:flex;align-items:center;justify-content:space-between;gap:16px">
-<div style="font-size:18px;font-weight:600;color:#f2f3fa">Templates de story</div>
-<span onClick="{{ spkCancel }}" style="width:34px;height:34px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#8a91a8;cursor:pointer;border:1px solid rgba(255,255,255,.08)" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa"><i class="ph ph-x" style="font-size:16px"></i></span>
-</div>
-<sc-if value="{{ spkEmpty }}"><div style="padding:48px 20px;text-align:center"><i class="ph ph-film-strip" style="font-size:28px;color:#5b6175"></i><div style="font-size:13px;color:#8a91a8;margin-top:10px">Aucun template disponible pour cette persona</div><div style="font-size:12px;color:#5b6175;margin-top:4px">Crée des templates dans le Story Builder</div></div></sc-if>
-<sc-if value="{{ spkHas }}">
-<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px">
-<sc-for list="{{ spkItems }}" as="st" hint-placeholder-count="6">
-<div onClick="{{ st.pick }}" style="{{ st.wrap }}" style-hover="border-color:rgba(124,108,246,.7);box-shadow:0 0 16px rgba(124,108,246,.25)">
-<div style="{{ st.stage }}"><sc-for list="{{ st.els }}" as="el" hint-placeholder-count="1"><div style="{{ el.wrap }}"></div></sc-for></div>
-<div style="position:absolute;left:8px;right:8px;top:8px;display:flex;align-items:center;gap:5px"><span style="{{ st.avStyle }}"></span><span style="font-size:9px;font-weight:600;color:#ffffff">{{ st.username }}</span></div>
-<div style="position:absolute;bottom:0;left:0;right:0;padding:8px 10px;background:linear-gradient(transparent,rgba(8,9,16,.88))">
-<div style="font-size:11px;font-weight:600;color:#f2f3fa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ st.name }}</div>
-<div style="font-size:10px;color:rgba(255,255,255,.6);margin-top:2px">{{ st.meta }}</div>
-</div>
-</div>
-</sc-for>
-</div>
-</sc-if>
-<div style="display:flex;align-items:center;gap:10px;padding-top:4px">
-<span style="font-size:12px;color:#8a91a8">{{ spkCount }}</span>
-<span style="flex:1"></span>
-<div onClick="{{ spkCancel }}" style="height:40px;padding:0 16px;border-radius:10px;border:1px solid rgba(255,255,255,.1);display:flex;align-items:center;color:#c5c9d8;font-size:13px;font-weight:500;cursor:pointer" style-hover="background:rgba(255,255,255,.05);color:#f2f3fa">Annuler</div>
-</div>
-</div>
-</div>
-</sc-if>
-
 <sc-if value="{{ auOpen }}">
 <div onClick="{{ auCancel }}" style="{{ auOuter }}">
 <div onClick="{{ stopProp }}" data-modal-scroll="1" style="{{ auInner }}">
@@ -2430,7 +2371,7 @@ class Component extends DCLogic {
   TYPES = { th: [['th_text', 'Thread (texte)', 0], ['th_media', 'Thread + médias', 2], ['pfp', 'Photo de profil', 2]], ig: [['reel', 'Reel', 1], ['car', 'Post / Carousel', 2], ['story', 'Story', 1], ['pfp', 'Photo de profil', 2]], x: [['tw', 'Tweet', 0], ['tw_img', 'Tweet + médias', 2], ['pfp', 'Photo de profil', 2]] };
   LIMIT = { th: 500, ig: 2200, x: 280 };
   MAXM = { th_media: 20, car: 20, tw_img: 4 };
-  state = { tab: 'pub', navCollapsed: false, q: '', pubStatus: 'all', pubPlat: 'all', pubOrigin: 'all', openBatch: {}, menu: null, posts: this.seedPosts(), tpls: this.seedTpls(), camps: this.seedCamps(), ed: null, sched: null, picker: null, audio: null, wiz: null, campOpen: null, kill: false, sel: {}, confirm: null, toast: null, tplPersona: 'all', tplPlat: 'all', tplSort: 'recent', accMenu: false, accQ: '', playing: null, pvRaw: false, liked: { s2: true, s5: true, s9: true }, mediaSub: 'medias', mPath: [], extraMedia: [], delMedia: {}, upload: null, aiDesc: null, descs: this.seedDescs(), sTab: 'trend', sQ: '', sSort: 'default', sPage: 0, sSearched: false, sndMenu: null, storySub: 'templates', plans: this.seedPlans(), planEd: null, routines: this.seedRoutines(), rtPersona: (this.pers()[0] || {}).id || 'lea', rtSel: null, bdPersona: 'all', bdJitter: 20, bdDay: 0, storyTpls: this.seedStories(), story: null, storyLoad: false, colls: this.seedColls(), collView: null, collPersona: 'all', collPlat: 'all', collType: 'all', coSort: 'score', coBulk: null, coNewCap: '', coEditCap: null, newColl: null, itemEd: null, groups: this.seedGroups(), grouping: null, hoverGroup: null, coHover: null, genIds: {}, dockQ: [], dockOpen: false, dockDismissed: true, storyPicker: null };
+  state = { tab: 'pub', navCollapsed: false, q: '', pubStatus: 'all', pubPlat: 'all', pubOrigin: 'all', openBatch: {}, menu: null, posts: this.seedPosts(), tpls: this.seedTpls(), camps: this.seedCamps(), ed: null, sched: null, picker: null, audio: null, wiz: null, campOpen: null, kill: false, sel: {}, confirm: null, toast: null, tplPersona: 'all', tplPlat: 'all', tplSort: 'recent', accMenu: false, accQ: '', playing: null, pvRaw: false, liked: { s2: true, s5: true, s9: true }, mediaSub: 'medias', mPath: [], extraMedia: [], delMedia: {}, upload: null, aiDesc: null, descs: this.seedDescs(), sTab: 'trend', sQ: '', sSort: 'default', sPage: 0, sSearched: false, sndMenu: null, storySub: 'templates', plans: this.seedPlans(), planEd: null, routines: this.seedRoutines(), rtPersona: (this.pers()[0] || {}).id || 'lea', rtSel: null, bdPersona: 'all', bdJitter: 20, bdDay: 0, storyTpls: this.seedStories(), story: null, storyLoad: false, colls: this.seedColls(), collView: null, collPersona: 'all', collPlat: 'all', collType: 'all', coSort: 'score', coBulk: null, coNewCap: '', coEditCap: null, newColl: null, itemEd: null, groups: this.seedGroups(), grouping: null, hoverGroup: null, coHover: null, genIds: {}, dockQ: [], dockOpen: false, dockDismissed: true };
   STK = {
     text: ['text-t', 'Texte', 'Texte', 'Ton texte ici', '#ffffff'], mention: ['at', 'Mention', 'Mention', '@', '#8b7cf6'],
     link: ['link', 'Lien', 'Lien', 'lien.bio', '#5b8def'], poll: ['chart-bar-horizontal', 'Sondage', 'Sondage', 'Plutôt matin ou soir ?', '#8b7cf6'],
@@ -3090,7 +3031,7 @@ class Component extends DCLogic {
     setTimeout(() => { const c = document.querySelector('.dc-main-scroll, main, [style*="overflow-y"]'); if (c) c.addEventListener('scroll', this._mediaScroll, { passive: true }); }, 200);
     this._key = e => {
       if (e.key !== 'Escape') return; const s = this.state;
-      if (s.cdNameEdit != null) this.setState({ cdNameEdit: null }); else if (s.cdIconOpen) this.setState({ cdIconOpen: false }); else if (s.wiz && s.wiz.timeOpen) this.setState(x => ({ wiz: { ...x.wiz, timeOpen: null } })); else if (s.grouping && !s.picker && !s.confirm) this.setState({ grouping: null }); else if (s.confirm) this.setState({ confirm: null }); else if (s.audio) this.setState({ audio: null, playing: null }); else if (s.storyPicker) this.setState({ storyPicker: null }); else if (s.picker) this.setState({ picker: null });
+      if (s.cdNameEdit != null) this.setState({ cdNameEdit: null }); else if (s.cdIconOpen) this.setState({ cdIconOpen: false }); else if (s.wiz && s.wiz.timeOpen) this.setState(x => ({ wiz: { ...x.wiz, timeOpen: null } })); else if (s.grouping && !s.picker && !s.confirm) this.setState({ grouping: null }); else if (s.confirm) this.setState({ confirm: null }); else if (s.audio) this.setState({ audio: null, playing: null }); else if (s.picker) this.setState({ picker: null });
       else if (s.aiDesc) this.setState({ aiDesc: null }); else if (s.upload) this.setState({ upload: null }); else if (s.grpEd) this.setState({ grpEd: null }); else if (s.itemEd) this.setState({ itemEd: null }); else if (s.newColl) this.setState({ newColl: null }); else if (s.coEditCap) this.setState({ coEditCap: null });
       else if (s.ddOpen) this.setState({ ddOpen: null }); else if (s.hlIcons) this.setState({ hlIcons: null }); else if (s.typesOpen) this.setState({ typesOpen: false }); else if (s.scEd) this.setState({ scEd: null }); else if (s.planEd) this.setState({ planEd: null }); else if (s.storyLoad) this.setState({ storyLoad: false }); else if (s.story) { if (s.story.sel) this.setState(x => ({ story: { ...x.story, sel: null } })); else this.setState({ story: null }); }
       else if (s.sched) this.setState({ sched: null }); else if (s.accMenu) this.setState({ accMenu: false }); else if (s.ed) this.setState({ ed: null });
@@ -3271,7 +3212,7 @@ class Component extends DCLogic {
   }
   ovStyle(z, a) { const glass = 'Verre' === 'Verre'; return { position: 'fixed', inset: 0, zIndex: z, overscrollBehavior: 'contain', background: glass ? 'rgba(5,6,12,' + (a || .3) + ')' : 'rgba(5,6,12,.62)', backdropFilter: glass ? 'none' : 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, fontFamily: "var(--app-font,'Manrope'),system-ui,sans-serif", color: '#e8eaf3' }; }
   openEd(kind, src) {
-    const d = { kind, id: null, exists: false, name: '', ready: false, plat: kind === 'tpl' ? null : 'th', persona: null, account: null, type: kind === 'tpl' ? null : 'th_text', media: [], sound: null, sounds: [], caption: '', lang: 'FR', fc: '', showFc: false, feed: false, feedCfg: { min: 1, max: 3, beh: null }, variants: [], scheduledAt: null, stats: null, status: null, storyTplId: null, stickers: null };
+    const d = { kind, id: null, exists: false, name: '', ready: false, plat: kind === 'tpl' ? null : 'th', persona: null, account: null, type: kind === 'tpl' ? null : 'th_text', media: [], sound: null, sounds: [], caption: '', lang: 'FR', fc: '', showFc: false, feed: false, feedCfg: { min: 1, max: 3, beh: null }, variants: [], scheduledAt: null, stats: null, status: null };
     if (src && kind === 'post') Object.assign(d, { id: src.id, exists: true, plat: src.plat, persona: src.persona, account: src.acc, type: src.type, media: src.media.slice(), caption: src.caption, lang: src.lang || 'FR', fc: src.fc || '', showFc: !!src.fc, scheduledAt: src.status === 'scheduled' ? src.date : null, status: src.status, sound: src.sound || null });
     if (src && kind === 'tpl') Object.assign(d, { id: src.id, exists: true, name: src.name, ready: src.ready, plat: src.plat, persona: src.persona, type: src.type, media: src.media.slice(), caption: src.caption, lang: src.lang || 'FR', fc: src.fc || '', showFc: !!src.fc, sound: src.sound !== undefined ? src.sound : (src.sounds || [])[0] || null, stats: src.stats, mVars: JSON.parse(JSON.stringify(src.mVars || [])), fcVars: (src.fcVars || []).slice() });
     d.mVars = d.mVars || []; d.mvIdx = 0; d.fcVars = d.fcVars || []; d.fcIdx = 0; this.setState({ ed: d, sched: null, accMenu: false, accQ: '', pvRaw: false, pvIdx: 0, pvTh: null });
@@ -3323,8 +3264,7 @@ class Component extends DCLogic {
       const stickers = ed.stickers || {};
       if (audioQuery) stickers.audio_query = audioQuery;
       if (ed.feed) { stickers.feed_session = true; stickers.feed_cfg = ed.feedCfg; }
-      if (ed.storyTplId) stickers.story_template_id = ed.storyTplId;
-      const payload = { compte_id: obj.acc, caption: obj.caption, status, post_type: postType, media_urls: mediaUrls, first_comment: firstComment, stickers: Object.keys(stickers).length ? stickers : null, scheduled_at: obj.date ? new Date(obj.date).toISOString() : null, story_template_id: ed.storyTplId || null };
+      const payload = { compte_id: obj.acc, caption: obj.caption, status, post_type: postType, media_urls: mediaUrls, first_comment: firstComment, stickers: Object.keys(stickers).length ? stickers : null, scheduled_at: obj.date ? new Date(obj.date).toISOString() : null };
       const dispatchPub = function(pubId) { if (!asDraft && !sch) { SD.apiAsync('POST', '/posting/publications/' + pubId + '/publish').then(function(r) { if (r && r.ok) me.toastMsg('Publication lancée sur l\'iPhone'); else me.toastMsg('Erreur dispatch: ' + (r && r.detail || '?'), true); }); } };
       if (ed.id && isUUID(ed.id)) {
         SD.apiPatch('/posting/publications/' + ed.id, payload);
@@ -3366,7 +3306,7 @@ class Component extends DCLogic {
     const stL = st => st === 'session' ? ['En session', '#2dd4a8'] : st === 'error' ? ['Checkpoint', '#f4728c'] : ['Idle', '#6b7189'];
     const setPlat = pl => { const types = this.TYPES[pl]; this.upd({ mVars: [], mvIdx: 0, plat: pl, type: isTpl ? null : types[0][0], media: [], sound: null, sounds: pl === 'ig' ? ed.sounds : [], account: acc && acc.plat === pl ? ed.account : null }); };
     const setPersona = pid => this.upd({ mVars: ed.persona === pid ? ed.mVars : [], mvIdx: ed.persona === pid ? ed.mvIdx : 0, persona: pid, account: null, media: ed.persona === pid ? ed.media : [] });
-    const setType = id => { const m = this.typeOf(id).mode; this.upd({ mVars: [], mvIdx: 0, type: id, media: m === 0 ? [] : m === 1 ? (id === 'story' ? [] : ed.media.slice(0, 1)) : ed.media, sound: (id === 'reel' || id === 'car') ? ed.sound : null, storyTplId: id === 'story' ? ed.storyTplId : null, stickers: id === 'story' ? ed.stickers : null }); };
+    const setType = id => { const m = this.typeOf(id).mode; this.upd({ mVars: [], mvIdx: 0, type: id, media: m === 0 ? [] : m === 1 ? ed.media.slice(0, 1) : ed.media, sound: (id === 'reel' || id === 'car') ? ed.sound : null }); };
 
     const platChips = ['th', 'ig', 'x'].map(pl => ({ label: this.platLabel(pl), icon: this.platIcon(pl), style: this.chip(ed.plat === pl), go: () => setPlat(pl) }));
     const persChips = this.pers().map(p => ({ name: p.name, dotStyle: this.dot(p.color, 8), style: this.chip(ed.persona === p.id, p.color), go: () => setPersona(p.id) }));
@@ -3471,21 +3411,6 @@ class Component extends DCLogic {
       accQ: s.accQ, setAccQ: e => this.setState({ accQ: e.target.value }), accOpts, accEmpty: !accOpts.length,
       accEmptyText: pool.length ? 'Aucun résultat' : 'Aucun compte ' + (ed.plat ? this.platLabel(ed.plat) : '') + ' lié à ' + (per ? per.name : 'cette persona'),
       needsMedia, mediaLocked: locked && needsMedia, mediaEmpty: !locked && !mm.length, hasMedia: !locked && mm.length > 0,
-      edIsStory: isPost && ed.type === 'story', edNotStory: !(isPost && ed.type === 'story'),
-      ...(() => {
-        if (!(isPost && ed.type === 'story')) return {};
-        const allSt = (s.storyTpls || []);
-        const selTpl = ed.storyTplId ? allSt.find(t => t.id === ed.storyTplId) : null;
-        return {
-          edStoryTplSel: !!selTpl, edStoryTplNone: !selTpl,
-          edStoryTplName: selTpl ? selTpl.name : '',
-          edStoryTplMeta: selTpl ? selTpl.els.length + ' stickers · @' + selTpl.username : '',
-          edStoryTplThumb: selTpl ? { position: 'relative', width: 48, height: 85, flex: 'none', overflow: 'hidden', borderRadius: 8, background: this.storyBg(selTpl), border: '1px solid rgba(255,255,255,.06)' } : {},
-          ...(selTpl ? this.stkMini(selTpl, 48) : { edStoryTplEls: [], edStoryTplStage: {} }),
-          clearStoryTpl: () => { this.upd({ storyTplId: null, stickers: null, media: [] }); this.setState({ storyPicker: null }); },
-          openStoryPicker: () => this.setState({ storyPicker: true })
-        };
-      })(),
       lockText: 'Choisis persona, plateforme et type de post pour débloquer les médias',
       mediaHint: mode === 2 ? mm.length + ' / ' + (this.MAXM[ed.type] || 10) + (mm.length > 1 ? ' · glisse pour réordonner' : '') : mode === 1 ? '1 média' : '',
       openPicker: () => this.openPicker(),
@@ -3528,7 +3453,6 @@ class Component extends DCLogic {
       pvLabel: ed.plat ? this.platLabel(ed.plat) + (t ? ' · ' + t.label : '') + (vars.length ? ' · Variante ' + String.fromCharCode(65 + vi) : '') : '',
       pvModes: [['res', 'Résolu'], ['raw', 'Variables']].map(x => { const on = (x[0] === 'raw') === raw; return { label: x[1], go: () => this.setState({ pvRaw: x[0] === 'raw' }), style: { padding: '3px 9px', borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: 'pointer', color: on ? '#f2f3fa' : '#8a91a8', background: on ? 'rgba(255,255,255,.1)' : 'transparent' } }; }),
       pvNone: !ed.plat, pvIsTh: ed.plat === 'th', pvIsX: ed.plat === 'x', pvIsIgFeed: ig && !vert, pvIsIgVert: vert, pvIsStory: ed.type === 'story', pvIsReel: ed.type === 'reel',
-      ...(() => { const selT = ed.storyTplId ? (s.storyTpls || []).find(t => t.id === ed.storyTplId) : null; if (!selT || ed.type !== 'story') return { pvStoryTplEls: null }; const pvW = 330; const mini = this.stkMini(selT, pvW); return { pvStoryTplEls: mini.els, pvStoryTplStage: mini.stage }; })(),
       pvUser: user, pvName: per ? per.name : 'Nom', pvIni: this.ini(user), pvTime: sched ? this.pad(sched.getDate()) + ' ' + this.MOS[sched.getMonth()] : 'maintenant',
       pvAv: this.avStyle(color, 36, 99), pvAvX: this.avStyle(color, 38, 99), pvAvSm: this.avStyle(color, 28, 99), pvAvIg: { ...this.avStyle(color, 28, 99), boxShadow: '0 0 0 2px #0c0d14, 0 0 0 3.5px ' + color },
       pvSegs: this.segs(ed.caption, c, raw), pvNoText: !ed.caption.trim(), pvHasFc: ed.showFc && !!fcView.trim(), pvFcSegs: this.segs(fcView, c, raw),
@@ -3559,7 +3483,7 @@ class Component extends DCLogic {
       saveTpl: () => this.saveTpl()
     }, carVals, schedVals);
   }
-  seedColls() { if (this._isLive()) { const SD = window.SCALE_DATA || {}; return (SD.collections || []).map(c => ({ id: c.id, name: c.name, persona: c.persona || null, type: c.type || 'mix', media: [], st: { posted: 0, impr: 0, eng: 0 }, plats: ['ig', 'th', 'x'] })); }
+  seedColls() { if (this._isLive()) { const SD = window.SCALE_DATA || {}; return (SD.collections || []).map(c => ({ id: c.id, name: c.name, persona: c.persona || null, type: c.collection_type || c.type || 'variable', plat: c.plateforme || c.plat || 'ig', ptype: c.post_type || c.ptype || 'reel', updated: 0, created: 0, mediaMode: c.media_mode || 'seq', items: (c.items || []).map((it, i) => ({ id: 'i' + c.id + '_' + i, caption: it.caption || '', media: it.media || [], sound: it.sound || null, added: 0, stats: { posted: 0, impr: 0, eng: 0 } })), captions: (c.captions || []).map((k, i) => typeof k === 'string' ? { id: 'k' + c.id + '_' + i, text: k, added: 0, stats: { posted: 0, impr: 0, eng: 0 } } : { id: k.id || ('k' + c.id + '_' + i), text: k.text || '', lang: k.lang, added: k.added || 0, stats: k.stats || { posted: 0, impr: 0, eng: 0 } }), media: c.media_ids || c.media || [], audio: c.audio || [] })); }
     const st = (i, zero) => zero ? { posted: 0, impr: 0, eng: 0 } : { posted: 2 + (i * 7) % 21, impr: 1300 + (i * 577) % 2900, eng: +(2.2 + ((i * 13) % 62) / 10).toFixed(1) };
     const mk = (id, name, type, persona, plat, ptype, updated, data) => ({ id, name, type, persona, plat, ptype, updated, created: updated + 18, mediaMode: 'seq', items: [], captions: [], media: [], audio: [], ...data });
     const caps = (arr, base) => arr.map((t, i) => ({ id: 'k' + base + '_' + i, text: t, added: arr.length - i, stats: st(base * 5 + i, i >= arr.length - 2) }));
@@ -3578,7 +3502,7 @@ class Component extends DCLogic {
     return SD.map((d, k) => { const c = demo.find(x => x.id === d.id) || mk(d.id, d.name, d.type, d.persona, d.plat, d.ptype, 0, {}); return { ...c, name: d.name, type: d.type, persona: d.persona, plat: d.plat, ptype: d.ptype }; });
   }
   cstat(st) { return st && st.posted ? Math.round(st.impr * st.eng / 100) : null; }
-  collUnits(c) { return c.type === 'assembled' ? c.items : c.captions; }
+  collUnits(c) { return c.type === 'assembled' ? (c.items || []) : (c.captions || []); }
   collAvg(c) { const a = this.collUnits(c).map(x => x.stats).filter(x => x.posted); if (!a.length) return null; return { impr: a.reduce((s, x) => s + x.impr, 0) / a.length, eng: a.reduce((s, x) => s + x.eng, 0) / a.length, score: Math.round(a.reduce((s, x) => s + this.cstat(x), 0) / a.length) }; }
   collEng(id) { const c = ((this.state && this.state.colls) || []).find(x => x.id === id); const a = c && this.collAvg(c); return a ? a.eng : 4; }
   BEH = [['b1', 'Naturel', 'Like 8 % · Story 25 %'], ['b2', 'Discret', 'Like 3 % · Story 10 %'], ['b3', 'Engagé', 'Like 18 % · Com. 2 %'], ['b4', 'Warmup doux', 'Like 5 % · Follow 1 %'], ['b5', 'Scroll passif', 'Aucune interaction']];
@@ -3629,8 +3553,8 @@ class Component extends DCLogic {
   fmtN(n) { return Number(n).toLocaleString('fr-FR'); }
   collVolume(c) {
     const t = this.typeOf(c.ptype);
-    if (c.type === 'assembled') return [c.items.length + ' item' + (c.items.length > 1 ? 's' : ''), 'posts complets'];
-    const nc = c.captions.length, nm = t.mode ? c.media.length : 0, na = c.ptype === 'reel' ? c.audio.length : 0;
+    if (c.type === 'assembled') { const ni = (c.items || []).length; return [ni + ' item' + (ni > 1 ? 's' : ''), 'posts complets']; }
+    const nc = (c.captions || []).length, nm = t.mode ? (c.media || []).length : 0, na = c.ptype === 'reel' ? (c.audio || []).length : 0;
     return [nc + ' captions' + (t.mode ? ' × ' + nm + ' médias' : '') + (na ? ' × ' + na + ' sons' : ''), this.fmtN(nc * Math.max(1, nm) * Math.max(1, na)) + ' combinaisons'];
   }
   collMosaic(c) { const ids = c.type === 'assembled' ? c.items.map(i => i.media[0]).filter(Boolean) : c.media.map(id => { const g = this.grp(id); return g ? g.media[0] : id; }); const out = ids.slice(0, 4).map(id => { const m = this.med(id); return { style: { background: m ? this.mediaBg(m) : 'rgba(255,255,255,.04)' } }; }); while (out.length < 4) out.push({ style: { background: 'rgba(255,255,255,.04)' } }); return out; }
@@ -3638,9 +3562,9 @@ class Component extends DCLogic {
   collPick(co, k) {
     if (!co) return { label: '—', caption: '', media: [], sound: null };
     if (co.type === 'assembled') { const n = co.items.length || 1; const it = co.items[k % n]; return it ? { label: 'Item ' + (k % n + 1), caption: it.caption, media: it.media, sound: it.sound } : { label: '—', caption: '', media: [], sound: null }; }
-    const nc = co.captions.length || 1; const cap = co.captions[k % nc]; const nm = co.media.length; const pick = nm ? co.media[(k * 7 + 3) % nm] : null; const g = pick && this.grp(pick);
+    const caps = co.captions || []; const nc = caps.length || 1; const cap = caps[k % nc]; const meds = co.media || []; const nm = meds.length; const pick = nm ? meds[(k * 7 + 3) % nm] : null; const g = pick && this.grp(pick);
     const media = !pick ? [] : g ? g.media.slice() : [pick];
-    return { label: 'Caption #' + (k % nc + 1), caption: cap ? cap.text : '', media, sound: co.audio.length ? co.audio[k % co.audio.length] : null };
+    const aud = co.audio || []; return { label: 'Caption #' + (k % nc + 1), caption: cap ? cap.text : '', media, sound: aud.length ? aud[k % aud.length] : null };
   }
   updColl(id, fn) { this.setState(x => { const newColls = x.colls.map(c => c.id === id ? { ...fn(c), updated: 0 } : c); const upd = newColls.find(c => c.id === id); const SD = window.SCALE_DATA; if (SD && SD._live && upd) { SD.apiPatch('/posting/collections/' + id, { name: upd.name, collection_type: upd.type, persona_id: upd.persona || null, plateforme: upd.plat, post_type: upd.ptype, captions: upd.captions || null, media_ids: upd.media || null }); } return { colls: newColls }; }); }
   dupColl(c) {
@@ -3705,11 +3629,11 @@ class Component extends DCLogic {
         const cells = st => { const sc = this.cstat(st); return { posted: st.posted ? st.posted + '×' : '—', impr: st.posted ? this.compact(Math.round(st.impr)) : '—', eng: st.posted ? st.eng.toFixed(1).replace('.', ',') + ' %' : '—', isNew: !st.posted, hasScore: !!st.posted, score: sc, scoreBar: { width: Math.round(100 * (sc || 0) / maxSc) + '%', height: '100%', borderRadius: 99, background: 'linear-gradient(90deg,#6d5ef0,#4b7bf5)' } }; };
         const nextAdded = Math.max(0, ...units.map(u => u.added || 0)) + 1;
         const zero = () => ({ posted: 0, impr: 0, eng: 0 });
-        const v = this.collVolume(co); const nm = t.mode ? co.media.length : 0; const na = co.ptype === 'reel' ? co.audio.length : 0;
+        const v = this.collVolume(co); const nm = t.mode ? (co.media || []).length : 0; const na = co.ptype === 'reel' ? (co.audio || []).length : 0;
         const vert = co.ptype === 'reel' || co.ptype === 'story';
         Object.assign(out, {
           collIsList: false, collIsDetail: true,
-          co: { name: co.name, typeLabel: b.label, typeIcon: b.icon, typeStyle: { ...b.style, height: 26, fontSize: 12 }, pDot: this.dot(per.color, 7), pName: per.name, pChip: { display: 'inline-flex', alignItems: 'center', gap: 7, height: 26, padding: '0 10px', borderRadius: 8, fontSize: 12, fontWeight: 500, color: '#f2f3fa', background: per.color + '1a', border: '1px solid ' + per.color + '66' }, platIcon: this.platIcon(co.plat), platLabel: this.platLabel(co.plat) + ' · ' + t.label, counters: asm ? co.items.length + ' items' : co.captions.length + ' captions' + (t.mode ? ' · ' + nm + ' médias' : '') + (co.ptype === 'reel' ? ' · ' + na + ' sons' : '') },
+          co: { name: co.name, typeLabel: b.label, typeIcon: b.icon, typeStyle: { ...b.style, height: 26, fontSize: 12 }, pDot: this.dot(per.color, 7), pName: per.name, pChip: { display: 'inline-flex', alignItems: 'center', gap: 7, height: 26, padding: '0 10px', borderRadius: 8, fontSize: 12, fontWeight: 500, color: '#f2f3fa', background: per.color + '1a', border: '1px solid ' + per.color + '66' }, platIcon: this.platIcon(co.plat), platLabel: this.platLabel(co.plat) + ' · ' + t.label, counters: asm ? (co.items || []).length + ' items' : (co.captions || []).length + ' captions' + (t.mode ? ' · ' + nm + ' médias' : '') + (co.ptype === 'reel' ? ' · ' + na + ' sons' : '') },
           coBack: () => this.setState({ collView: null, coEditCap: null, coBulk: null }),
           coDup: () => this.dupColl(co), coDel: () => this.setState({ confirm: { kind: 'coll', ids: [co.id] } }),
           coSortSeg: [['score', 'Score'], ['posted', 'Publications'], ['added', 'Ajout']].map(x => ({ label: x[1], style: this.segStyle(sortK === x[0]), go: () => this.setState({ coSort: x[0] }) })),
@@ -3734,10 +3658,10 @@ class Component extends DCLogic {
           const rowsOf = t => Math.min(8, Math.max(2, String(t || '').split('\n').length));
           const defLang = co.persona === 'sofia' ? 'US' : 'FR'; const newLang = s.coNewLang || defLang; const editLang = s.coEditCap ? (s.coEditCap.lang || (co.captions.find(k => k.id === s.coEditCap.id) || {}).lang || defLang) : defLang;
           const insVar = v => { const ta = this._coTa; if (!ta) return; const tok = '{' + v + '}'; const a = ta.selectionStart, b = ta.selectionEnd; const next = ta.value.slice(0, a) + tok + ta.value.slice(b); if (this.state.coFocus === 'new') this.setState({ coNewCap: next }); else this.setState(x => ({ coEditCap: { ...x.coEditCap, text: next } })); setTimeout(() => { ta.focus(); ta.setSelectionRange(a + tok.length, a + tok.length); }, 0); };
-          const saveCap = () => { const e = this.state.coEditCap; if (this.state.coFocus && this.state.coFocus !== 'new') this.setState({ coFocus: null }); if (!e) return; const txt = e.text.trim(); if (txt) this.updColl(co.id, c => ({ ...c, captions: c.captions.map(k => k.id === e.id ? { ...k, text: txt, lang: e.lang || k.lang || defLang } : k) })); this.setState({ coEditCap: null }); };
+          const saveCap = () => { const e = this.state.coEditCap; if (this.state.coFocus && this.state.coFocus !== 'new') this.setState({ coFocus: null }); if (!e) return; const txt = e.text.trim(); if (txt) this.updColl(co.id, c => ({ ...c, captions: (c.captions || []).map(k => k.id === e.id ? { ...k, text: txt, lang: e.lang || k.lang || defLang } : k) })); this.setState({ coEditCap: null }); };
           Object.assign(out, {
-            coCombos: co.captions.length + ' captions' + (t.mode ? ' × ' + nm + ' médias' : '') + (na ? ' × ' + na + ' sons' : '') + ' = ' + v[1] + ' possibles. Chaque publication tire 1 caption' + (t.mode ? ' + 1 média au hasard' : '') + (co.ptype === 'reel' ? (na ? ' + 1 son' : ', son original') : '') + '. Les stats sont suivies par caption.',
-            coCapCount: co.captions.length, coCapsEmpty: !co.captions.length,
+            coCombos: (co.captions || []).length + ' captions' + (t.mode ? ' × ' + nm + ' médias' : '') + (na ? ' × ' + na + ' sons' : '') + ' = ' + v[1] + ' possibles. Chaque publication tire 1 caption' + (t.mode ? ' + 1 média au hasard' : '') + (co.ptype === 'reel' ? (na ? ' + 1 son' : ', son original') : '') + '. Les stats sont suivies par caption.',
+            coCapCount: (co.captions || []).length, coCapsEmpty: !(co.captions || []).length,
             coCapHead: { display: 'grid', gridTemplateColumns: cols, gap: 14, alignItems: 'center', padding: '10px 18px', fontSize: 10.5, fontWeight: 500, letterSpacing: '.08em', textTransform: 'uppercase', color: '#5b6175', borderTop: '1px solid rgba(255,255,255,.05)' },
             coNewCap: s.coNewCap || '', setCoNewCap: e => this.setState({ coNewCap: e.target.value }),
             coAddCap: () => { if (addCaps([s.coNewCap || ''])) { this.setState({ coNewCap: '' }); this.toastMsg('Caption ajoutée'); } },
@@ -3750,14 +3674,14 @@ class Component extends DCLogic {
             coToggleBulk: () => this.setState({ coBulk: s.coBulk == null ? '' : null }), coBulkOpen: s.coBulk != null, coBulk: s.coBulk || '', setCoBulk: e => this.setState({ coBulk: e.target.value }),
             coBulkCount: bulkN + ' caption' + (bulkN > 1 ? 's' : '') + ' détectée' + (bulkN > 1 ? 's' : ''), coBulkLabel: 'Ajouter ' + bulkN + ' caption' + (bulkN > 1 ? 's' : ''),
             coBulkAdd: () => { const n = addCaps(splitBulk(s.coBulk)); if (n) { this.setState({ coBulk: null }); this.toastMsg(n + ' captions ajoutées'); } },
-            coCaps: co.captions.slice().sort(sorter).map((k, i) => { const editing = !!ec && ec.id === k.id; return { ...cells(k.stats), n: co.captions.indexOf(k) + 1, lang: (editing && ec.lang) || k.lang || defLang, editing, notEditing: !editing, draft: editing ? ec.text : '', segs: this.segs(k.text, V, true),
+            coCaps: (co.captions || []).slice().sort(sorter).map((k, i) => { const editing = !!ec && ec.id === k.id; return { ...cells(k.stats), n: (co.captions || []).indexOf(k) + 1, lang: (editing && ec.lang) || k.lang || defLang, editing, notEditing: !editing, draft: editing ? ec.text : '', segs: this.segs(k.text, V, true),
               edit: () => this.setState({ coEditCap: { id: k.id, text: k.text } }), setDraft: e => { const val = e.target.value; this.setState(x => ({ coEditCap: { ...(x.coEditCap || {}), id: k.id, text: val } })); }, commit: saveCap,
               focus: e => { this._coTa = e.target; const v = e.target.value; e.target.setSelectionRange(v.length, v.length); this.setState({ coFocus: k.id }); }, showBubble: editing && s.coFocus === k.id, rows: rowsOf(editing ? ec.text : k.text),
               key: e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); saveCap(); } else if (e.key === 'Escape') { e.stopPropagation(); this.setState({ coEditCap: null }); } },
-              remove: () => this.updColl(co.id, c => ({ ...c, captions: c.captions.filter(x => x.id !== k.id) })),
+              remove: () => this.updColl(co.id, c => ({ ...c, captions: (c.captions || []).filter(x => x.id !== k.id) })),
               rowStyle: { display: 'grid', gridTemplateColumns: cols, gap: 14, alignItems: editing ? 'start' : 'center', padding: '10px 18px', borderTop: '1px solid rgba(255,255,255,.05)' } }; }),
             coSlotsGrid: { display: 'grid', gridTemplateColumns: co.ptype === 'reel' ? 'minmax(0,1.6fr) minmax(0,1fr)' : 'minmax(0,1fr)', gap: 14, alignItems: 'start' },
-            coHasMediaSlot: t.mode > 0, coNoMediaSlot: !t.mode, coMediaCount: t.mode ? (() => { const ng = co.media.filter(id => this.grp(id)).length; return (co.media.length - ng) + (ng ? ' · ' + ng + ' carousel' + (ng > 1 ? 's' : '') : ''); })() : '',
+            coHasMediaSlot: t.mode > 0, coNoMediaSlot: !t.mode, coMediaCount: t.mode ? (() => { const m = co.media || []; const ng = m.filter(id => this.grp(id)).length; return (m.length - ng) + (ng ? ' · ' + ng + ' carousel' + (ng > 1 ? 's' : '') : ''); })() : '',
             coMediaModeSeg: [['seq', 'Séquentiel'], ['random', 'Aléatoire']].map(x => ({ label: x[1], style: this.segStyle((co.mediaMode || 'seq') === x[0]), go: () => this.updColl(co.id, c => ({ ...c, mediaMode: x[0] })) })),
             coMedia: co.media.map(id => { const g = this.grp(id); const m = this.med(g ? g.media[0] : id); if (!m) return null; const gm = g ? g.media.map(x => this.med(x)).filter(Boolean) : []; const lay = [[10, -5, 8], [-9, -2, -7], [0, 4, 0]]; const top = gm.slice(0, 3); const off = 3 - top.length; return { isGroup: !!g, isSingle: !g, n: gm.length, hover: !!g && s.coHover === id, enter: () => { if (g) this.setState({ coHover: id }); }, leave: () => { if (this.state.coHover === id) this.setState({ coHover: null }); }, stack: top.slice().reverse().map((pm, j) => { const p = lay[j + off]; return { style: { position: 'absolute', left: '50%', top: '46%', width: '56%', aspectRatio: '4/5', borderRadius: 7, background: this.mediaBg(pm), border: '1px solid rgba(255,255,255,.14)', boxShadow: '0 6px 14px rgba(0,0,0,.45)', transform: 'translate(-50%,-50%) translate(' + p[0] + 'px,' + p[1] + 'px) rotate(' + p[2] + 'deg)' } }; }), preview: gm.map(pm => ({ style: { width: 52, height: 65, flex: 'none', borderRadius: 7, background: this.mediaBg(pm), border: '1px solid rgba(255,255,255,.12)' } })), wrap: { position: 'relative', aspectRatio: vert ? '9/16' : '4/5', borderRadius: 10, overflow: 'hidden', border: '1px solid ' + (g ? 'rgba(148,163,184,.22)' : 'rgba(255,255,255,.08)'), background: g ? 'linear-gradient(180deg,rgba(124,108,246,.08),rgba(255,255,255,.015) 70%)' : '#11131d' }, style: { position: 'absolute', inset: 0, background: this.mediaBg(m) }, remove: () => this.updColl(co.id, c => ({ ...c, media: c.media.filter(x => x !== id) })) }; }).filter(Boolean),
             coAddTile: { aspectRatio: vert ? '9/16' : '4/5', borderRadius: 10, border: '1px dashed rgba(255,255,255,.18)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, color: '#8a91a8', fontSize: 11, fontWeight: 500, cursor: 'pointer' },
@@ -4584,7 +4508,7 @@ class Component extends DCLogic {
     const a = this.state.audio; if (!a || a.target !== 'storySticker' || !a.stickerId) return;
     const snd = this.snd(soundId);
     if (snd) {
-      this.setState(x => ({ story: { ...x.story, els: x.story.els.map(e => e.id === a.stickerId ? { ...e, sound: soundId, text: snd.title + ' · ' + snd.artist, lyrics: this.LYR[soundId] || this.LYR.s1 || '' } : e) }, audio: null }));
+      this.setState(x => ({ story: { ...x.story, els: x.story.els.map(e => e.id === a.stickerId ? { ...e, sound: soundId, lyrics: this.LYR[soundId] || this.LYR.s1 || '' } : e) }, audio: null }));
     }
   }
   storyVals() {
@@ -4806,12 +4730,12 @@ class Component extends DCLogic {
     const accs = Object.keys(w.accs).filter(k => w.accs[k]);
     const nDays = w.days.filter(Boolean).length;
     const c = { id: 'c' + Date.now(), name: w.name.trim() || per.name + ' · ' + ty.label + ' #' + (this.state.camps.length + 1), icon: w.icon, mode: w.mode, persona: w.persona, plat: w.plat, type: w.type, accounts: accs, coll: w.coll, status: 'active', start: w.start === 'now' ? Date.now() : this.today0() + 864e5, fromM: w.fromM, toM: w.toM, from: Math.floor(w.fromM / 60), to: Math.ceil(w.toM / 60), freq: w.freq, published: 0, planned: accs.length * w.freq * nDays * 2, delay: +w.delay || 0, feed: w.feed ? this.feedNorm(w.feedCfg) : null };
-    const SD = window.SCALE_DATA; if (SD && SD._live) { const res = SD.apiPost('/posting/campagnes', { name: c.name, icon: c.icon || null, persona_id: c.persona || null, plateforme: c.plat, post_type: c.type, collection_id: c.coll || null, accounts: accs, status: c.status, planning: { mode: c.mode, type: c.type, from: c.from, to: c.to, freq: c.freq, delay: c.delay, days: w.days, fromM: w.fromM, toM: w.toM } }); if (res && res.id) c.id = res.id; }
+    const SD = window.SCALE_DATA; if (SD && SD._live) { const res = SD.apiPost('/posting/campagnes', { name: c.name, icon: c.icon || null, persona_id: c.persona || null, plateforme: c.plat, status: c.status, planning: { mode: c.mode, type: c.type, from: c.from, to: c.to, freq: c.freq, delay: c.delay } }); if (res && res.id) c.id = res.id; }
     this.setState(x => ({ camps: [c].concat(x.camps), wiz: null, tab: 'camp' }));
     this.toastMsg('Campagne lancée · ' + c.name);
   }
   modalVals() {
-    const s = this.state; const out = { wzOpen: false, cdOpen: false, pkOpen: false, auOpen: false, cfOpen: false, spkOpen: false };
+    const s = this.state; const out = { wzOpen: false, cdOpen: false, pkOpen: false, auOpen: false, cfOpen: false };
     const stL = st => st === 'session' ? ['En session', '#2dd4a8'] : st === 'error' ? ['Checkpoint', '#f4728c'] : ['Idle', '#6b7189'];
     const w = s.wiz;
     if (w) {
@@ -4963,22 +4887,6 @@ class Component extends DCLogic {
       });
     }
 
-    if (s.storyPicker && s.ed && s.ed.type === 'story') {
-      const allSt = (s.storyTpls || []);
-      const stPer = s.ed.persona;
-      const stList = stPer ? allSt.filter(t => t.persona === stPer) : allSt;
-      const me = this;
-      Object.assign(out, {
-        spkOpen: true,
-        spkOuter: this.ovStyle(80, .45),
-        spkInner: { width: 'min(820px,100%)', maxHeight: 'calc(100vh - 48px)', overflowY: 'auto', overscrollBehavior: 'contain', borderRadius: 20, padding: '20px 22px 22px', display: 'flex', flexDirection: 'column', gap: 16, ...this.glassPanel(), background: 'rgba(17,19,32,.94)' },
-        spkEmpty: !stList.length, spkHas: stList.length > 0,
-        spkCount: stList.length + ' template' + (stList.length > 1 ? 's' : '') + (stPer ? ' · ' + this.P(stPer).name : ''),
-        spkCancel: () => this.setState({ storyPicker: null }),
-        spkItems: stList.map(t => { const mini = me.stkMini(t, 140); return { ...mini, name: t.name, username: t.username, meta: t.els.length + ' sticker' + (t.els.length > 1 ? 's' : ''), avStyle: me.avStyle(me.P(t.persona) ? me.P(t.persona).color : '#6b7189', 18, 99), wrap: { position: 'relative', aspectRatio: '9/16', borderRadius: 14, overflow: 'hidden', cursor: 'pointer', background: me.storyBg(t), border: '1px solid rgba(255,255,255,.08)', transition: 'border-color .15s, box-shadow .15s' }, pick: () => { me.upd({ storyTplId: t.id, media: t.media.slice(), stickers: { story_template_id: t.id, elements: t.els.map(el => ({ type: el.kind, x: el.x, y: el.y, scale: el.scale, rot: el.rot, text: el.text, color: el.color })) } }); me.setState({ storyPicker: null }); } }; })
-      });
-    }
-
     const au = s.audio;
     if (au) {
       const q = au.q.trim().toLowerCase();
@@ -5036,7 +4944,7 @@ class Component extends DCLogic {
         cfNames: names, cfCancel: () => this.setState({ confirm: null }),
         cfOk: () => { const ids = cf.ids; const SD = window.SCALE_DATA;
           if (kind === 'media') { if (SD && SD._live) ids.forEach(i => SD.apiDelete('/posting/medias/' + i)); this.setState(x => { const d = { ...x.delMedia }; ids.forEach(i => { d[i] = true; }); return { delMedia: d, confirm: null, kill: false, sel: {} }; }); this.toastMsg('Supprimé · ' + noun); return; }
-          if (kind !== 'camp') { if (SD && SD._live) { const ep = kind === 'story' ? '/posting/story-templates/' : kind === 'tpl' ? '/posting/templates/' : '/posting/collections/'; ids.forEach(i => { if (i && i.length > 10) SD.apiDelete(ep + i); }); } this.setState(x => ({ [K[5]]: x[K[5]].filter(c => ids.indexOf(c.id) < 0), confirm: null, collView: ids.indexOf(x.collView) >= 0 ? null : x.collView, ...(kind === 'tpl' ? { kill: false, sel: {} } : {}) })); this.toastMsg('Supprimé · ' + noun); return; }
+          if (kind !== 'camp') { if (SD && SD._live && kind !== 'story') { const ep = kind === 'tpl' ? '/posting/templates/' : '/posting/collections/'; ids.forEach(i => SD.apiDelete(ep + i)); } this.setState(x => ({ [K[5]]: x[K[5]].filter(c => ids.indexOf(c.id) < 0), confirm: null, collView: ids.indexOf(x.collView) >= 0 ? null : x.collView, ...(kind === 'tpl' ? { kill: false, sel: {} } : {}) })); this.toastMsg('Supprimé · ' + noun); return; }
           if (SD && SD._live) ids.forEach(i => SD.apiDelete('/posting/campagnes/' + i)); this.setState(x => ({ camps: x.camps.filter(c => ids.indexOf(c.id) < 0), confirm: null, kill: false, sel: {}, campOpen: ids.indexOf(x.campOpen) >= 0 ? null : x.campOpen })); this.toastMsg(ids.length + ' campagne' + (ids.length > 1 ? 's' : '') + ' supprimée' + (ids.length > 1 ? 's' : '')); }
       });
     }
