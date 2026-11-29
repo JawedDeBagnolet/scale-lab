@@ -231,7 +231,10 @@ class Campagne(Base):
     planning: Mapped[dict | None] = mapped_column(JSONB, default=dict)  # {mode, freq, from_h, to_h, days, delay}
     last_posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     post_count: Mapped[int] = mapped_column(Integer, default=0)
-    rotation_index: Mapped[int] = mapped_column(Integer, default=0)  # current position in collection rotation
+    rotation_index: Mapped[int] = mapped_column(Integer, default=0)
+    published_media: Mapped[dict | None] = mapped_column(JSONB, default=dict)  # {account_id: [media_id,...]}
+    daily_schedule: Mapped[list | None] = mapped_column(JSONB, default=list)   # [{account_id, time, slot_idx, posted}]
+    daily_schedule_date: Mapped[str | None] = mapped_column(String(10))        # "YYYY-MM-DD"
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )

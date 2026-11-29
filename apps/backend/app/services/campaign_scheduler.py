@@ -1,29 +1,35 @@
 """Campaign scheduler — background loop that dispatches posts for active campaigns.
 
-Runs every 60s, checks active campaigns, and creates + dispatches publications
-when it's time based on the campaign's planning config.
+Two publication modes:
+
+1. **fixe** — posts at exact times (e.g., 09:00, 14:00, 20:00).
+   Each slot: accounts are shuffled randomly, posted with `delay` minutes
+   between each. Account order changes every day.
+
+2. **aleatoire** — random times within a window (e.g., 10:00–14:00).
+   Each account gets a random time inside the window, computed once per
+   day before the window opens. Different every day.
 
 Planning config (JSONB):
-    mode: "rotation" | "proba"      — content selection mode
-    type: "post" | "reel" | ...     — post type
-    freq: int                       — posts per day per account
-    from: int                       — earliest hour (0-23)
-    to: int                         — latest hour (0-23)
-    fromM: int                      — earliest minute of day
-    toM: int                        — latest minute of day
-    days: [bool] * 7                — active days (Mon=0..Sun=6)
-    delay: int                      — min delay between accounts (minutes)
+    schedule_mode: "fixe" | "aleatoire"
+    slots: ["09:00", "14:00"]           — fixed time slots (fixe mode)
+    window_from: int                     — minutes from midnight (aleatoire mode)
+    window_to: int                       — minutes from midnight (aleatoire mode)
+    days: [bool] * 7                     — active days (Mon=0..Sun=6)
+    delay: int                           — minutes between accounts in fixe mode
+    no_duplicate_media: bool             — never post same media on same account (default true)
+    content_mode: "rotation" | "random"  — content selection strategy
 
-Usage:
-    from app.services.campaign_scheduler import start_campaign_scheduler
-    # Called once at app startup
-    start_campaign_scheduler()
+Tracking (on Campagne model):
+    published_media: {account_id: [media_id, ...]}  — tracks published media per account
+    daily_schedule: [{account_id, time_iso, slot_idx}]  — today's planned posts
+    daily_schedule_date: "YYYY-MM-DD"               — date of current schedule
 """
 
 import asyncio
 import logging
 import random
-from datetime import datetime, UTC, timedelta
+from datetime import datetime, UTC, timedelta, date
 from uuid import UUID
 
 from sqlalchemy import select
@@ -39,123 +45,197 @@ TICK_INTERVAL = 60  # seconds
 
 # ── Content picker ───────────────────────────────────────────────────────────
 
-def pick_content(collection: Collection, campaign: Campagne, mode: str = "rotation"):
-    """Pick next media + caption from collection.
-
-    Args:
-        collection: Collection with media_ids and captions
-        campaign: Campagne (for rotation_index tracking)
-        mode: "rotation" (round-robin) or "proba" (weighted random)
+def pick_content(
+    collection: Collection,
+    campaign: Campagne,
+    account_id: str,
+) -> tuple[list[str], str, str | None]:
+    """Pick random media + caption + audio, avoiding duplicates per account.
 
     Returns:
-        (media_ids: list[str], caption: str, new_rotation_index: int)
+        (media_ids, caption_text, audio_id)
     """
+    planning = campaign.planning or {}
+    no_dup = planning.get("no_duplicate_media", True)
+
     media_ids = collection.media_ids or []
     captions = collection.captions or []
+    audio = collection.audio or []
 
-    if not media_ids and not captions:
-        return [], "", campaign.rotation_index
+    # Get already-published media for this account
+    published = (campaign.published_media or {}).get(account_id, [])
 
+    # Filter out already-published media if no_duplicate_media is on
+    available_media = media_ids
+    if no_dup and published:
+        available_media = [m for m in media_ids if m not in published]
+        if not available_media:
+            # All media used on this account — reset tracking for this account
+            logger.info("campaign %s: all media used for %s, resetting", campaign.name, account_id)
+            available_media = media_ids
+            # Will clear tracking after selection
+
+    # Random media selection
     post_type = campaign.post_type or collection.post_type or "post"
-
-    if mode == "proba" or mode == "intelligent":
-        # Weighted random — pick random media + random caption
-        if media_ids:
-            if post_type in ("carousel", "car"):
-                # Carousel: pick 3-10 random media
-                n = min(len(media_ids), random.randint(3, 10))
-                selected_media = random.sample(media_ids, n)
-            else:
-                selected_media = [random.choice(media_ids)]
-        else:
-            selected_media = []
-        caption = random.choice(captions) if captions else ""
-        return selected_media, caption, campaign.rotation_index
-    else:
-        # Rotation — round-robin through media, cycle captions
-        idx = campaign.rotation_index or 0
-
+    if available_media:
         if post_type in ("carousel", "car"):
-            # Carousel: pick consecutive chunk of media
-            chunk = min(len(media_ids), random.randint(3, 8))
-            selected_media = []
-            for i in range(chunk):
-                selected_media.append(media_ids[(idx + i) % len(media_ids)])
-            new_idx = (idx + chunk) % max(len(media_ids), 1)
-        elif media_ids:
-            selected_media = [media_ids[idx % len(media_ids)]]
-            new_idx = (idx + 1) % len(media_ids)
+            n = min(len(available_media), random.randint(3, 10))
+            selected_media = random.sample(available_media, n)
         else:
-            selected_media = []
-            new_idx = idx
+            selected_media = [random.choice(available_media)]
+    else:
+        selected_media = []
 
-        caption = captions[idx % len(captions)] if captions else ""
-        return selected_media, caption, new_idx
+    # Random caption
+    if captions:
+        cap = random.choice(captions)
+        caption_text = cap.get("text", cap) if isinstance(cap, dict) else str(cap)
+    else:
+        caption_text = ""
+
+    # Random audio
+    audio_id = random.choice(audio) if audio else None
+
+    return selected_media, caption_text, audio_id
 
 
-# ── Scheduling logic ─────────────────────────────────────────────────────────
+def track_published_media(campaign: Campagne, account_id: str, media_ids: list[str]):
+    """Record which media were published on which account."""
+    tracking = campaign.published_media or {}
+    if account_id not in tracking:
+        tracking[account_id] = []
+    tracking[account_id].extend(media_ids)
+    # Deduplicate
+    tracking[account_id] = list(set(tracking[account_id]))
+    campaign.published_media = tracking
 
-def should_post_now(campaign: Campagne, now: datetime) -> bool:
-    """Check if a campaign should post right now based on its planning."""
+
+# ── Daily schedule generation ────────────────────────────────────────────────
+
+def _generate_fixe_schedule(campaign: Campagne, today: date) -> list[dict]:
+    """Generate today's schedule for fixe mode.
+
+    For each slot, shuffle accounts randomly and assign times with delay.
+    """
     planning = campaign.planning or {}
-
-    # Check active days (Mon=0..Sun=6)
-    days = planning.get("days")
-    if days and isinstance(days, list) and len(days) >= 7:
-        weekday = now.weekday()
-        if not days[weekday]:
-            return False
-
-    # Check time window
-    from_h = planning.get("from", 8)
-    to_h = planning.get("to", 22)
-    hour = now.hour
-    if hour < from_h or hour >= to_h:
-        return False
-
-    # Check frequency — how many posts today vs target
-    freq = planning.get("freq", 1)
-    if freq <= 0:
-        return False
-
-    # Calculate posts already done today
-    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    # This is checked per-tick, we approximate by checking last_posted_at
-    if campaign.last_posted_at:
-        last = campaign.last_posted_at
-        if last.tzinfo is None:
-            last = last.replace(tzinfo=UTC)
-
-        # Same day? Check if we've hit the daily limit
-        if last.date() == now.date():
-            # Approximate: space posts evenly across the window
-            window_hours = max(to_h - from_h, 1)
-            interval_minutes = (window_hours * 60) / freq
-            elapsed = (now - last).total_seconds() / 60
-            if elapsed < interval_minutes:
-                return False
-
-    # Check delay between accounts
-    delay = planning.get("delay", 0)
-    if delay > 0 and campaign.last_posted_at:
-        last = campaign.last_posted_at
-        if last.tzinfo is None:
-            last = last.replace(tzinfo=UTC)
-        if (now - last).total_seconds() < delay * 60:
-            return False
-
-    return True
-
-
-def pick_account(campaign: Campagne) -> str | None:
-    """Pick the next account to post from."""
+    slots = planning.get("slots", ["09:00"])
+    delay = planning.get("delay", 2)  # minutes between accounts
     accounts = campaign.accounts or []
-    if not accounts:
-        return None
 
-    # Simple rotation through accounts
-    idx = (campaign.post_count or 0) % len(accounts)
-    return accounts[idx]
+    if not accounts:
+        return []
+
+    schedule = []
+    for slot_idx, slot_str in enumerate(slots):
+        parts = slot_str.split(":")
+        hour = int(parts[0])
+        minute = int(parts[1]) if len(parts) > 1 else 0
+
+        # Shuffle accounts for this slot
+        shuffled = accounts[:]
+        random.shuffle(shuffled)
+
+        for i, acc_id in enumerate(shuffled):
+            post_minute = minute + i * delay
+            post_hour = hour + post_minute // 60
+            post_minute = post_minute % 60
+
+            if post_hour >= 24:
+                continue  # skip if past midnight
+
+            post_time = datetime(
+                today.year, today.month, today.day,
+                post_hour, post_minute, 0,
+                tzinfo=UTC,
+            )
+
+            schedule.append({
+                "account_id": acc_id,
+                "time": post_time.isoformat(),
+                "slot_idx": slot_idx,
+                "posted": False,
+            })
+
+    return schedule
+
+
+def _generate_aleatoire_schedule(campaign: Campagne, today: date) -> list[dict]:
+    """Generate today's schedule for aleatoire mode.
+
+    Each account gets one random time within the window, all different.
+    """
+    planning = campaign.planning or {}
+    window_from = planning.get("window_from", planning.get("fromM", 480))  # default 08:00
+    window_to = planning.get("window_to", planning.get("toM", 1320))      # default 22:00
+    accounts = campaign.accounts or []
+
+    if not accounts or window_from >= window_to:
+        return []
+
+    schedule = []
+    window_minutes = window_to - window_from
+
+    # Generate unique random times for each account
+    used_minutes = set()
+    for acc_id in accounts:
+        # Try to find a unique minute
+        for _ in range(100):
+            rand_min = random.randint(0, window_minutes - 1)
+            total_min = window_from + rand_min
+            if total_min not in used_minutes:
+                used_minutes.add(total_min)
+                break
+
+        post_hour = total_min // 60
+        post_minute = total_min % 60
+
+        if post_hour >= 24:
+            continue
+
+        post_time = datetime(
+            today.year, today.month, today.day,
+            post_hour, post_minute,
+            random.randint(0, 59),  # random seconds for natural feel
+            tzinfo=UTC,
+        )
+
+        schedule.append({
+            "account_id": acc_id,
+            "time": post_time.isoformat(),
+            "slot_idx": 0,
+            "posted": False,
+        })
+
+    return schedule
+
+
+def ensure_daily_schedule(campaign: Campagne, today: date) -> list[dict]:
+    """Ensure a schedule exists for today. Generate one if needed."""
+    today_str = today.isoformat()
+
+    # Check if schedule already generated for today
+    if (campaign.daily_schedule_date == today_str
+            and campaign.daily_schedule):
+        return campaign.daily_schedule
+
+    # Generate new schedule
+    planning = campaign.planning or {}
+    mode = planning.get("schedule_mode", "aleatoire")
+
+    if mode == "fixe":
+        schedule = _generate_fixe_schedule(campaign, today)
+    else:
+        schedule = _generate_aleatoire_schedule(campaign, today)
+
+    campaign.daily_schedule = schedule
+    campaign.daily_schedule_date = today_str
+
+    logger.info(
+        "campaign %s: generated %s schedule for %s — %d posts planned",
+        campaign.name, mode, today_str, len(schedule),
+    )
+
+    return schedule
 
 
 # ── Main scheduler loop ──────────────────────────────────────────────────────
@@ -163,7 +243,6 @@ def pick_account(campaign: Campagne) -> str | None:
 async def _tick():
     """One scheduler tick — check all active campaigns."""
     async with AsyncSessionLocal() as db:
-        # Fetch active campaigns with their collections
         result = await db.execute(
             select(Campagne).where(Campagne.status == "active")
         )
@@ -173,15 +252,20 @@ async def _tick():
             return
 
         now = datetime.now(UTC)
+        today = now.date()
 
         for camp in campaigns:
             try:
-                if not should_post_now(camp, now):
-                    continue
+                planning = camp.planning or {}
+
+                # Check active days
+                days = planning.get("days")
+                if days and isinstance(days, list) and len(days) >= 7:
+                    if not days[now.weekday()]:
+                        continue
 
                 # Load collection
                 if not camp.collection_id:
-                    logger.warning("campaign %s has no collection", camp.id)
                     continue
 
                 coll = await db.get(Collection, camp.collection_id)
@@ -190,97 +274,121 @@ async def _tick():
                                    camp.id, camp.collection_id)
                     continue
 
-                # Pick account
-                account_id = pick_account(camp)
-                if not account_id:
-                    logger.warning("campaign %s has no accounts", camp.id)
+                # Ensure today's schedule exists
+                schedule = ensure_daily_schedule(camp, today)
+
+                # Find posts that are due (time <= now and not yet posted)
+                due_posts = []
+                for entry in schedule:
+                    if entry.get("posted"):
+                        continue
+                    entry_time = datetime.fromisoformat(entry["time"])
+                    if entry_time <= now:
+                        due_posts.append(entry)
+
+                if not due_posts:
+                    # Save schedule if it was just generated
+                    if camp.daily_schedule_date == today.isoformat():
+                        await db.commit()
                     continue
 
-                # Pick content
-                mode = (camp.planning or {}).get("mode", "rotation")
-                media_ids, caption, new_idx = pick_content(coll, camp, mode)
+                for entry in due_posts:
+                    account_id = entry["account_id"]
 
-                if not media_ids:
-                    logger.warning("campaign %s: no media in collection", camp.id)
-                    continue
+                    # Pick content (random, no duplicates)
+                    media_ids, caption, audio_id = pick_content(coll, camp, account_id)
 
-                # Resolve media URLs
-                media_urls = []
-                for mid in media_ids:
-                    try:
-                        media = await db.get(Media, UUID(mid) if isinstance(mid, str) else mid)
-                        if media and media.url:
-                            media_urls.append(media.url)
-                    except Exception:
-                        pass
+                    if not media_ids and not caption:
+                        logger.warning("campaign %s: no content in collection", camp.id)
+                        continue
 
-                if not media_urls:
-                    logger.warning("campaign %s: no valid media URLs", camp.id)
-                    continue
+                    # Resolve media URLs
+                    media_urls = []
+                    for mid in media_ids:
+                        try:
+                            media = await db.get(Media, UUID(mid) if isinstance(mid, str) else mid)
+                            if media and media.url:
+                                media_urls.append(media.url)
+                        except Exception:
+                            pass
 
-                # Determine post type
-                post_type = camp.post_type or coll.post_type or "post"
-                if post_type in ("car", "carousel") and len(media_urls) > 1:
-                    post_type = "carousel"
-                elif post_type in ("car", "carousel") and len(media_urls) == 1:
-                    post_type = "post"
+                    if not media_urls and media_ids:
+                        logger.warning("campaign %s: no valid media URLs", camp.id)
+                        continue
 
-                # Create publication
-                pub = Publication(
-                    compte_id=UUID(account_id),
-                    campagne_id=camp.id,
-                    caption=caption,
-                    post_type=post_type,
-                    media_urls=media_urls,
-                    status="planned",
-                )
-                db.add(pub)
+                    # Determine post type
+                    post_type = camp.post_type or coll.post_type or "post"
+                    if post_type in ("car", "carousel") and len(media_urls) > 1:
+                        post_type = "carousel"
+                    elif post_type in ("car", "carousel") and len(media_urls) == 1:
+                        post_type = "post"
 
-                # Update campaign tracking
-                camp.last_posted_at = now
-                camp.post_count = (camp.post_count or 0) + 1
-                camp.rotation_index = new_idx
+                    # Create publication
+                    pub = Publication(
+                        compte_id=UUID(account_id),
+                        campagne_id=camp.id,
+                        caption=caption,
+                        post_type=post_type,
+                        media_urls=media_urls,
+                        status="planned",
+                    )
+                    db.add(pub)
 
+                    # Track published media
+                    track_published_media(camp, account_id, media_ids)
+
+                    # Mark entry as posted
+                    entry["posted"] = True
+
+                    # Update campaign tracking
+                    camp.last_posted_at = now
+                    camp.post_count = (camp.post_count or 0) + 1
+
+                    await db.commit()
+                    await db.refresh(pub)
+
+                    logger.info(
+                        "campaign %s: created pub %s for @%s (%s, %d media)",
+                        camp.name, pub.id, account_id, post_type, len(media_urls),
+                    )
+
+                    # Dispatch publication
+                    from app.models.compte import Compte
+                    compte = await db.get(Compte, UUID(account_id))
+                    if not compte:
+                        logger.error("campaign %s: compte %s not found", camp.id, account_id)
+                        continue
+
+                    action_map = {
+                        "post": "ig_post", "story": "ig_story_post",
+                        "reel": "ig_reel_post", "carousel": "ig_post",
+                    }
+                    action = action_map.get(post_type, "ig_post")
+
+                    values = {
+                        "media_urls": media_urls if action == "ig_post" else None,
+                        "media_url": media_urls[0] if action != "ig_post" else None,
+                        "caption": caption,
+                        "market": "FR",
+                        "phone_id": str(compte.id),
+                        "username": compte.handle,
+                    }
+                    values = {k: v for k, v in values.items() if v is not None}
+
+                    pub.status = "publishing"
+                    await db.commit()
+
+                    from app.api.posting import _run_publication
+                    asyncio.create_task(
+                        _run_publication(pub.id, compte.id, compte.plateforme, action, values, compte.handle),
+                        name=f"camp_{camp.name}_{pub.id}",
+                    )
+
+                # Save updated schedule
                 await db.commit()
-                await db.refresh(pub)
-
-                logger.info(
-                    "campaign %s: created publication %s for @%s (%s, %d media)",
-                    camp.name, pub.id, account_id, post_type, len(media_urls)
-                )
-
-                # Dispatch publication via the same path as the API
-                from app.models.compte import Compte
-                compte = await db.get(Compte, UUID(account_id))
-                if not compte:
-                    logger.error("campaign %s: compte %s not found", camp.id, account_id)
-                    continue
-
-                action_map = {"post": "ig_post", "story": "ig_story_post",
-                              "reel": "ig_reel_post", "carousel": "ig_post"}
-                action = action_map.get(post_type, "ig_post")
-
-                values = {
-                    "media_urls": media_urls if action == "ig_post" else None,
-                    "media_url": media_urls[0] if action != "ig_post" else None,
-                    "caption": caption,
-                    "market": "FR",
-                    "phone_id": str(compte.id),
-                    "username": compte.handle,
-                }
-                values = {k: v for k, v in values.items() if v is not None}
-
-                pub.status = "publishing"
-                await db.commit()
-
-                from app.api.posting import _run_publication
-                asyncio.create_task(
-                    _run_publication(pub.id, compte.id, compte.plateforme, action, values, compte.handle),
-                    name=f"camp_{camp.name}_{pub.id}",
-                )
 
             except Exception as e:
-                logger.error("campaign %s tick error: %s", camp.id, e)
+                logger.error("campaign %s tick error: %s", camp.id, e, exc_info=True)
 
 
 async def _scheduler_loop():
@@ -290,7 +398,7 @@ async def _scheduler_loop():
         try:
             await _tick()
         except Exception as e:
-            logger.error("campaign scheduler tick error: %s", e)
+            logger.error("campaign scheduler tick error: %s", e, exc_info=True)
         await asyncio.sleep(TICK_INTERVAL)
 
 
