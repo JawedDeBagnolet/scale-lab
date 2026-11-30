@@ -34,6 +34,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.db import AsyncSessionLocal
 from app.models.posting import Campagne, Collection, Publication, Media
@@ -108,6 +109,7 @@ def track_published_media(campaign: Campagne, account_id: str, media_ids: list[s
     # Deduplicate
     tracking[account_id] = list(set(tracking[account_id]))
     campaign.published_media = tracking
+    flag_modified(campaign, "published_media")
 
 
 # ── Timezone helper ──────────────────────────────────────────────────────────
@@ -357,6 +359,7 @@ async def _tick():
 
                     # Mark entry as posted
                     entry["posted"] = True
+                    flag_modified(camp, "daily_schedule")
 
                     # Update campaign tracking
                     camp.last_posted_at = now
