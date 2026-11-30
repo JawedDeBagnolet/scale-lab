@@ -2342,7 +2342,7 @@ select option { background: #151827; color: #e8eaf3; }
 <sc-if value="{{ cdHasAlert }}">
 <div style="display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:12px;border:1px solid rgba(245,176,76,.4);background:rgba(245,176,76,.07);font-size:12.5px;color:#f5c77e;flex:none">
 <i class="ph ph-warning" style="font-size:17px"></i>
-<div style="flex:1" innerHTML="{{ cdAlertText }}"></div>
+<div style="flex:1;font-weight:600">{{ cdAlertText }}</div>
 <sc-if value="{{ cdAlertHasChk }}"><span onClick="{{ cdGoAccTab }}" style="height:30px;padding:0 11px;border-radius:8px;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;cursor:pointer;color:#f5c77e;border:1px solid rgba(245,176,76,.4);white-space:nowrap" style-hover="background:rgba(245,176,76,.12)">Voir les comptes</span></sc-if>
 </div>
 </sc-if>
@@ -5200,7 +5200,7 @@ class Component extends DCLogic {
       const setSt = v => { this.setState(x => ({ camps: x.camps.map(y => y.id === c.id ? { ...y, status: v } : y) })); const SD = window.SCALE_DATA; if (SD && SD._live) { SD.apiPatch('/posting/campagnes/' + c.id, { status: v }); } this.toastMsg(v === 'paused' ? 'Campagne en pause' : 'Campagne relancée'); };
       const icons = ['rocket-launch', 'lightning', 'fire', 'sun-horizon', 'moon-stars', 'coffee', 'heart', 'sparkle', 'target', 'megaphone-simple', 'flag', 'crown', 'barbell', 'airplane-tilt', 'camera', 'music-notes', 'leaf', 'star'];
       const chkAccs = accs.filter(a => this.blkAcc && this.blkAcc(a.id)); const hasAlert = chkAccs.length > 0 || errCount > 0;
-      let alertText = ''; if (chkAccs.length) alertText += '<b>' + chkAccs.length + ' compte' + (chkAccs.length > 1 ? 's' : '') + ' en checkpoint</b>'; if (errCount) alertText += (alertText ? ' · ' : '') + '<b>' + errCount + ' publication' + (errCount > 1 ? 's' : '') + ' en erreur</b>';
+      let alertText = ''; if (chkAccs.length) alertText += chkAccs.length + ' compte' + (chkAccs.length > 1 ? 's' : '') + ' en checkpoint'; if (errCount) alertText += (alertText ? ' · ' : '') + errCount + ' publication' + (errCount > 1 ? 's' : '') + ' en erreur';
       const todayPosts = campPosts.filter(p => { const d = new Date(p.date); return d.toDateString() === new Date().toDateString(); });
       const upcoming = todayPosts.filter(p => p.status === 'scheduled' || p.status === 'draft').sort((a, b) => a.date - b.date); const nextPost = upcoming[0];
       let liveText = '', liveGreen = false; if (c.status === 'paused') { liveText = 'En pause'; } else if (nextPost) { const nxA = this.acc(nextPost.acc); const nxMin = Math.max(1, Math.round((nextPost.date - Date.now()) / 60000)); liveText = 'Prochaine publication dans <b>' + nxMin + ' min</b>' + (nxA ? ' · @' + nxA.username : ''); liveGreen = true; } else { liveText = 'Plus rien aujourd\'hui · reprise demain'; }
@@ -5261,7 +5261,7 @@ class Component extends DCLogic {
         cdRailDays: ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d, i) => { const on = (c.days || [1,1,1,1,1,1,1])[i]; return { label: d, style: { width: 26, height: 26, borderRadius: 7, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 600, color: on ? '#f2f3fa' : '#5b6175', border: '1px solid ' + (on ? 'rgba(124,108,246,.5)' : 'rgba(255,255,255,.07)'), background: on ? 'rgba(124,108,246,.12)' : 'transparent' } }; }),
         cdRailNoDupColor: noDup ? '#6ee7c5' : '#8a91a8', cdRailNoDupLabel: noDup ? 'Activé' : 'Désactivé',
         cdRailFeed: c.feed ? this.feedLabel(c.feed) : 'Désactivée',
-        cdRailHasColl: !!co, cdRailCollName: co ? co.name : '—', cdRailCollSub: co ? (co.type === 'assembled' ? 'Assemblée' : 'Variable') + ' · ' + ((co.items || co.captions || []).length || (co.media || []).length) + ' items' : '', cdRailOpenColl: () => { if (co) this.setState({ collView: co.id }); },
+        cdRailHasColl: !!co, cdRailCollName: co ? co.name : '—', cdRailCollSub: co ? (co.type === 'assembled' ? 'Assemblée' : 'Variable') + ' · ' + ((co.items || co.captions || []).length || (co.media || []).length) + ' items' : '', cdRailOpenColl: () => { if (co) this.setState({ campOpen: null, cdMenuOpen: false, cdPubPanel: false, tab: 'coll', collView: co.id }); },
         cdRailAccLabel: c.accounts.length + ' comptes ' + this.platLabel(c.plat) + ' de ' + per.name,
         // Publish now panel
         cdPubPanelOpen: !!s.cdPubPanel, cdPubPanelToggle: () => this.setState({ cdPubPanel: !s.cdPubPanel }),
