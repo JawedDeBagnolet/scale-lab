@@ -409,8 +409,8 @@ select option { background: #151827; color: #e8eaf3; }
 <div style="display:flex;align-items:center;gap:18px;padding:12px 18px;border-top:1px solid rgba(255,255,255,.05);font-size:11px;color:#8a91a8">
 <span style="color:#aab0c5;font-weight:500">{{ campCount }}</span>
 <span style="flex:1"></span>
-<span style="display:flex;align-items:center;gap:6px"><i class="ph ph-clock" style="font-size:13px"></i>Fixe : horaires précis</span>
-<span style="display:flex;align-items:center;gap:6px"><i class="ph ph-shuffle" style="font-size:13px"></i>Aléatoire : fenêtre horaire</span>
+<span style="display:flex;align-items:center;gap:6px"><i class="ph ph-arrows-clockwise" style="font-size:13px"></i>Rotation : ordre équitable</span>
+<span style="display:flex;align-items:center;gap:6px"><i class="ph ph-brain" style="font-size:13px"></i>Intelligent : pondérée par la performance</span>
 </div>
 </div>
 </sc-if>
@@ -848,7 +848,7 @@ select option { background: #151827; color: #e8eaf3; }
 <span style="flex:1"></span>
 <span style="font-size:11.5px;color:#5b6175">Trier par</span>
 <div style="display:flex;gap:2px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:3px"><sc-for list="{{ coSortSeg }}" as="t" hint-placeholder-count="3"><div onClick="{{ t.go }}" style="{{ t.style }}" style-hover="color:#f2f3fa">{{ t.label }}</div></sc-for></div>
-<div onClick="{{ coAddItem }}" style="display:flex;align-items:center;gap:7px;height:34px;padding:0 14px;border-radius:9px;background:linear-gradient(135deg,#6d5ef0,#4b7bf5);color:#ffffff;font-size:12.5px;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(99,102,241,.3)"><i class="ph ph-plus" style="font-size:13px"></i>Ajouter un item</div>
+<div onClick="{{ coAddTpl }}" style="display:flex;align-items:center;gap:7px;height:34px;padding:0 14px;border-radius:9px;background:linear-gradient(135deg,#6d5ef0,#4b7bf5);color:#ffffff;font-size:12.5px;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(99,102,241,.3)"><i class="ph ph-plus" style="font-size:13px"></i>Ajouter un template</div>
 </div>
 <div style="{{ coItemHead }}"><span></span><span>Item</span><span>Publié</span><span>Impr. moy.</span><span>Engagement</span><span style="display:flex;align-items:center;gap:5px">Score<i class="ph ph-info" title="Score = impressions moyennes × taux d'engagement. Ex. : 2 400 impressions × 5,8 % ≈ 139" style="font-size:12px;cursor:help"></i></span><span></span></div>
 <sc-for list="{{ coItems }}" as="r" hint-placeholder-count="5">
@@ -1972,6 +1972,43 @@ select option { background: #151827; color: #e8eaf3; }
 </div>
 </sc-if>
 
+<sc-if value="{{ tpkOpen }}">
+<div onClick="{{ tpkBgClose }}" style="{{ tpkOuter }}">
+<div onClick="{{ _stop }}" style="{{ tpkInner }}">
+<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px">
+<div><div style="font-size:22px;font-weight:600;letter-spacing:-.01em;color:#f2f3fa">Ajouter un template</div><div style="font-size:12.5px;color:#8a91a8;margin-top:5px">{{ tpkSub }}</div></div>
+<span onClick="{{ tpkClose }}" style="width:34px;height:34px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#8a91a8;cursor:pointer;border:1px solid rgba(255,255,255,.08)" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa"><i class="ph ph-x" style="font-size:16px"></i></span>
+</div>
+<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+<span style="font-size:11.5px;color:#5b6175;margin-right:2px">Filtré sur la collection</span>
+<sc-for list="{{ tpkFilters }}" as="f" hint-placeholder-count="3"><span style="{{ f.style }}">{{ f.label }}<i class="ph ph-lock-simple" style="font-size:10px;color:#5b6175"></i></span></sc-for>
+<span style="flex:1"></span>
+<div style="position:relative;display:flex;align-items:center;gap:7px;height:34px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.025);min-width:200px"><i class="ph ph-magnifying-glass" style="font-size:14px;color:#8a91a8"></i><input value="{{ tpkQ }}" onChange="{{ setTpkQ }}" placeholder="Rechercher un template" style="flex:1;border:none;background:none;color:#e8eaf3;font-size:12.5px;font-family:inherit;outline:none"></div>
+</div>
+<div style="flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain">
+<sc-if value="{{ tpkHasItems }}">
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px">
+<sc-for list="{{ tpkList }}" as="t" hint-placeholder-count="6">
+<div onClick="{{ t.add }}" style="{{ t.cardStyle }}" style-hover="transform:translateY(-2px);border-color:rgba(124,108,246,.5)">
+<div style="{{ t.pvStyle }}"><span style="position:absolute;left:5px;top:5px;height:18px;padding:0 6px;border-radius:5px;background:rgba(8,9,16,.65);font-size:10px;font-weight:600;color:#e8eaf3;display:flex;align-items:center;gap:4px"><i class="ph ph-stack" style="font-size:10px"></i>{{ t.layers }}</span><div style="position:absolute;bottom:0;left:0;right:0;padding:6px 8px;background:linear-gradient(transparent,rgba(8,9,16,.75));font-size:10.5px;color:#e8eaf3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ t.capShort }}</div></div>
+<div style="font-size:12px;font-weight:500;color:#e8eaf3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:6px">{{ t.name }}</div>
+<div style="display:flex;align-items:center;gap:6px;margin-top:4px">
+<span style="{{ t.badgeStyle }}"><i class="{{ t.badgeIcon }}" style="font-size:10px"></i>{{ t.badgeLabel }}</span>
+<sc-if value="{{ t.inColl }}"><span style="font-size:10.5px;color:#6ee7c5">{{ t.inCollLabel }}</span></sc-if>
+</div>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ tpkEmpty }}">
+<div style="height:100%;min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;border-radius:14px;border:1px dashed rgba(255,255,255,.1);text-align:center"><i class="ph ph-note-blank" style="font-size:28px;color:#5b6175"></i><div style="font-size:14px;font-weight:500;color:#e8eaf3">{{ tpkEmptyTitle }}</div><div style="font-size:12.5px;color:#8a91a8;max-width:380px;line-height:1.5">Crée un template avec cette persona, cette plateforme et ce type de post pour pouvoir l'ajouter ici.</div></div>
+</sc-if>
+</div>
+<div style="display:flex;align-items:center;gap:10px"><span style="font-size:12px;color:{{ tpkFooterColor }}">{{ tpkFooter }}</span><span style="flex:1"></span><div onClick="{{ tpkDone }}" style="display:flex;align-items:center;gap:8px;height:40px;padding:0 18px;border-radius:10px;background:linear-gradient(135deg,#6d5ef0,#4b7bf5);color:#ffffff;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 4px 18px rgba(99,102,241,.35)">Terminer</div></div>
+</div>
+</div>
+</sc-if>
+
 <sc-if value="{{ ieOpen }}">
 <div onClick="{{ ieClose }}" style="{{ ieOuter }}">
 <div onClick="{{ stopProp }}" data-modal-scroll="1" style="{{ ieInner }}">
@@ -2021,12 +2058,12 @@ select option { background: #151827; color: #e8eaf3; }
 <div onClick="{{ wzClose }}" style="{{ wzOuter }}">
 <div onClick="{{ stopProp }}" style="{{ wzInner }}"><div style="{{ wzGlass }}"></div><div data-modal-scroll="1" style="{{ wzScroll }}">
 <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px">
-<div><div style="font-size:22px;font-weight:600;letter-spacing:-.01em;color:#f2f3fa">Nouvelle campagne</div><div style="font-size:12.5px;color:#8a91a8;margin-top:5px">Publication multi-comptes à partir de templates</div></div>
+<div><div style="display:flex;align-items:center;gap:10px"><div style="font-size:22px;font-weight:600;letter-spacing:-.01em;color:#f2f3fa">{{ wzTitle }}</div><sc-if value="{{ wzEditBadge }}"><span style="display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;border-radius:7px;font-size:11.5px;font-weight:500;color:#c5c9d8;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)"><i class="{{ wzEditIcon }}" style="font-size:12px"></i>{{ wzEditName }}</span></sc-if></div><div style="font-size:12.5px;color:#8a91a8;margin-top:5px">{{ wzSubtitle }}</div></div>
 <span onClick="{{ wzClose }}" style="width:34px;height:34px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#8a91a8;cursor:pointer;border:1px solid rgba(255,255,255,.08)" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa"><i class="ph ph-x" style="font-size:16px"></i></span>
 </div>
 <div style="display:flex;align-items:center;gap:10px;padding:4px 0">
 <sc-for list="{{ wzSteps }}" as="st" hint-placeholder-count="4">
-<div style="display:flex;align-items:center;gap:9px;flex:none"><span style="{{ st.dotStyle }}">{{ st.n }}</span><span style="{{ st.labelStyle }}">{{ st.label }}</span></div>
+<div onClick="{{ st.go }}" style="display:flex;align-items:center;gap:9px;flex:none;cursor:{{ st.cursor }}"><span style="{{ st.dotStyle }}">{{ st.n }}</span><span style="{{ st.labelStyle }}">{{ st.label }}</span></div>
 <sc-if value="{{ st.hasLine }}"><span style="{{ st.lineStyle }}"></span></sc-if>
 </sc-for>
 </div>
@@ -2041,6 +2078,8 @@ select option { background: #151827; color: #e8eaf3; }
 </div>
 <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"><sc-for list="{{ wzIcons }}" as="ic" hint-placeholder-count="12"><span onClick="{{ ic.go }}" style="{{ ic.style }}"><i class="{{ ic.icon }}" style="font-size:16px"></i></span></sc-for></div>
 </div>
+<div style="{{ wzLockedStyle }}">
+<sc-if value="{{ wzLocked }}"><div style="display:flex;align-items:center;gap:6px;margin-bottom:10px;font-size:11px;color:#6b7280"><i class="ph ph-lock-simple" style="font-size:13px"></i> Non modifiable en édition</div></sc-if>
 <div>
 <div style="font-size:11.5px;font-weight:500;color:#8a91a8;margin-bottom:8px">Persona</div>
 <div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{ wzPers }}" as="c" hint-placeholder-count="6"><div onClick="{{ c.go }}" style="{{ c.style }}"><span style="{{ c.dotStyle }}"></span>{{ c.name }}</div></sc-for></div>
@@ -2048,6 +2087,7 @@ select option { background: #151827; color: #e8eaf3; }
 <div style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:24px">
 <div><div style="font-size:11.5px;font-weight:500;color:#8a91a8;margin-bottom:8px">Plateforme</div><div style="display:flex;gap:8px"><sc-for list="{{ wzPlats }}" as="c" hint-placeholder-count="3"><div onClick="{{ c.go }}" style="{{ c.style }}"><i class="{{ c.icon }}" style="font-size:15px"></i>{{ c.label }}</div></sc-for></div></div>
 <div><div style="font-size:11.5px;font-weight:500;color:#8a91a8;margin-bottom:8px">Type de contenu</div><div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{ wzTypes }}" as="c" hint-placeholder-count="3"><div onClick="{{ c.go }}" style="{{ c.style }}">{{ c.label }}</div></sc-for></div></div>
+</div>
 </div>
 </div>
 </sc-if>
@@ -2176,10 +2216,10 @@ select option { background: #151827; color: #e8eaf3; }
 <div style="font-size:11.5px;font-weight:500;color:#8a91a8;margin-bottom:8px">Jours actifs</div>
 <div style="display:flex;gap:6px"><sc-for list="{{ wzDays }}" as="d" hint-placeholder-count="7"><span onClick="{{ d.go }}" style="{{ d.style }}">{{ d.label }}</span></sc-for></div>
 </div>
-<div>
+<sc-if value="{{ wzShowStart }}"><div>
 <div style="font-size:11.5px;font-weight:500;color:#8a91a8;margin-bottom:8px">Démarrage</div>
 <div style="display:inline-flex;gap:2px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:3px"><sc-for list="{{ wzStart }}" as="t" hint-placeholder-count="2"><div onClick="{{ t.go }}" style="{{ t.style }}">{{ t.label }}</div></sc-for></div>
-</div>
+</div></sc-if>
 </div>
 <div style="{{ wzNoDupCard }}">
 <div onClick="{{ wzNoDupToggle }}" style="display:flex;align-items:center;gap:14px;padding:14px 16px;cursor:pointer">
@@ -2220,12 +2260,24 @@ select option { background: #151827; color: #e8eaf3; }
 </div>
 </sc-if>
 
+<sc-if value="{{ wzIsEdit }}">
+<div style="display:flex;align-items:center;gap:10px;padding-top:6px">
+<sc-if value="{{ wzHasChanges }}"><span style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:#f5c77e"><span style="width:6px;height:6px;border-radius:99px;background:#f5c77e;box-shadow:0 0 8px rgba(245,199,126,.7)"></span>Modifié : {{ wzChangeList }}</span></sc-if>
+<sc-if value="{{ wzNoChanges }}"><span style="font-size:11.5px;color:#5b6175">Aucune modification</span></sc-if>
+<sc-if value="{{ wzEditErr }}"><span style="font-size:11.5px;color:#fda4af">{{ wzEditErrText }}</span></sc-if>
+<span style="flex:1"></span>
+<div onClick="{{ wzClose }}" style="height:40px;padding:0 16px;border-radius:10px;border:1px solid rgba(255,255,255,.1);display:flex;align-items:center;color:#c5c9d8;font-size:13px;font-weight:500;cursor:pointer" style-hover="background:rgba(255,255,255,.05);color:#f2f3fa">Annuler</div>
+<div onClick="{{ wzSave }}" style="{{ wzSaveStyle }}"><i class="ph ph-floppy-disk" style="font-size:15px"></i>Enregistrer</div>
+</div>
+</sc-if>
+<sc-if value="{{ wzIsCreate }}">
 <div style="display:flex;align-items:center;gap:10px;padding-top:6px">
 <span style="font-size:11.5px;color:#fda4af">{{ wzHint }}</span>
 <span style="flex:1"></span>
 <div onClick="{{ wzBack }}" style="height:40px;padding:0 16px;border-radius:10px;border:1px solid rgba(255,255,255,.1);display:flex;align-items:center;color:#c5c9d8;font-size:13px;font-weight:500;cursor:pointer" style-hover="background:rgba(255,255,255,.05);color:#f2f3fa">{{ wzBackLabel }}</div>
 <div onClick="{{ wzNext }}" style="{{ wzNextStyle }}"><sc-if value="{{ wzLast }}"><i class="ph ph-rocket-launch" style="font-size:15px"></i></sc-if>{{ wzNextLabel }}<sc-if value="{{ wzNotLast }}"><i class="ph ph-arrow-right" style="font-size:14px"></i></sc-if></div>
 </div>
+</sc-if>
 </div>
 </div>
 </div>
@@ -2251,6 +2303,7 @@ select option { background: #151827; color: #e8eaf3; }
 <div style="display:flex;align-items:center;gap:10px;margin-top:6px;font-size:12.5px;color:#8a91a8"><span style="{{ cd.stStyle }}"><span style="{{ cd.stDot }}"></span>{{ cd.stLabel }}</span>{{ cd.sub }}</div>
 </div>
 <div style="display:flex;gap:8px">
+<div onClick="{{ cdEdit }}" style="display:flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,.1);color:#c5c9d8;font-size:12.5px;font-weight:500;cursor:pointer" style-hover="background:rgba(255,255,255,.05);color:#f2f3fa"><i class="ph ph-pencil-simple" style="font-size:14px"></i>Modifier</div>
 <sc-if value="{{ cd.canPause }}"><div onClick="{{ cdPause }}" style="display:flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:10px;border:1px solid rgba(245,176,76,.4);color:#f5c77e;font-size:12.5px;font-weight:600;cursor:pointer" style-hover="background:rgba(245,176,76,.1)"><i class="ph ph-pause" style="font-size:14px"></i>Pause</div></sc-if>
 <sc-if value="{{ cd.canResume }}"><div onClick="{{ cdResume }}" style="display:flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:10px;border:1px solid rgba(45,212,168,.4);color:#6ee7c5;font-size:12.5px;font-weight:600;cursor:pointer" style-hover="background:rgba(45,212,168,.1)"><i class="ph ph-play" style="font-size:14px"></i>Relancer</div></sc-if>
 <div onClick="{{ cdKill }}" style="display:flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:10px;border:1px solid rgba(226,236,255,.38);background:linear-gradient(180deg,rgba(236,243,255,.1),rgba(214,228,255,.04));color:#eef4ff;text-shadow:0 0 10px rgba(214,228,255,.6);box-shadow:0 0 16px rgba(205,222,255,.16), inset 0 1px 0 rgba(255,255,255,.22);font-size:12.5px;font-weight:600;cursor:pointer" style-hover="box-shadow:0 0 22px rgba(205,222,255,.35), inset 0 1px 0 rgba(255,255,255,.3)"><i class="ph ph-skull" style="font-size:14px"></i>Kill</div>
@@ -2422,7 +2475,7 @@ class Component extends DCLogic {
   TYPES = { th: [['th_text', 'Thread (texte)', 0], ['th_media', 'Thread + médias', 2], ['pfp', 'Photo de profil', 2]], ig: [['reel', 'Reel', 1], ['car', 'Post / Carousel', 2], ['story', 'Story', 1], ['pfp', 'Photo de profil', 2]], x: [['tw', 'Tweet', 0], ['tw_img', 'Tweet + médias', 2], ['pfp', 'Photo de profil', 2]] };
   LIMIT = { th: 500, ig: 2200, x: 280 };
   MAXM = { th_media: 20, car: 20, tw_img: 4 };
-  state = { tab: 'pub', navCollapsed: false, q: '', pubStatus: 'all', pubPlat: 'all', pubOrigin: 'all', openBatch: {}, menu: null, posts: this.seedPosts(), tpls: this.seedTpls(), camps: this.seedCamps(), ed: null, sched: null, picker: null, audio: null, wiz: null, campOpen: null, kill: false, sel: {}, confirm: null, toast: null, tplPersona: 'all', tplPlat: 'all', tplSort: 'recent', accMenu: false, accQ: '', playing: null, pvRaw: false, liked: { s2: true, s5: true, s9: true }, mediaSub: 'medias', mPath: [], extraMedia: [], delMedia: {}, upload: null, aiDesc: null, descs: this.seedDescs(), sTab: 'trend', sQ: '', sSort: 'default', sPage: 0, sSearched: false, sndMenu: null, storySub: 'templates', plans: this.seedPlans(), planEd: null, routines: this.seedRoutines(), rtPersona: (this.pers()[0] || {}).id || 'lea', rtSel: null, bdPersona: 'all', bdJitter: 20, bdDay: 0, storyTpls: this.seedStories(), story: null, storyLoad: false, colls: this.seedColls(), collView: null, collPersona: 'all', collPlat: 'all', collType: 'all', coSort: 'score', coBulk: null, coNewCap: '', coEditCap: null, newColl: null, itemEd: null, groups: this.seedGroups(), grouping: null, hoverGroup: null, coHover: null, genIds: {}, dockQ: [], dockOpen: false, dockDismissed: true };
+  state = { tab: 'pub', navCollapsed: false, q: '', pubStatus: 'all', pubPlat: 'all', pubOrigin: 'all', openBatch: {}, menu: null, posts: this.seedPosts(), tpls: this.seedTpls(), camps: this.seedCamps(), ed: null, sched: null, picker: null, audio: null, wiz: null, campOpen: null, kill: false, sel: {}, confirm: null, toast: null, tplPersona: 'all', tplPlat: 'all', tplSort: 'recent', accMenu: false, accQ: '', playing: null, pvRaw: false, liked: { s2: true, s5: true, s9: true }, mediaSub: 'medias', mPath: [], extraMedia: [], delMedia: {}, upload: null, aiDesc: null, descs: this.seedDescs(), sTab: 'trend', sQ: '', sSort: 'default', sPage: 0, sSearched: false, sndMenu: null, storySub: 'templates', plans: this.seedPlans(), planEd: null, routines: this.seedRoutines(), rtPersona: (this.pers()[0] || {}).id || 'lea', rtSel: null, bdPersona: 'all', bdJitter: 20, bdDay: 0, storyTpls: this.seedStories(), story: null, storyLoad: false, colls: this.seedColls(), collView: null, collPersona: 'all', collPlat: 'all', collType: 'all', coSort: 'score', coBulk: null, coNewCap: '', coEditCap: null, newColl: null, itemEd: null, tplPicker: null, groups: this.seedGroups(), grouping: null, hoverGroup: null, coHover: null, genIds: {}, dockQ: [], dockOpen: false, dockDismissed: true };
   STK = {
     text: ['text-t', 'Texte', 'Texte', 'Ton texte ici', '#ffffff'], mention: ['at', 'Mention', 'Mention', '@', '#8b7cf6'],
     link: ['link', 'Lien', 'Lien', 'lien.bio', '#5b8def'], poll: ['chart-bar-horizontal', 'Sondage', 'Sondage', 'Plutôt matin ou soir ?', '#8b7cf6'],
@@ -3086,6 +3139,7 @@ class Component extends DCLogic {
       else if (s.aiDesc) this.setState({ aiDesc: null }); else if (s.upload) this.setState({ upload: null }); else if (s.grpEd) this.setState({ grpEd: null }); else if (s.itemEd) this.setState({ itemEd: null }); else if (s.newColl) this.setState({ newColl: null }); else if (s.coEditCap) this.setState({ coEditCap: null });
       else if (s.ddOpen) this.setState({ ddOpen: null }); else if (s.hlIcons) this.setState({ hlIcons: null }); else if (s.typesOpen) this.setState({ typesOpen: false }); else if (s.scEd) this.setState({ scEd: null }); else if (s.planEd) this.setState({ planEd: null }); else if (s.storyLoad) this.setState({ storyLoad: false }); else if (s.story) { if (s.story.sel) this.setState(x => ({ story: { ...x.story, sel: null } })); else this.setState({ story: null }); }
       else if (s.sched) this.setState({ sched: null }); else if (s.accMenu) this.setState({ accMenu: false }); else if (s.ed) this.setState({ ed: null });
+      else if (s.tplPicker) { const n = s.tplPicker.added || 0; this.setState({ tplPicker: null }); if (n) this.toastMsg(n + ' template' + (n > 1 ? 's' : '') + ' ajouté' + (n > 1 ? 's' : '')); }
       else if (s.wiz) this.setState({ wiz: null }); else if (s.campOpen) this.setState({ campOpen: null }); else if (s.menu) this.setState({ menu: null });
     };
     window.addEventListener('keydown', this._key);
@@ -3164,7 +3218,7 @@ class Component extends DCLogic {
         rowStyle: { display: 'grid', gridTemplateColumns: cols, gap: 20, alignItems: 'center', padding: '14px 18px', cursor: 'pointer' },
         stack: ms.map((m, j) => { const p = pos[j + off]; return { style: { position: 'absolute', left: p.left, top: p.top, width: 80, height: 100, borderRadius: 10, background: this.mediaBg(m), border: '1px solid rgba(255,255,255,.12)', transform: 'rotate(' + p.rot + 'deg)', boxShadow: '0 6px 16px rgba(0,0,0,.4)' } }; }).reverse().reverse(),
         campIcon: c ? c.icon : 'ph ph-megaphone-simple', campName: c ? c.name : 'Campagne supprimée',
-        modeIcon: c && (c.schedMode || c.mode) === 'aleatoire' || (c.schedMode || c.mode) === 'proba' ? 'ph ph-shuffle' : 'ph ph-clock', modeLabel: c ? ((c.schedMode || c.mode) === 'aleatoire' || (c.schedMode || c.mode) === 'proba' ? 'Aléatoire' : 'Fixe') : '',
+        modeIcon: c && c.mode === 'proba' ? 'ph ph-brain' : 'ph ph-arrows-clockwise', modeLabel: c ? (c.mode === 'proba' ? 'Intelligent' : 'Rotation') : '',
         caption: this.trunc(f.caption, 140), tplLine: co ? 'Collection ' + co.name + ' · ' + (co.type === 'assembled' ? 'assemblée' : 'variable') : 'Collection',
         avatars: accs.slice(0, 4).map((id, j) => { const a = this.acc(id); return { ini: this.ini(a.username), style: { ...this.avStyle(per.color, 28, 99), fontSize: 10, marginLeft: j ? -8 : 0, boxShadow: '0 0 0 2px #10131f, inset 0 0 0 1px ' + per.color + '66' } }; }),
         hasMoreAcc: accs.length > 4, moreAcc: '+' + (accs.length - 4), moreAccStyle: { marginLeft: -8, width: 28, height: 28, borderRadius: 99, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 600, color: '#c5c9d8', background: '#1b1f33', boxShadow: '0 0 0 2px #10131f' },
@@ -3696,7 +3750,7 @@ class Component extends DCLogic {
         if (asm) {
           const cols = '64px minmax(0,1fr) 76px 96px 96px 150px 100px';
           Object.assign(out, {
-            coItemCount: co.items.length, coItemsEmpty: !co.items.length, coAddItem: () => this.openItem(co, null),
+            coItemCount: co.items.length, coItemsEmpty: !co.items.length, coAddTpl: () => this.setState({ tplPicker: { collId: co.id, q: '', added: 0 } }),
             coItemHead: { display: 'grid', gridTemplateColumns: cols, gap: 14, alignItems: 'center', padding: '10px 18px', fontSize: 10.5, fontWeight: 500, letterSpacing: '.08em', textTransform: 'uppercase', color: '#5b6175', borderTop: '1px solid rgba(255,255,255,.05)' },
             coItems: co.items.slice().sort(sorter).map(it => { const m0 = it.media[0] && this.med(it.media[0]); const sd = it.sound && this.snd(it.sound); return { ...cells(it.stats),
               caption: this.trunc(it.caption, 130), thumb: { position: 'absolute', inset: 0, background: m0 ? this.mediaBg(m0) : 'rgba(255,255,255,.03)' }, multi: it.media.length > 1, nMedia: it.media.length, hasSound: !!sd, sound: sd ? sd.title + ' · ' + sd.artist : '',
@@ -4776,6 +4830,30 @@ class Component extends DCLogic {
   }
   openAudio() { const ed = this.state.ed; this.setState({ audio: { tab: 'trend', q: '', sel: ed.sound ? [ed.sound] : [], multi: false }, playing: null }); }
   openWiz() { this.setState({ wiz: { step: 0, name: '', icon: 'ph ph-rocket-launch', schedMode: 'fixe', persona: null, plat: 'ig', type: 'reel', accs: {}, coll: null, slots: [540, 840, 1200], fromM: 600, toM: 840, delay: 2, noDup: true, feed: false, feedCfg: { min: 4, max: 6, beh: 'b1' }, timeOpen: null, days: [1, 1, 1, 1, 1, 1, 1], start: 'now' } }); }
+  openWizEdit(c) {
+    const pl = c.planning || {};
+    const pool = this.accounts().filter(a => a.persona === c.persona && a.plat === c.plat);
+    const accs = {}; (c.accounts || []).forEach(id => { accs[id] = true; });
+    const slots = (pl.slots || c.slots || []).map(s => typeof s === 'string' ? (parseInt(s.split(':')[0]) * 60 + parseInt(s.split(':')[1] || 0)) : s);
+    const wiz = { edit: true, id: c.id, step: 3, name: c.name, icon: c.icon, persona: c.persona, plat: c.plat, type: c.ptype || c.type, accs, coll: c.coll, schedMode: pl.schedule_mode || c.schedMode || 'fixe', slots: slots.length ? slots : [540, 840, 1200], delay: pl.delay != null ? pl.delay : (c.delay != null ? c.delay : 2), fromM: pl.window_from != null ? pl.window_from : (c.fromM != null ? c.fromM : 600), toM: pl.window_to != null ? pl.window_to : (c.toM != null ? c.toM : 840), days: pl.days ? pl.days.map(d => d ? 1 : 0) : (c.days || [1,1,1,1,1,1,1]), noDup: pl.no_duplicate_media != null ? pl.no_duplicate_media : (c.noDup != null ? c.noDup : true), feed: c.feed || false, feedCfg: c.feedCfg || { min: 4, max: 6, beh: 'b1' }, start: 'now', timeOpen: null, _orig: null };
+    wiz._orig = JSON.stringify(this._wizSnap(wiz));
+    this.setState({ wiz });
+  }
+  _wizSnap(w) { return { name: w.name, icon: w.icon, coll: w.coll, accs: w.accs, schedMode: w.schedMode, slots: (w.slots || []).slice().sort((a, b) => a - b), delay: w.delay, fromM: w.fromM, toM: w.toM, days: w.days, noDup: w.noDup, feed: w.feed }; }
+  _wizChanges(w) {
+    if (!w._orig) return [];
+    const a = JSON.parse(w._orig), b = this._wizSnap(w);
+    const L = { name: 'Nom', icon: 'Icône', coll: 'Collection', accs: 'Comptes', schedMode: 'Mode', slots: 'Créneaux', delay: 'Délai', fromM: 'Fenêtre', toM: 'Fenêtre', days: 'Jours', noDup: 'Anti-doublon', feed: 'Session feed' };
+    const ch = []; Object.keys(L).forEach(k => { if (JSON.stringify(a[k]) !== JSON.stringify(b[k]) && ch.indexOf(L[k]) < 0) ch.push(L[k]); }); return ch;
+  }
+  saveCamp() {
+    const w = this.state.wiz; if (!w || !w.edit) return;
+    const accs = Object.keys(w.accs).filter(k => w.accs[k]);
+    const planning = { schedule_mode: w.schedMode, slots: (w.slots || []).map(m => this.fmtHM(m)), window_from: w.fromM, window_to: w.toM, delay: w.delay, days: w.days.map(Boolean), no_duplicate_media: !!w.noDup };
+    this.setState(x => ({ camps: x.camps.map(c => c.id === w.id ? { ...c, name: w.name, icon: w.icon, coll: w.coll, accounts: accs, schedMode: w.schedMode, slots: (w.slots || []).slice(), delay: w.delay, fromM: w.fromM, toM: w.toM, days: w.days.slice(), noDup: w.noDup, feed: w.feed, planning } : c), wiz: null }));
+    const SD = window.SCALE_DATA; if (SD && SD._live) { SD.apiPatch('/posting/campagnes/' + w.id, { name: w.name, icon: (w.icon || '').replace('ph ph-', ''), collection_id: w.coll, accounts: accs, planning }); }
+    this.toastMsg('Campagne mise à jour');
+  }
   wupd(p) { this.setState(x => ({ wiz: { ...x.wiz, ...p } })); }
   wizPool(w) { return w.persona ? this.accounts().filter(a => a.persona === w.persona && a.plat === w.plat) : []; }
   wizTpls(w) { return this.state.tpls.filter(t => t.persona === w.persona && t.plat === w.plat && t.type === w.type); }
@@ -4818,7 +4896,7 @@ class Component extends DCLogic {
         wzInner: (() => { const g = this.glassPanel(); return { position: 'relative', width: 'min(860px,100%)', maxHeight: 'calc(100vh - 48px)', display: 'flex', flexDirection: 'column', borderRadius: 22, overflow: 'hidden', border: g.border, boxShadow: g.boxShadow }; })(),
         wzGlass: (() => { const g = this.glassPanel(); return { position: 'absolute', inset: 0, zIndex: 0, pointerEvents: 'none', background: g.background, backdropFilter: g.backdropFilter, WebkitBackdropFilter: g.WebkitBackdropFilter }; })(),
         wzScroll: { position: 'relative', zIndex: 1, flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', padding: '22px 26px 24px', display: 'flex', flexDirection: 'column', gap: 20 },
-        wzSteps: labels.map((l, i) => { const on = i === w.step, done = i < w.step; return { n: done ? '✓' : String(i + 1), label: l, hasLine: i < 3, dotStyle: { width: 28, height: 28, borderRadius: 99, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, color: on ? '#0b0d16' : done ? '#e2e8f0' : '#5b6175', background: on ? '#f2f3fa' : done ? 'rgba(255,255,255,.14)' : 'transparent', border: '1.5px solid ' + (on ? '#f2f3fa' : done ? 'rgba(255,255,255,.2)' : 'rgba(255,255,255,.16)'), boxShadow: on ? '0 0 16px rgba(255,255,255,.25)' : 'none' }, labelStyle: { fontSize: 12.5, fontWeight: on ? 600 : 500, color: on ? '#f2f3fa' : done ? '#c5c9d8' : '#5b6175', whiteSpace: 'nowrap' }, lineStyle: { flex: 1, height: 1, minWidth: 16, background: done ? 'rgba(255,255,255,.3)' : 'rgba(255,255,255,.08)' } }; }),
+        wzSteps: labels.map((l, i) => { const on = i === w.step, done = i < w.step || !!w.edit; const click = w.edit || done; return { n: done && !on ? '✓' : String(i + 1), label: l, hasLine: i < 3, go: click ? () => this.wupd({ step: i }) : () => {}, cursor: click ? 'pointer' : 'default', dotStyle: { width: 28, height: 28, borderRadius: 99, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, color: on ? '#0b0d16' : done ? '#e2e8f0' : '#5b6175', background: on ? '#f2f3fa' : done ? 'rgba(255,255,255,.14)' : 'transparent', border: '1.5px solid ' + (on ? '#f2f3fa' : done ? 'rgba(255,255,255,.2)' : 'rgba(255,255,255,.16)'), boxShadow: on ? '0 0 16px rgba(255,255,255,.25)' : 'none' }, labelStyle: { fontSize: 12.5, fontWeight: on ? 600 : 500, color: on ? '#f2f3fa' : done ? '#c5c9d8' : '#5b6175', whiteSpace: 'nowrap' }, lineStyle: { flex: 1, height: 1, minWidth: 16, background: done ? 'rgba(255,255,255,.3)' : 'rgba(255,255,255,.08)' } }; }),
         wz0: w.step === 0, wzColStep: w.step === 1, wzAccStep: w.step === 2, wz3: w.step === 3,
         wzName: w.name, setWzName: e => this.wupd({ name: e.target.value }), wzIconCls: w.icon,
         wzNamePh: per ? per.name + ' · ' + ty.label + ' #' + (s.camps.length + 1) + ' (auto)' : 'Généré automatiquement si vide',
@@ -4864,11 +4942,73 @@ class Component extends DCLogic {
         wzExample: (() => { const sm = selAcc.slice(0, 3); if (w.schedMode === 'fixe' && wSlots.length && sm.length) { const s0 = wSlots.slice().sort((a, b) => a - b)[0]; return 'Exemple au créneau de ' + this.fmtHM(s0) + ' : ' + sm.map((a, i) => '@' + a.username + ' ' + this.fmtHM(s0 + i * dl)).join(', ') + (nAcc > 3 ? '… dernier compte à ' + this.fmtHM(s0 + (nAcc - 1) * dl) : '') + '.'; } if (w.schedMode === 'aleatoire' && sm.length) { return 'Exemple aujourd\'hui : ' + sm.map((a, i) => '@' + a.username + ' ' + this.fmtHM(wFromM + Math.floor((wToM - wFromM) * ((i * 37 + 11) % 100) / 100))).join(', ') + (nAcc > 3 ? '…' : '') + ' Les heures changent chaque jour.'; } return ''; })(),
         wzCapWarn: (() => { if (w.schedMode !== 'fixe' || wSlots.length < 2 || nAcc < 2) return false; const sorted = wSlots.slice().sort((a, b) => a - b); for (let i = 0; i < sorted.length - 1; i++) { if (sorted[i] + (nAcc - 1) * dl >= sorted[i + 1]) return true; } return false; })(),
         wzCapText: (() => { if (w.schedMode !== 'fixe') return ''; const sorted = wSlots.slice().sort((a, b) => a - b); for (let i = 0; i < sorted.length - 1; i++) { if (sorted[i] + (nAcc - 1) * dl >= sorted[i + 1]) return 'Le créneau de ' + this.fmtHM(sorted[i]) + ' n\'a pas fini (dernier compte à ' + this.fmtHM(sorted[i] + (nAcc - 1) * dl) + ') quand celui de ' + this.fmtHM(sorted[i + 1]) + ' commence. Écarte les créneaux ou réduis le délai.'; } return ''; })(),
+        wzIsEdit: !!w.edit, wzIsCreate: !w.edit,
+        wzTitle: w.edit ? 'Modifier la campagne' : 'Nouvelle campagne',
+        wzSubtitle: w.edit ? 'Les changements s\'appliquent à partir de la prochaine publication prévue. Les publications déjà faites ne bougent pas.' : 'Publication multi-comptes à partir de templates',
+        wzEditBadge: !!w.edit, wzEditIcon: w.icon || 'ph ph-flag', wzEditName: w.name || '',
+        wzLocked: !!w.edit,
+        wzLockedStyle: w.edit ? { opacity: .5, cursor: 'not-allowed', pointerEvents: 'none' } : {},
+        wzHideStart: !!w.edit, wzShowStart: !w.edit,
         wzHint: '', wzBack: () => w.step ? this.wupd({ step: w.step - 1 }) : this.setState({ wiz: null }), wzBackLabel: w.step ? 'Retour' : 'Annuler',
-        wzNext: next, wzNextLabel: w.step === 3 ? 'Lancer la campagne' : 'Continuer', wzLast: w.step === 3, wzNotLast: w.step < 3,
+        wzNext: w.edit ? () => {} : next, wzNextLabel: w.step === 3 ? 'Lancer la campagne' : 'Continuer', wzLast: w.step === 3, wzNotLast: w.step < 3,
         wzNextStyle: { display: 'flex', alignItems: 'center', gap: 8, height: 40, padding: '0 18px', borderRadius: 10, background: 'linear-gradient(135deg,#6d5ef0,#4b7bf5)', color: '#ffffff', fontSize: 13, fontWeight: 600, cursor: err ? 'not-allowed' : 'pointer', opacity: err ? .45 : 1, boxShadow: err ? 'none' : '0 4px 18px rgba(99,102,241,.35)' }
       });
-      out.wzHint = err;
+      // Edit mode: change tracking and save
+      if (w.edit) {
+        const ch = this._wizChanges(w);
+        const errAll = (() => { const st = w.step; let e = ''; for (let i = 0; i < 4 && !e; i++) { const fakeW = { ...w, step: i }; const nA = pool.filter(a => fakeW.accs[a.id]).length; const nD = fakeW.days.filter(Boolean).length; e = i === 0 ? (!per ? 'Choisis une persona' : '') : i === 1 ? (!selCol ? 'Choisis une collection' : '') : i === 2 ? (!nA ? 'Sélectionne au moins un compte' : '') : (!nD ? 'Choisis au moins un jour' : (fakeW.schedMode === 'fixe' && !(fakeW.slots || []).length ? 'Ajoute au moins un créneau' : (fakeW.schedMode === 'aleatoire' && (fakeW.toM || 0) <= (fakeW.fromM || 0) ? 'Fenêtre horaire invalide' : ''))); } return e; })();
+        const canSave = ch.length > 0 && !errAll;
+        Object.assign(out, {
+          wzHasChanges: ch.length > 0 && !errAll, wzNoChanges: ch.length === 0 && !errAll, wzChangeList: ch.join(', '),
+          wzEditErr: !!errAll, wzEditErrText: errAll,
+          wzSave: canSave ? () => this.saveCamp() : () => {},
+          wzSaveStyle: { display: 'flex', alignItems: 'center', gap: 8, height: 40, padding: '0 18px', borderRadius: 10, background: 'linear-gradient(135deg,#6d5ef0,#4b7bf5)', color: '#ffffff', fontSize: 13, fontWeight: 600, cursor: canSave ? 'pointer' : 'not-allowed', opacity: canSave ? 1 : .45, boxShadow: canSave ? '0 4px 18px rgba(99,102,241,.35)' : 'none' }
+        });
+      }
+      out.wzHint = w.edit ? '' : err;
+    }
+
+    // ── Template picker modal for assembled collections ──
+    const tpk = s.tplPicker;
+    if (tpk) {
+      const tpkCo = (s.colls || []).find(c => c.id === tpk.collId);
+      const tpkPer = tpkCo ? this.P(tpkCo.persona) : null;
+      const tpkTy = tpkCo ? this.typeOf(tpkCo.ptype) : null;
+      const tpkTpls = tpkCo ? (s.tpls || []).filter(t => t.persona === tpkCo.persona && t.plat === tpkCo.plat && t.type === tpkCo.ptype) : [];
+      const tpkQ = tpk.q || '';
+      const tpkFiltered = tpkQ ? tpkTpls.filter(t => ((t.name || '') + ' ' + (t.caption || (t.layers || []).map(l => l.text || '').join(' '))).toLowerCase().indexOf(tpkQ.toLowerCase()) >= 0) : tpkTpls;
+      const tpkUsed = id => (tpkCo ? tpkCo.items : []).filter(it => it.tplId === id).length;
+      const tpkClose = () => { const n = tpk.added || 0; this.setState({ tplPicker: null }); if (n) this.toastMsg(n + ' template' + (n > 1 ? 's' : '') + ' ajouté' + (n > 1 ? 's' : '')); };
+      const tpkAddTpl = id => {
+        const t = (s.tpls || []).find(x => x.id === id); if (!t) return;
+        const item = { id: 'i' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), tplId: id, caption: t.caption || (t.layers || []).map(l => l.text || '').filter(Boolean).join(' · ') || t.name, media: (t.media || []).slice(), sound: t.sound || null, added: Date.now(), stats: { posted: 0, impr: 0, eng: 0 } };
+        this.updColl(tpk.collId, c => ({ ...c, items: [item].concat(c.items) }));
+        this.setState(x => ({ tplPicker: { ...x.tplPicker, added: (x.tplPicker.added || 0) + 1 } }));
+      };
+      const gradients = ['linear-gradient(160deg,#7a5c46,#2e221b)', 'linear-gradient(160deg,#4b5d7a,#1a2030)', 'linear-gradient(160deg,#7a4660,#2b1823)', 'linear-gradient(160deg,#4f7a5a,#18261d)', 'linear-gradient(160deg,#8a7340,#2a2414)', 'linear-gradient(160deg,#5a4a8a,#1c1830)'];
+      Object.assign(out, {
+        tpkOpen: true, tpkClose,
+        tpkBgClose: e => { if (e.target === e.currentTarget) tpkClose(); },
+        tpkOuter: this.ovStyle(75),
+        tpkInner: { width: 'min(980px,100%)', height: 'calc(100vh - 48px)', maxHeight: 860, display: 'flex', flexDirection: 'column', gap: 16, ...this.glassPanel(), padding: '22px 26px 24px', borderRadius: 22 },
+        _stop: e => e.stopPropagation(),
+        tpkSub: 'Clique un template pour l\'ajouter comme item de « ' + (tpkCo ? tpkCo.name : '') + ' ». Tu peux en ajouter plusieurs.',
+        tpkFilters: [tpkPer ? { label: tpkPer.name, style: { display: 'inline-flex', alignItems: 'center', gap: 7, height: 26, padding: '0 10px', borderRadius: 8, fontSize: 12, fontWeight: 500, color: '#c5c9d8', background: (tpkPer.color || '#8a91a8') + '1a', border: '1px solid ' + (tpkPer.color || '#8a91a8') + '44' } } : null, { label: tpkCo ? this.platLabel(tpkCo.plat) : '', style: { display: 'inline-flex', alignItems: 'center', gap: 7, height: 26, padding: '0 10px', borderRadius: 8, fontSize: 12, fontWeight: 500, color: '#c5c9d8', background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.12)' } }, { label: tpkTy ? tpkTy.label : '', style: { display: 'inline-flex', alignItems: 'center', gap: 7, height: 26, padding: '0 10px', borderRadius: 8, fontSize: 12, fontWeight: 500, color: '#c5c9d8', background: 'rgba(255,255,255,.06)', border: '1px solid rgba(255,255,255,.12)' } }].filter(Boolean),
+        tpkQ, setTpkQ: e => this.setState(x => ({ tplPicker: { ...x.tplPicker, q: e.target.value } })),
+        tpkHasItems: tpkFiltered.length > 0, tpkEmpty: tpkFiltered.length === 0,
+        tpkEmptyTitle: 'Aucun template pour ' + (tpkPer ? tpkPer.name : '') + ' · ' + (tpkCo ? this.platLabel(tpkCo.plat) : '') + ' · ' + (tpkTy ? tpkTy.label : ''),
+        tpkList: tpkFiltered.map((t, i) => { const u = tpkUsed(t.id); const cap = t.caption || (t.layers || []).map(l => l.text || '').filter(Boolean).join(' · ') || ''; return {
+          name: t.name, layers: (t.layers || []).length || '—', capShort: cap.slice(0, 50), inColl: u > 0, inCollLabel: 'Dans la collection' + (u > 1 ? ' ×' + u : ''),
+          add: () => tpkAddTpl(t.id),
+          cardStyle: { position: 'relative', borderRadius: 12, border: '1px solid ' + (u ? 'rgba(45,212,168,.35)' : 'rgba(255,255,255,.08)'), background: 'rgba(255,255,255,.02)', cursor: 'pointer', overflow: 'hidden', padding: '0 0 8px', transition: 'transform .15s, border-color .15s' },
+          pvStyle: { position: 'relative', width: '100%', paddingTop: t.type === 'reel' || t.type === 'story' ? '177.78%' : '125%', background: gradients[i % gradients.length], overflow: 'hidden' },
+          badgeStyle: { display: 'inline-flex', alignItems: 'center', gap: 4, height: 19, padding: '0 6px', borderRadius: 5, fontSize: 10.5, fontWeight: 600, color: '#cbd5e1', background: 'rgba(148,163,184,.1)', border: '1px solid rgba(148,163,184,.25)' },
+          badgeIcon: 'ph ph-' + (t.type === 'reel' ? 'film-strip' : t.type === 'story' ? 'broadcast' : 'image'), badgeLabel: tpkTy ? tpkTy.label : t.type
+        }; }),
+        tpkFooterColor: (tpk.added || 0) > 0 ? '#6ee7c5' : '#5b6175',
+        tpkFooter: (tpk.added || 0) > 0 ? (tpk.added + ' template' + (tpk.added > 1 ? 's' : '') + ' ajouté' + (tpk.added > 1 ? 's' : '') + ' à la collection') : 'Les templates d\'autres personas, plateformes ou types sont masqués.',
+        tpkDone: tpkClose
+      });
     }
 
     const c = s.campOpen && s.camps.find(x => x.id === s.campOpen);
@@ -4907,6 +5047,7 @@ class Component extends DCLogic {
         cdOpen: true, cdClose: () => this.setState({ campOpen: null, cdIconOpen: false, cdNameEdit: null }), cdOuter: this.ovStyle(60),
         cdInner: { width: 'min(960px,100%)', maxHeight: 'calc(100vh - 48px)', overflowY: 'auto', overscrollBehavior: 'contain', borderRadius: 22, padding: '22px 26px 26px', display: 'flex', flexDirection: 'column', gap: 20, ...this.glassPanel() },
         cd: { icon: c.icon, name: c.name, sub: 'Depuis le ' + d0.getDate() + ' ' + this.MO[d0.getMonth()] + ' · ' + per.name + ' · ' + this.platLabel(c.plat) + ' ' + ty.label, stLabel: st[0], stStyle: this.badge(st[1]), stDot: { width: 6, height: 6, borderRadius: 99, background: st[1] }, canPause: c.status === 'active', canResume: c.status !== 'active' },
+        cdEdit: () => this.openWizEdit(c),
         cdPause: () => setSt('paused'), cdResume: () => setSt('active'), cdKill: () => this.setState({ confirm: { ids: [c.id] } }),
         cdStats: [{ label: 'Publications', value: pubCount, sub: 'sur ' + campPosts.length + ' prévues' }, { label: 'Impressions', value: this.compact(totalImpr), sub: 'cumulées' }, { label: 'Reach', value: this.compact(totalReach), sub: 'comptes uniques' }, { label: 'Engagement', value: avgEng.toFixed(1).replace('.', ',') + ' %', sub: 'moyen par post' }],
         cdInfo: (() => { const sm = c.schedMode || (c.mode === 'rotation' || c.mode === 'fixe' ? 'fixe' : 'aleatoire'); const modeVal = sm === 'fixe' ? 'Fixe · ' + (c.slots || []).map(m => typeof m === 'number' ? this.fmtHM(m) : m).join(', ') : 'Aléatoire · ' + this.fmtHM(c.fromM != null ? c.fromM : 600) + '–' + (c.toM >= 1440 ? '24:00' : this.fmtHM(c.toM != null ? c.toM : 840)); const info = [{ icon: sm === 'fixe' ? 'ph ph-clock' : 'ph ph-shuffle', label: 'Mode', value: modeVal }]; if (sm === 'fixe') info.push({ icon: 'ph ph-timer', label: 'Délai entre comptes', value: (c.delay != null ? c.delay : 2) + ' min' }); info.push({ icon: 'ph ph-calendar-blank', label: 'Jours', value: (() => { const d = c.days || [1,1,1,1,1,1,1]; const n = d.filter(Boolean).length; if (n === 7) return 'Tous les jours'; if (n === 5 && d.slice(0, 5).every(Boolean)) return 'Lun → Ven'; return ['L', 'M', 'M', 'J', 'V', 'S', 'D'].filter((_, i) => d[i]).join(' '); })() }); info.push({ icon: 'ph ph-arrows-down-up', label: 'Session feed', value: c.feed ? this.feedLabel(c.feed) : 'Non' }, { icon: 'ph ph-device-mobile', label: 'Comptes', value: String(c.accounts.length) }, { icon: 'ph ph-stack', label: 'Collection', value: co ? co.name : '—' }); return info; })(),
