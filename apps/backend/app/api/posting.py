@@ -432,6 +432,106 @@ async def delete_campagne(cid: UUID, db: AsyncSession = Depends(get_db)):
     await service.delete_campagne(db, c)
 
 
+@router.post("/campagnes/{cid}/publish-now")
+async def publish_now(cid: UUID, db: AsyncSession = Depends(get_db)):
+    """Trigger an immediate publication for one random account of this campaign."""
+    import random
+    from datetime import datetime, UTC
+    from app.models.posting import Collection, Media, Publication
+    from app.models.compte import Compte
+    from app.services.campaign_scheduler import pick_content, track_published_media
+
+    camp = await service.get_campagne(db, cid)
+    if not camp:
+        raise HTTPException(404, "campagne not found")
+
+    if not camp.collection_id:
+        raise HTTPException(400, "campagne sans collection")
+
+    coll = await db.get(Collection, camp.collection_id)
+    if not coll:
+        raise HTTPException(400, "collection introuvable")
+
+    accounts = camp.accounts or []
+    if not accounts:
+        raise HTTPException(400, "aucun compte associé")
+
+    # Pick a random account
+    account_id = random.choice(accounts)
+
+    # Pick content
+    media_ids, caption, audio_id = pick_content(coll, camp, account_id)
+    if not media_ids and not caption:
+        raise HTTPException(400, "aucun contenu dans la collection")
+
+    # Resolve media URLs
+    media_urls = []
+    for mid in media_ids:
+        try:
+            media = await db.get(Media, UUID(mid) if isinstance(mid, str) else mid)
+            if media and media.url:
+                media_urls.append(media.url)
+        except Exception:
+            pass
+
+    if not media_urls and media_ids:
+        raise HTTPException(400, "aucune URL de média valide")
+
+    post_type = camp.post_type or coll.post_type or "post"
+    if post_type in ("car", "carousel") and len(media_urls) > 1:
+        post_type = "carousel"
+    elif post_type in ("car", "carousel") and len(media_urls) == 1:
+        post_type = "post"
+
+    now = datetime.now(UTC)
+    pub = Publication(
+        compte_id=UUID(account_id) if isinstance(account_id, str) else account_id,
+        campagne_id=camp.id,
+        caption=caption,
+        post_type=post_type,
+        media_urls=media_urls,
+        status="planned",
+    )
+    db.add(pub)
+    track_published_media(camp, account_id, media_ids)
+    camp.last_posted_at = now
+    camp.post_count = (camp.post_count or 0) + 1
+    await db.commit()
+    await db.refresh(pub)
+
+    # Dispatch
+    compte = await db.get(Compte, UUID(account_id) if isinstance(account_id, str) else account_id)
+    if not compte:
+        return {"ok": True, "pub_id": str(pub.id), "warning": "compte introuvable, publication créée mais non dispatchée"}
+
+    action_map = {
+        "post": "ig_post", "story": "ig_story_post",
+        "reel": "ig_reel_post", "carousel": "ig_post",
+    }
+    action = action_map.get(post_type, "ig_post")
+
+    values = {
+        "media_urls": media_urls if action == "ig_post" else None,
+        "media_url": media_urls[0] if action != "ig_post" else None,
+        "caption": caption,
+        "market": "FR",
+        "phone_id": str(compte.id),
+        "username": compte.handle,
+    }
+    values = {k: v for k, v in values.items() if v is not None}
+
+    pub.status = "publishing"
+    await db.commit()
+
+    asyncio.create_task(
+        _run_publication(pub.id, compte.id, compte.plateforme, action, values, compte.handle),
+        name=f"publish_now_{pub.id}",
+    )
+
+    logger.info("publish-now campaign %s: pub %s for @%s", camp.name, pub.id, compte.handle)
+    return {"ok": True, "pub_id": str(pub.id), "account": compte.handle}
+
+
 # --- Publications -------------------------------------------------------------
 
 @router.get("/publications", response_model=list[PublicationOut])
