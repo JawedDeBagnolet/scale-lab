@@ -150,6 +150,10 @@ select option { background: #151827; color: #e8eaf3; }
 @keyframes dkIn { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
 @keyframes dkSpin { to { transform: rotate(360deg); } }
 @keyframes dkShimmer { 0% { background-position: 120% 0; } 100% { background-position: -120% 0; } }
+@keyframes cdPing { from { opacity: .7; transform: scale(.5); } to { opacity: 0; transform: scale(1.6); } }
+@keyframes cdFadeUp { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes cdFill { from { width: 0; } }
+@keyframes cdShine { to { transform: translateX(100%); } }
 .dk-panel { width: 100%; border-radius: 16px; background: #151827; border: 1px solid rgba(255,255,255,.1); box-shadow: 0 18px 44px rgba(0,0,0,.5); overflow: hidden; }
 .dk-head { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; cursor: pointer; }
 .dk-head:hover { background: rgba(255,255,255,.025); }
@@ -2295,10 +2299,13 @@ select option { background: #151827; color: #e8eaf3; }
 
 <sc-if value="{{ cdOpen }}">
 <div onClick="{{ cdClose }}" style="{{ cdOuter }}">
-<div onClick="{{ stopProp }}" data-modal-scroll="1" style="{{ cdInner }}">
-<div style="display:flex;align-items:flex-start;gap:14px">
+<div onClick="{{ stopProp }}" style="{{ cdInner }}">
+<!-- LEFT COLUMN: main -->
+<div style="minWidth:0;minHeight:0;overflowY:auto;overscrollBehavior:contain;padding:22px 26px 26px;display:flex;flexDirection:column;gap:18px">
+<!-- Header -->
+<div style="display:flex;align-items:flex-start;gap:14px;flex:none">
 <div style="position:relative;flex:none">
-<span onClick="{{ cdToggleIcon }}" title="Changer l'icône" style="{{ cdIconStyle }}" style-hover="border-color:rgba(148,163,184,.6);box-shadow:0 0 16px rgba(148,163,184,.25)"><i class="{{ cd.icon }}" style="font-size:22px"></i></span>
+<span onClick="{{ cdToggleIcon }}" title="Changer l'icône" style="{{ cdIconStyle }}" style-hover="border-color:rgba(148,163,184,.6);box-shadow:0 0 16px rgba(148,163,184,.25)"><i class="{{ cd.icon }}" style="font-size:23px"></i></span>
 <sc-if value="{{ cdIconOpen }}">
 <div onClick="{{ cdToggleIcon }}" style="position:fixed;inset:0;z-index:4"></div>
 <div style="position:absolute;z-index:5;top:58px;left:-6px;width:312px;padding:12px;border-radius:18px;background:rgba(21,24,39,.97);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.12);box-shadow:0 24px 60px rgba(0,0,0,.55);display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px">
@@ -2308,43 +2315,191 @@ select option { background: #151827; color: #e8eaf3; }
 </sc-if>
 </div>
 <div style="flex:1;min-width:0">
+<div style="display:flex;align-items:center;gap:10px">
 <sc-if value="{{ cdNotEditing }}" hint-placeholder-val="{{ true }}"><div onClick="{{ cdStartEdit }}" title="Renommer" style="display:inline-block;max-width:100%;margin:-2px -8px;padding:2px 8px;border-radius:8px;font-size:22px;font-weight:600;letter-spacing:-.01em;color:#f2f3fa;cursor:text;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" style-hover="background:rgba(255,255,255,.05)">{{ cd.name }}</div></sc-if>
 <sc-if value="{{ cdEditing }}"><input autoFocus="{{ true }}" value="{{ cdNameDraft }}" onChange="{{ cdSetName }}" onKeyDown="{{ cdNameKey }}" onBlur="{{ cdCommitName }}" style="display:block;width:100%;height:34px;margin:-2px -8px;padding:0 8px;border-radius:8px;background:rgba(255,255,255,.04);border:1px solid var(--sf-b,rgba(148,163,184,.55));box-shadow:var(--sf-s,0 0 16px rgba(148,163,184,.16));color:#f2f3fa;font-family:inherit;font-size:22px;font-weight:600;letter-spacing:-.01em;outline:none"></sc-if>
-<div style="display:flex;align-items:center;gap:10px;margin-top:6px;font-size:12.5px;color:#8a91a8"><span style="{{ cd.stStyle }}"><span style="{{ cd.stDot }}"></span>{{ cd.stLabel }}</span>{{ cd.sub }}</div>
+<span style="{{ cd.stBadge }}">{{ cd.stLabel }}</span>
 </div>
-<div style="display:flex;gap:8px">
-<div onClick="{{ cdEdit }}" style="display:flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,.1);color:#c5c9d8;font-size:12.5px;font-weight:500;cursor:pointer" style-hover="background:rgba(255,255,255,.05);color:#f2f3fa"><i class="ph ph-pencil-simple" style="font-size:14px"></i>Modifier</div>
-<div onClick="{{ cdPublishNow }}" style="display:flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:10px;border:1px solid rgba(124,108,246,.4);color:#a89af8;font-size:12.5px;font-weight:600;cursor:pointer" style-hover="background:rgba(124,108,246,.12)"><i class="ph ph-paper-plane-tilt" style="font-size:14px"></i>Publier maintenant</div>
+<sc-if value="{{ cd.liveShow }}"><div style="display:flex;align-items:center;gap:8px;margin-top:7px;font-size:12.5px;color:#c5c9d8"><sc-if value="{{ cd.liveGreen }}"><span style="position:relative;width:8px;height:8px;border-radius:99px;background:#2dd4a8"><span style="position:absolute;inset:-4px;border-radius:99px;border:2px solid #2dd4a8;animation:cdPing 1.8s ease-out infinite"></span></span></sc-if><span innerHTML="{{ cd.liveText }}"></span></div></sc-if>
+<div style="font-size:12px;color:#8a91a8;margin-top:4px">{{ cd.sub }}</div>
+</div>
+<div style="display:flex;gap:8px;position:relative">
 <sc-if value="{{ cd.canPause }}"><div onClick="{{ cdPause }}" style="display:flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:10px;border:1px solid rgba(245,176,76,.4);color:#f5c77e;font-size:12.5px;font-weight:600;cursor:pointer" style-hover="background:rgba(245,176,76,.1)"><i class="ph ph-pause" style="font-size:14px"></i>Pause</div></sc-if>
 <sc-if value="{{ cd.canResume }}"><div onClick="{{ cdResume }}" style="display:flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:10px;border:1px solid rgba(45,212,168,.4);color:#6ee7c5;font-size:12.5px;font-weight:600;cursor:pointer" style-hover="background:rgba(45,212,168,.1)"><i class="ph ph-play" style="font-size:14px"></i>Relancer</div></sc-if>
-<div onClick="{{ cdKill }}" style="display:flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:10px;border:1px solid rgba(226,236,255,.38);background:linear-gradient(180deg,rgba(236,243,255,.1),rgba(214,228,255,.04));color:#eef4ff;text-shadow:0 0 10px rgba(214,228,255,.6);box-shadow:0 0 16px rgba(205,222,255,.16), inset 0 1px 0 rgba(255,255,255,.22);font-size:12.5px;font-weight:600;cursor:pointer" style-hover="box-shadow:0 0 22px rgba(205,222,255,.35), inset 0 1px 0 rgba(255,255,255,.3)"><i class="ph ph-skull" style="font-size:14px"></i>Kill</div>
+<span onClick="{{ cdMenuToggle }}" style="width:36px;height:36px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#8a91a8;cursor:pointer;border:1px solid rgba(255,255,255,.08)" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa"><i class="ph ph-dots-three" style="font-size:18px"></i></span>
 <span onClick="{{ cdClose }}" style="width:36px;height:36px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#8a91a8;cursor:pointer;border:1px solid rgba(255,255,255,.08)" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa"><i class="ph ph-x" style="font-size:16px"></i></span>
+<sc-if value="{{ cdMenuOpen }}">
+<div onClick="{{ cdMenuToggle }}" style="position:fixed;inset:0;z-index:19"></div>
+<div style="position:absolute;right:0;top:calc(100% + 6px);z-index:20;width:190px;padding:6px;border-radius:12px;background:#151827;border:1px solid rgba(255,255,255,.12);box-shadow:0 18px 44px rgba(0,0,0,.5);animation:cdFadeUp .18s cubic-bezier(.2,.7,.2,1) both">
+<div onClick="{{ cdEdit }}" style="display:flex;align-items:center;gap:9px;height:34px;padding:0 10px;border-radius:8px;font-size:12.5px;color:#c5c9d8;cursor:pointer" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa"><i class="ph ph-pencil-simple" style="font-size:14px"></i>Modifier la campagne</div>
+<div onClick="{{ cdDuplicate }}" style="display:flex;align-items:center;gap:9px;height:34px;padding:0 10px;border-radius:8px;font-size:12.5px;color:#c5c9d8;cursor:pointer" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa"><i class="ph ph-copy" style="font-size:14px"></i>Dupliquer</div>
+<div onClick="{{ cdKill }}" style="display:flex;align-items:center;gap:9px;height:34px;padding:0 10px;border-radius:8px;font-size:12.5px;color:#fda4af;cursor:pointer" style-hover="background:rgba(244,114,140,.12)"><i class="ph ph-skull" style="font-size:14px"></i>Kill la campagne</div>
+</div>
+</sc-if>
 </div>
 </div>
-<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
-<sc-for list="{{ cdStats }}" as="k" hint-placeholder-count="4"><div style="padding:14px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.07);background:linear-gradient(180deg,rgba(124,108,246,.06),rgba(255,255,255,.012) 60%)"><div style="font-size:11.5px;color:#8a91a8">{{ k.label }}</div><div style="font-size:24px;font-weight:600;color:#f2f3fa;font-variant-numeric:tabular-nums;margin-top:4px">{{ k.value }}</div><div style="font-size:11px;color:#5b6175;margin-top:2px">{{ k.sub }}</div></div></sc-for>
+<!-- Alert banner -->
+<sc-if value="{{ cdHasAlert }}">
+<div style="display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:12px;border:1px solid rgba(245,176,76,.4);background:rgba(245,176,76,.07);font-size:12.5px;color:#f5c77e;flex:none">
+<i class="ph ph-warning" style="font-size:17px"></i>
+<div style="flex:1" innerHTML="{{ cdAlertText }}"></div>
+<sc-if value="{{ cdAlertHasChk }}"><span onClick="{{ cdGoAccTab }}" style="height:30px;padding:0 11px;border-radius:8px;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;cursor:pointer;color:#f5c77e;border:1px solid rgba(245,176,76,.4);white-space:nowrap" style-hover="background:rgba(245,176,76,.12)">Voir les comptes</span></sc-if>
 </div>
-<div style="display:flex;flex-wrap:wrap;gap:8px 22px;font-size:12px;color:#8a91a8">
-<sc-for list="{{ cdInfo }}" as="k" hint-placeholder-count="6"><span style="display:flex;align-items:center;gap:7px"><i class="{{ k.icon }}" style="font-size:14px"></i>{{ k.label }}<span style="color:#e8eaf3;font-weight:500">{{ k.value }}</span></span></sc-for>
+</sc-if>
+<!-- Day timeline (frise) -->
+<div style="border-radius:16px;border:1px solid rgba(255,255,255,.07);background:linear-gradient(180deg,rgba(124,108,246,.05),rgba(255,255,255,.012) 50%);padding:16px 18px 14px;flex:none">
+<div style="display:flex;align-items:center;gap:12px">
+<span style="font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#8a91a8">Aujourd'hui</span>
+<span style="font-size:12.5px;color:#c5c9d8">{{ cdFriseLabel }}</span>
+<span style="flex:1"></span>
+<div style="display:flex;gap:14px;font-size:11.5px;color:#8a91a8">
+<sc-for list="{{ cdLegend }}" as="lg"><span style="display:flex;align-items:center;gap:6px"><span style="{{ lg.dot }}"></span>{{ lg.label }}</span></sc-for>
 </div>
-<div data-screen-label="Scénarios reliés">
-<div style="display:flex;align-items:baseline;gap:10px;margin-bottom:10px"><span style="font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#8a91a8">Scénarios reliés</span><span style="font-size:11.5px;color:#6b7289">{{ cdScSub }}</span><span style="flex:1"></span><a href="Module%20Scenarios%20v1.dc.html" style="font-size:11.5px;font-weight:500">Ouvrir Scénarios</a></div>
-<div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ cdScs }}" as="x" hint-placeholder-count="2"><div onClick="{{ x.go }}" title="{{ x.title }}" style="{{ x.style }}"><i class="{{ x.icon }}" style="font-size:14px"></i>{{ x.name }}<sc-if value="{{ x.on }}"><i class="ph ph-check" style="font-size:13px"></i></sc-if></div></sc-for></div>
-<sc-if value="{{ cdScNone }}"><div style="font-size:12px;color:#8a91a8">{{ cdScNoneText }}</div></sc-if>
 </div>
-<div>
-<div style="font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#8a91a8;margin-bottom:10px">Publications de la campagne</div>
-<div style="border-radius:14px;border:1px solid rgba(255,255,255,.07);overflow:hidden">
-<sc-for list="{{ cdPosts }}" as="r" hint-placeholder-count="6">
+<div style="position:relative;height:150px;margin:6px 4px 0" innerHTML="{{ cdFriseSvg }}"></div>
+<div style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:11px;color:#5b6175"><i class="ph ph-chart-bar"></i>Une barre par quart d'heure. Survolez pour le détail.</div>
+</div>
+<!-- KPI cards -->
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;flex:none">
+<sc-for list="{{ cdKpis }}" as="k" hint-placeholder-count="4"><div style="padding:14px 16px 10px;border-radius:14px;border:1px solid rgba(255,255,255,.07);background:linear-gradient(180deg,rgba(124,108,246,.06),rgba(255,255,255,.012) 60%)"><div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:#8a91a8"><span>{{ k.label }}</span><sc-if value="{{ k.hasDelta }}"><span style="{{ k.deltaStyle }}">{{ k.delta }}</span></sc-if></div><div style="font-size:24px;font-weight:600;color:#f2f3fa;font-variant-numeric:tabular-nums;margin-top:4px">{{ k.value }}</div><div style="font-size:11px;color:#5b6175;margin-top:2px">{{ k.sub }}</div></div></sc-for>
+</div>
+<!-- Tabs -->
+<div style="display:flex;align-items:center;gap:12px;flex:none">
+<div style="position:relative;display:inline-flex;gap:2px;padding:3px;border-radius:11px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07)">
+<sc-for list="{{ cdTabs }}" as="tb"><div onClick="{{ tb.go }}" style="{{ tb.style }}"><i class="{{ tb.icon }}" style="font-size:14px"></i>{{ tb.label }}<sc-if value="{{ tb.hasCount }}"><span style="{{ tb.countStyle }}">{{ tb.count }}</span></sc-if></div></sc-for>
+</div>
+<span style="flex:1"></span>
+<sc-if value="{{ cdTabIsPub }}">
+<div style="display:inline-flex;gap:2px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:3px">
+<sc-for list="{{ cdPubFilters }}" as="pf"><div onClick="{{ pf.go }}" style="{{ pf.style }}">{{ pf.label }}</div></sc-for>
+</div>
+</sc-if>
+</div>
+<!-- Tab body -->
+<div style="border-radius:16px;border:1px solid rgba(255,255,255,.07);overflow:hidden;flex:none">
+<!-- Publications tab -->
+<sc-if value="{{ cdTabIsPub }}">
+<div style="{{ cdPubHeader }}"><span></span><span>Compte</span><span>Item</span><span>Quand</span><span>Reach</span><span>Statut</span></div>
+<sc-for list="{{ cdPubRows }}" as="r" hint-placeholder-count="6">
 <div style="{{ r.rowStyle }}">
 <div style="{{ r.thumb }}"></div>
 <div style="display:flex;align-items:center;gap:9px;min-width:0"><span style="{{ r.avStyle }}">{{ r.ini }}</span><span style="font-size:12.5px;font-weight:500;color:#f2f3fa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">@{{ r.username }}</span></div>
-<span style="font-size:12px;color:#aab0c5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.tpl }}</span>
+<span style="font-size:12px;color:#aab0c5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.caption }}</span>
 <span style="font-size:12px;color:#8a91a8;font-variant-numeric:tabular-nums">{{ r.when }}</span>
 <span style="font-size:12px;color:#c5c9d8;font-variant-numeric:tabular-nums">{{ r.reach }}</span>
-<div><span style="{{ r.stStyle }}"><span style="{{ r.stDot }}"></span>{{ r.stLabel }}</span></div>
+<div style="display:flex;align-items:center;gap:6px"><span style="{{ r.stStyle }}">{{ r.stLabel }}</span><sc-if value="{{ r.canRetry }}"><span onClick="{{ r.retry }}" title="Réessayer" style="width:26px;height:26px;flex:none;border-radius:7px;display:flex;align-items:center;justify-content:center;color:#8a91a8;cursor:pointer;border:1px solid rgba(255,255,255,.08)" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa"><i class="ph ph-arrow-clockwise" style="font-size:12px"></i></span></sc-if></div>
 </div>
 </sc-for>
+<sc-if value="{{ cdPubEmpty }}"><div style="padding:30px;text-align:center;font-size:12.5px;color:#8a91a8">Aucune publication.</div></sc-if>
+</sc-if>
+<!-- Comptes tab -->
+<sc-if value="{{ cdTabIsAcc }}">
+<div style="{{ cdAccHeader }}"><span>Compte</span><span>État</span><span>Dernière</span><span>Prochaine</span><span>Impressions</span><span>Engag.</span><span>Anti-doublon</span></div>
+<sc-for list="{{ cdAccRows }}" as="r" hint-placeholder-count="4">
+<div style="{{ r.rowStyle }}">
+<div style="display:flex;align-items:center;gap:9px;min-width:0"><span style="{{ r.avStyle }}">{{ r.ini }}</span><span style="font-size:12.5px;font-weight:500;color:#f2f3fa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">@{{ r.username }}</span></div>
+<span><span style="{{ r.stStyle }}">{{ r.stLabel }}</span></span>
+<span style="font-size:12px;color:#c5c9d8">{{ r.lastPost }}</span>
+<span style="font-size:12px;color:{{ r.nextColor }}">{{ r.nextPost }}</span>
+<span style="font-size:12px;color:#c5c9d8">{{ r.impr }}</span>
+<span style="font-size:12px;color:#c5c9d8">{{ r.eng }}</span>
+<div style="display:flex;flex-direction:column;gap:5px">
+<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:11px;color:#8a91a8;white-space:nowrap"><span style="font-size:12px;font-weight:600;color:#f2f3fa;font-variant-numeric:tabular-nums">{{ r.dupRatio }}</span><span style="{{ r.dupHintStyle }}">{{ r.dupHint }}</span></div>
+<div style="position:relative;height:8px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,.35)"><div style="{{ r.dupBar }}"></div></div>
+</div>
+</div>
+</sc-for>
+</sc-if>
+<!-- Contenu tab -->
+<sc-if value="{{ cdTabIsCon }}">
+<div style="{{ cdConHeader }}"><span></span><span>Caption</span><span>Posts</span><span>Reach moy.</span><span>Engag. moy.</span><span>Meilleure perf</span><span>Impressions</span></div>
+<sc-for list="{{ cdConRows }}" as="r" hint-placeholder-count="6">
+<div style="{{ r.rowStyle }}">
+<div style="{{ r.thumb }}"></div>
+<span style="font-size:12.5px;color:#e8eaf3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><sc-if value="{{ r.hasTrophy }}"><i class="ph-fill ph-trophy" style="color:#f5c77e;margin-right:6px"></i></sc-if>{{ r.caption }}</span>
+<span style="font-size:12.5px;color:#c5c9d8">{{ r.posts }}</span>
+<span style="font-size:12.5px;color:#c5c9d8">{{ r.reachAvg }}</span>
+<span style="font-size:12.5px;color:#c5c9d8">{{ r.engAvg }}</span>
+<div style="display:flex;flex-direction:column;gap:2px"><sc-if value="{{ r.hasBest }}"><span style="font-size:12px"><span style="color:#f2f3fa;font-weight:600">{{ r.bestReach }}</span> reach · <span style="color:#6ee7c5;font-weight:600">{{ r.bestPct }}</span> <span style="font-size:11px;color:#8a91a8">vs moy.</span></span><span style="font-size:11px;color:#8a91a8">{{ r.bestSub }}</span></sc-if><sc-if value="{{ r.noBest }}"><span style="display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:6px;font-size:11px;font-weight:600;color:#a5a0f5;background:rgba(124,108,246,.12)">Jamais sorti</span></sc-if></div>
+<span style="font-size:12.5px;font-weight:600;color:{{ r.imprColor }}">{{ r.imprTotal }}</span>
+</div>
+</sc-for>
+</sc-if>
+</div>
+</div>
+<!-- RIGHT COLUMN: settings rail -->
+<div style="minWidth:0;minHeight:0;overflowY:auto;padding:22px 20px 20px;display:flex;flexDirection:column;gap:16px;borderLeft:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.02)">
+<div style="display:flex;align-items:center;justify-content:space-between;flex:none"><span style="font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#8a91a8">Réglages</span></div>
+<!-- Mode -->
+<div style="display:flex;flex-direction:column;gap:8px;padding-bottom:16px;border-bottom:1px solid rgba(255,255,255,.06);flex:none">
+<div style="font-size:11px;font-weight:600;color:#8a91a8;display:flex;align-items:center;gap:6px"><i class="{{ cdRailModeIcon }}" style="font-size:14px"></i>Mode</div>
+<div style="font-size:13px;color:#f2f3fa;font-weight:500">{{ cdRailModeLabel }}</div>
+<div style="display:flex;flex-wrap:wrap;gap:6px">
+<sc-for list="{{ cdRailSlots }}" as="sl"><span style="display:inline-flex;align-items:center;height:26px;padding:0 9px;border-radius:7px;font-size:12px;font-weight:600;color:#f2f3fa;border:1px solid rgba(124,108,246,.45);background:rgba(124,108,246,.12);font-variant-numeric:tabular-nums">{{ sl }}</span></sc-for>
+<sc-if value="{{ cdRailHasDelay }}"><span style="font-size:11.5px;color:#8a91a8;align-self:center">{{ cdRailDelay }}</span></sc-if>
+</div>
+</div>
+<!-- Jours actifs -->
+<div style="display:flex;flex-direction:column;gap:8px;padding-bottom:16px;border-bottom:1px solid rgba(255,255,255,.06);flex:none">
+<div style="font-size:11px;font-weight:600;color:#8a91a8;display:flex;align-items:center;gap:6px"><i class="ph ph-calendar-blank" style="font-size:14px"></i>Jours actifs</div>
+<div style="display:flex;gap:4px">
+<sc-for list="{{ cdRailDays }}" as="d"><span style="{{ d.style }}">{{ d.label }}</span></sc-for>
+</div>
+</div>
+<!-- Anti-doublon -->
+<div style="display:flex;flex-direction:column;gap:8px;padding-bottom:16px;border-bottom:1px solid rgba(255,255,255,.06);flex:none">
+<div style="font-size:11px;font-weight:600;color:#8a91a8;display:flex;align-items:center;gap:6px"><i class="ph ph-copy-simple" style="font-size:14px"></i>Anti-doublon</div>
+<div style="font-size:13px;font-weight:500;color:{{ cdRailNoDupColor }}">{{ cdRailNoDupLabel }}</div>
+<div style="font-size:11.5px;color:#8a91a8;line-height:1.4">Jamais 2 fois le même média sur un compte. Se règle dans « Modifier la campagne ».</div>
+</div>
+<!-- Session feed -->
+<div style="display:flex;flex-direction:column;gap:8px;padding-bottom:16px;border-bottom:1px solid rgba(255,255,255,.06);flex:none">
+<div style="font-size:11px;font-weight:600;color:#8a91a8;display:flex;align-items:center;gap:6px"><i class="ph ph-arrows-down-up" style="font-size:14px"></i>Session feed</div>
+<div style="font-size:13px;font-weight:500;color:#8a91a8">{{ cdRailFeed }}</div>
+</div>
+<!-- Collection -->
+<div style="display:flex;flex-direction:column;gap:8px;padding-bottom:16px;border-bottom:1px solid rgba(255,255,255,.06);flex:none">
+<div style="font-size:11px;font-weight:600;color:#8a91a8;display:flex;align-items:center;gap:6px"><i class="ph ph-stack" style="font-size:14px"></i>Collection</div>
+<sc-if value="{{ cdRailHasColl }}">
+<div onClick="{{ cdRailOpenColl }}" style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);cursor:pointer" style-hover="border-color:rgba(124,108,246,.5)">
+<div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:600;color:#f2f3fa">{{ cdRailCollName }}</div><div style="font-size:11px;color:#8a91a8">{{ cdRailCollSub }}</div></div>
+<i class="ph ph-arrow-up-right" style="color:#8a91a8"></i>
+</div>
+</sc-if>
+</div>
+<!-- Comptes -->
+<div style="display:flex;flex-direction:column;gap:8px;padding-bottom:16px;border-bottom:1px solid rgba(255,255,255,.06);flex:none">
+<div style="font-size:11px;font-weight:600;color:#8a91a8;display:flex;align-items:center;gap:6px"><i class="ph ph-device-mobile" style="font-size:14px"></i>Comptes</div>
+<div style="font-size:13px;color:#f2f3fa;font-weight:500">{{ cdRailAccLabel }}</div>
+</div>
+<!-- Scénarios reliés -->
+<div style="display:flex;flex-direction:column;gap:8px;flex:none">
+<div style="font-size:11px;font-weight:600;color:#8a91a8;display:flex;align-items:center;gap:6px"><i class="ph ph-flow-arrow" style="font-size:14px"></i>Scénarios reliés</div>
+<div style="display:flex;flex-wrap:wrap;gap:6px">
+<sc-for list="{{ cdScs }}" as="x" hint-placeholder-count="2"><div onClick="{{ x.go }}" title="{{ x.title }}" style="{{ x.style }}"><i class="{{ x.icon }}" style="font-size:14px"></i>{{ x.name }}<sc-if value="{{ x.on }}"><i class="ph ph-check" style="font-size:13px"></i></sc-if></div></sc-for>
+<sc-if value="{{ cdScNone }}"><div style="font-size:12px;color:#8a91a8">{{ cdScNoneText }}</div></sc-if>
+</div>
+</div>
+<!-- Spacer + Publier maintenant -->
+<span style="flex:1 1 auto"></span>
+<div style="position:relative;flex:none">
+<sc-if value="{{ cdPubPanelOpen }}">
+<div onClick="{{ cdPubPanelToggle }}" style="position:fixed;inset:0;z-index:9"></div>
+<div style="position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:10;padding:12px;border-radius:14px;background:#151827;border:1px solid rgba(255,255,255,.12);box-shadow:0 18px 44px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:8px;animation:cdFadeUp .18s cubic-bezier(.2,.7,.2,1) both">
+<div style="font-size:13px;font-weight:600;color:#f2f3fa">Publier maintenant</div>
+<sc-for list="{{ cdPubOptions }}" as="opt">
+<div onClick="{{ opt.select }}" style="{{ opt.style }}">
+<span style="{{ opt.radioStyle }}"></span>
+<div><div style="font-size:12.5px;font-weight:600;color:#f2f3fa">{{ opt.title }}</div><div style="font-size:11.5px;color:#8a91a8;margin-top:2px;line-height:1.4">{{ opt.desc }}</div></div>
+</div>
+</sc-for>
+<div style="display:flex;gap:8px;margin-top:2px">
+<div onClick="{{ cdPubPanelToggle }}" style="flex:1;display:flex;align-items:center;justify-content:center;gap:7px;height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.1);color:#c5c9d8;font-size:12.5px;font-weight:500;cursor:pointer" style-hover="background:rgba(255,255,255,.05);color:#f2f3fa">Annuler</div>
+<div onClick="{{ cdPubPanelGo }}" style="flex:1;display:flex;align-items:center;justify-content:center;gap:8px;height:34px;border-radius:10px;background:linear-gradient(135deg,#6d5ef0,#4b7bf5);color:#fff;font-size:12.5px;font-weight:600;cursor:pointer;box-shadow:0 4px 18px rgba(99,102,241,.35)" style-hover="box-shadow:0 4px 24px rgba(99,102,241,.55)">Publier</div>
+</div>
+</div>
+</sc-if>
+<div onClick="{{ cdPubPanelToggle }}" style="display:flex;align-items:center;justify-content:center;gap:8px;height:40px;border-radius:10px;background:linear-gradient(135deg,#6d5ef0,#4b7bf5);color:#fff;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 4px 18px rgba(99,102,241,.35)" style-hover="box-shadow:0 4px 24px rgba(99,102,241,.55)"><i class="ph ph-paper-plane-tilt" style="font-size:15px"></i>Publier maintenant</div>
 </div>
 </div>
 </div>
@@ -2486,7 +2641,7 @@ class Component extends DCLogic {
   TYPES = { th: [['th_text', 'Thread (texte)', 0], ['th_media', 'Thread + médias', 2], ['pfp', 'Photo de profil', 2]], ig: [['reel', 'Reel', 1], ['car', 'Post / Carousel', 2], ['story', 'Story', 1], ['pfp', 'Photo de profil', 2]], x: [['tw', 'Tweet', 0], ['tw_img', 'Tweet + médias', 2], ['pfp', 'Photo de profil', 2]] };
   LIMIT = { th: 500, ig: 2200, x: 280 };
   MAXM = { th_media: 20, car: 20, tw_img: 4 };
-  state = { tab: 'pub', navCollapsed: false, q: '', pubStatus: 'all', pubPlat: 'all', pubOrigin: 'all', openBatch: {}, menu: null, posts: this.seedPosts(), tpls: this.seedTpls(), camps: this.seedCamps(), ed: null, sched: null, picker: null, audio: null, wiz: null, campOpen: null, kill: false, sel: {}, confirm: null, toast: null, tplPersona: 'all', tplPlat: 'all', tplSort: 'recent', accMenu: false, accQ: '', playing: null, pvRaw: false, liked: { s2: true, s5: true, s9: true }, mediaSub: 'medias', mPath: [], extraMedia: [], delMedia: {}, upload: null, aiDesc: null, descs: this.seedDescs(), sTab: 'trend', sQ: '', sSort: 'default', sPage: 0, sSearched: false, sndMenu: null, storySub: 'templates', plans: this.seedPlans(), planEd: null, routines: this.seedRoutines(), rtPersona: (this.pers()[0] || {}).id || 'lea', rtSel: null, bdPersona: 'all', bdJitter: 20, bdDay: 0, storyTpls: this.seedStories(), story: null, storyLoad: false, colls: this.seedColls(), collView: null, collPersona: 'all', collPlat: 'all', collType: 'all', coSort: 'score', coBulk: null, coNewCap: '', coEditCap: null, newColl: null, itemEd: null, tplPicker: null, groups: this.seedGroups(), grouping: null, hoverGroup: null, coHover: null, genIds: {}, dockQ: [], dockOpen: false, dockDismissed: true };
+  state = { tab: 'pub', navCollapsed: false, q: '', pubStatus: 'all', pubPlat: 'all', pubOrigin: 'all', openBatch: {}, menu: null, posts: this.seedPosts(), tpls: this.seedTpls(), camps: this.seedCamps(), ed: null, sched: null, picker: null, audio: null, wiz: null, campOpen: null, cdTab: 'pub', cdPubFilter: 'all', cdMenuOpen: false, cdPubPanel: false, cdPubChoice: 'next', cdFriseSel: null, kill: false, sel: {}, confirm: null, toast: null, tplPersona: 'all', tplPlat: 'all', tplSort: 'recent', accMenu: false, accQ: '', playing: null, pvRaw: false, liked: { s2: true, s5: true, s9: true }, mediaSub: 'medias', mPath: [], extraMedia: [], delMedia: {}, upload: null, aiDesc: null, descs: this.seedDescs(), sTab: 'trend', sQ: '', sSort: 'default', sPage: 0, sSearched: false, sndMenu: null, storySub: 'templates', plans: this.seedPlans(), planEd: null, routines: this.seedRoutines(), rtPersona: (this.pers()[0] || {}).id || 'lea', rtSel: null, bdPersona: 'all', bdJitter: 20, bdDay: 0, storyTpls: this.seedStories(), story: null, storyLoad: false, colls: this.seedColls(), collView: null, collPersona: 'all', collPlat: 'all', collType: 'all', coSort: 'score', coBulk: null, coNewCap: '', coEditCap: null, newColl: null, itemEd: null, tplPicker: null, groups: this.seedGroups(), grouping: null, hoverGroup: null, coHover: null, genIds: {}, dockQ: [], dockOpen: false, dockDismissed: true };
   STK = {
     text: ['text-t', 'Texte', 'Texte', 'Ton texte ici', '#ffffff'], mention: ['at', 'Mention', 'Mention', '@', '#8b7cf6'],
     link: ['link', 'Lien', 'Lien', 'lien.bio', '#5b8def'], poll: ['chart-bar-horizontal', 'Sondage', 'Sondage', 'Plutôt matin ou soir ?', '#8b7cf6'],
@@ -5025,53 +5180,100 @@ class Component extends DCLogic {
 
     const c = s.campOpen && s.camps.find(x => x.id === s.campOpen);
     if (c) {
-      const per = this.P(c.persona); const ty = this.typeOf(c.ptype || c.type) || { id: c.type, label: c.type || '—', mode: 0, plat: c.plat };
-      const st = { active: ['Active', '#2dd4a8'], paused: ['En pause', '#f5b04c'], done: ['Terminée', '#8a91a8'] }[c.status];
+      const per = this.P(c.persona) || { name: '—', color: '#6b7189', city: '', market: 'FR' };
+      const ty = this.typeOf(c.ptype || c.type) || { id: c.type, label: c.type || '—', mode: 0, plat: c.plat };
+      const stMap3 = { active: ['Active', '#2dd4a8'], paused: ['En pause', '#f5b04c'], done: ['Terminée', '#8a91a8'] };
+      const st = stMap3[c.status] || stMap3.active;
       const co = (s.colls || []).find(k => k.id === c.coll);
       const d0 = new Date(c.start);
       const accs = c.accounts.map(id => this.acc(id)).filter(Boolean);
       const campPosts = (s.posts || []).filter(p => p.camp === c.id);
-      const posts = campPosts.map((p, k) => {
-        const a = this.acc(p.acc) || { username: '?' };
-        const stMap = { pub: ['Publié', '#2dd4a8'], ok: ['Planifié', '#8db4fd'], draft: ['Brouillon', '#8a91a8'], error: ['Erreur', '#f4728c'] };
-        const stc = stMap[p.status] || (c.status === 'paused' ? ['En pause', '#f5b04c'] : stMap.ok);
-        const m0 = p.media && p.media[0] ? this.med(p.media[0]) : null;
-        const capTxt = p.caption ? (p.caption.length > 40 ? p.caption.slice(0, 40) + '…' : p.caption) : '—';
-        const dateStr = p.date || p.created; const dd = new Date(dateStr);
-        return { rowStyle: { display: 'grid', gridTemplateColumns: '36px minmax(0,1fr) minmax(0,1fr) 110px 70px 100px', gap: 14, alignItems: 'center', padding: '9px 14px', borderTop: k ? '1px solid rgba(255,255,255,.05)' : 'none' }, thumb: { width: 36, height: 45, borderRadius: 7, background: m0 ? this.mediaBg(m0) : 'rgba(255,255,255,.04)' }, avStyle: this.avStyle(per.color, 24, 7), ini: this.ini(a.username), username: a.username, tpl: capTxt, when: dateStr ? dd.getDate() + ' ' + this.MOS[dd.getMonth()] + ' · ' + String(dd.getHours()).padStart(2, '0') + ':' + String(dd.getMinutes()).padStart(2, '0') : '—', reach: p.status === 'published' && p.pubAt ? this.compact(p.reach || 0) : '—', stLabel: stc[0], stStyle: this.badge(stc[1]), stDot: { width: 6, height: 6, borderRadius: 99, background: stc[1] } };
-      });
       const pubCount = campPosts.filter(p => p.status === 'published').length;
-      const totalReach = campPosts.reduce((s, p) => s + (p.reach || 0), 0);
-      const totalImpr = campPosts.reduce((s, p) => s + (p.impr || 0), 0);
-      const avgEng = pubCount ? campPosts.filter(p => p.status === 'published').reduce((s, p) => s + (p.eng || 0), 0) / pubCount : 0;
+      const errCount = campPosts.filter(p => p.status === 'error').length;
+      const totalReach = campPosts.reduce((a, p) => a + (p.reach || 0), 0);
+      const totalImpr = campPosts.reduce((a, p) => a + (p.impr || 0), 0);
+      const avgEng = pubCount ? campPosts.filter(p => p.status === 'published').reduce((a, p) => a + (p.eng || 0), 0) / pubCount : 0;
+      const sm = c.schedMode || (c.mode === 'rotation' || c.mode === 'fixe' ? 'fixe' : 'aleatoire');
+      const noDup = c.noDup != null ? c.noDup : true;
       const patchC = p => this.setState(x => ({ camps: x.camps.map(y => y.id === c.id ? { ...y, ...p } : y) }));
       const commit = () => { const v = (this.state.cdNameEdit || '').trim(); if (this.state.cdNameEdit == null) return; if (v && v !== c.name) { patchC({ name: v }); this.toastMsg('Campagne renommée'); } this.setState({ cdNameEdit: null }); };
+      const setSt = v => { this.setState(x => ({ camps: x.camps.map(y => y.id === c.id ? { ...y, status: v } : y) })); const SD = window.SCALE_DATA; if (SD && SD._live) { SD.apiPatch('/posting/campagnes/' + c.id, { status: v }); } this.toastMsg(v === 'paused' ? 'Campagne en pause' : 'Campagne relancée'); };
       const icons = ['rocket-launch', 'lightning', 'fire', 'sun-horizon', 'moon-stars', 'coffee', 'heart', 'sparkle', 'target', 'megaphone-simple', 'flag', 'crown', 'barbell', 'airplane-tilt', 'camera', 'music-notes', 'leaf', 'star'];
+      const chkAccs = accs.filter(a => this.blkAcc && this.blkAcc(a.id)); const hasAlert = chkAccs.length > 0 || errCount > 0;
+      let alertText = ''; if (chkAccs.length) alertText += '<b>' + chkAccs.length + ' compte' + (chkAccs.length > 1 ? 's' : '') + ' en checkpoint</b>'; if (errCount) alertText += (alertText ? ' · ' : '') + '<b>' + errCount + ' publication' + (errCount > 1 ? 's' : '') + ' en erreur</b>';
+      const todayPosts = campPosts.filter(p => { const d = new Date(p.date); return d.toDateString() === new Date().toDateString(); });
+      const upcoming = todayPosts.filter(p => p.status === 'scheduled' || p.status === 'draft').sort((a, b) => a.date - b.date); const nextPost = upcoming[0];
+      let liveText = '', liveGreen = false; if (c.status === 'paused') { liveText = 'En pause'; } else if (nextPost) { const nxA = this.acc(nextPost.acc); const nxMin = Math.max(1, Math.round((nextPost.date - Date.now()) / 60000)); liveText = 'Prochaine publication dans <b>' + nxMin + ' min</b>' + (nxA ? ' · @' + nxA.username : ''); liveGreen = true; } else { liveText = 'Plus rien aujourd\'hui · reprise demain'; }
+      const friseNow = new Date().getHours() * 60 + new Date().getMinutes(); const X = m => (m / 1440 * 100) + '%';
+      let friseEntries = todayPosts.map(p => { const d = new Date(p.date); return { t: d.getHours() * 60 + d.getMinutes(), st: p.status === 'published' ? 'ok' : p.status === 'error' ? 'ko' : 'up', acc: p.acc }; }).sort((a, b) => a.t - b.t);
+      const nxE = friseEntries.find(e => e.st === 'up'); if (nxE) nxE.st = 'nx';
+      const nOk = friseEntries.filter(e => e.st === 'ok').length, nKo = friseEntries.filter(e => e.st === 'ko').length, nUp = friseEntries.filter(e => e.st === 'up' || e.st === 'nx').length;
+      const bk = {}; friseEntries.forEach(e => { const k = Math.floor(e.t / 15); (bk[k] = bk[k] || []).push(e); }); const mx = Math.max(1, ...Object.values(bk).map(a => a.length));
+      let barsHtml = ''; Object.keys(bk).forEach(k => { const ids = bk[k]; const H = 104 * ids.length / mx; const cnt = { ok: 0, ko: 0, nx: 0, up: 0 }; ids.forEach(e => { cnt[e.st] = (cnt[e.st] || 0) + 1; }); const segs = [['ok', '#2dd4a8'], ['ko', '#f4728c'], ['nx', '#a5a0f5'], ['up', 'rgba(165,160,245,.22)']]; const inner = segs.map(sg => cnt[sg[0]] ? '<span style="display:block;height:' + (cnt[sg[0]] / ids.length * 100) + '%;background:' + sg[1] + '"></span>' : '').reverse().join(''); barsHtml += '<span style="position:absolute;bottom:20px;left:calc(' + (k * 15 / 1440 * 100) + '% + 1px);width:calc(' + (15 / 1440 * 100) + '% - 2px);height:' + H + 'px;display:flex;flex-direction:column;justify-content:flex-end;border-radius:3px 3px 1px 1px;overflow:hidden;cursor:pointer">' + inner + '</span>'; });
+      let hrs = ''; for (let k = 0; k <= 24; k += 3) hrs += '<span style="position:absolute;bottom:0;left:' + X(k * 60) + ';transform:translateX(-50%);font-size:10px;color:#5b6175">' + String(k).padStart(2, '0') + 'h</span><span style="position:absolute;bottom:15px;left:' + X(k * 60) + ';width:1px;height:6px;background:rgba(255,255,255,.14)"></span>';
+      let winHtml = ''; if (sm === 'aleatoire') { const fM = c.fromM != null ? c.fromM : 600; const tM = c.toM != null ? c.toM : 840; winHtml = '<div style="position:absolute;bottom:19px;top:6px;left:' + X(fM) + ';width:calc(' + X(tM - fM) + ');border-radius:8px;background:rgba(124,108,246,.07);border:1px dashed rgba(124,108,246,.3)"><span style="position:absolute;left:8px;top:5px;font-size:10px;color:#a5a0f5">Fenêtre ' + this.fmtHM(fM) + '–' + this.fmtHM(tM) + '</span></div>'; }
+      const friseSvg = '<div style="position:absolute;left:0;top:0;bottom:19px;width:' + X(friseNow) + ';background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.025))"></div>' + winHtml + '<div style="position:absolute;left:0;right:0;bottom:18px;height:1px;background:rgba(255,255,255,.1)"></div>' + hrs + barsHtml + '<div style="position:absolute;top:0;bottom:14px;left:' + X(friseNow) + ';width:2px;margin-left:-1px;background:#f2f3fa;border-radius:2px;box-shadow:0 0 10px rgba(255,255,255,.4)"><span style="position:absolute;top:-2px;left:6px;font-size:10.5px;font-weight:700;color:#f2f3fa;white-space:nowrap;background:rgba(15,18,32,.8);padding:0 3px;border-radius:4px">' + this.fmtHM(friseNow) + '</span></div>';
+      const legend = []; if (nOk) legend.push({ dot: { width: 8, height: 8, borderRadius: 99, background: '#2dd4a8' }, label: nOk + ' publiées' }); if (nKo) legend.push({ dot: { width: 8, height: 8, borderRadius: 99, background: '#f4728c' }, label: nKo + ' échouée' + (nKo > 1 ? 's' : '') }); if (nUp) legend.push({ dot: { width: 8, height: 8, borderRadius: 99, border: '1.5px solid #a5a0f5' }, label: nUp + ' à venir' });
+      const cdTab = s.cdTab || 'pub'; const pf = s.cdPubFilter || 'all';
+      const stMeta3 = { published: ['Publiée', '#6ee7c5', 'rgba(45,212,168,.12)'], error: ['Échouée', '#fda4af', 'rgba(244,114,140,.12)'], scheduled: ['Prévue', '#a5a0f5', 'rgba(124,108,246,.12)'], draft: ['Brouillon', '#8a91a8', 'rgba(255,255,255,.06)'] };
+      const pubFiltered = campPosts.filter(p => pf === 'all' || (pf === 'ko' ? p.status === 'error' : p.status === 'scheduled' || p.status === 'draft')).sort((a, b) => b.date - a.date).slice(0, 20);
+      const pubGridCols = '42px minmax(0,1.1fr) minmax(0,1.4fr) 110px 70px 120px';
+      const accGridCols = 'minmax(0,1.3fr) 112px 80px 86px 92px 72px minmax(190px,1.2fr)';
+      const conGridCols = '42px minmax(0,1.5fr) 56px 82px 82px minmax(150px,1fr) 96px';
+      const collMediaCount = co ? (co.media || []).length : 0;
+      const tabOn = { background: 'linear-gradient(135deg,#6d5ef0,#4b7bf5)', boxShadow: '0 2px 12px rgba(99,102,241,.4)' };
+      const tabDefs = [['pub', 'Publications', 'ph ph-paper-plane-tilt', errCount ? errCount + ' échec' + (errCount > 1 ? 's' : '') : '', !!errCount], ['acc', 'Comptes', 'ph ph-device-mobile', chkAccs.length ? chkAccs.length + ' à voir' : String(c.accounts.length), !!chkAccs.length], ['con', 'Contenu', 'ph ph-stack', co ? String((co.items || co.captions || []).length || (co.media || []).length) : '0', false]];
+      // --- V3 Icon picker + name edit ---
       Object.assign(out, {
         cdIconOpen: !!s.cdIconOpen, cdToggleIcon: () => this.setState({ cdIconOpen: !s.cdIconOpen }),
-        cdIconStyle: { width: 48, height: 48, borderRadius: 13, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#e2e8f0', background: s.cdIconOpen ? 'rgba(148,163,184,.2)' : 'rgba(148,163,184,.12)', border: '1px solid ' + (s.cdIconOpen ? 'rgba(148,163,184,.6)' : 'rgba(148,163,184,.3)'), transition: 'border-color .15s, box-shadow .15s' },
+        cdIconStyle: { width: 50, height: 50, borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#e2e8f0', background: s.cdIconOpen ? 'rgba(148,163,184,.2)' : 'rgba(148,163,184,.12)', border: '1px solid ' + (s.cdIconOpen ? 'rgba(148,163,184,.6)' : 'rgba(148,163,184,.35)'), transition: 'border-color .15s, box-shadow .15s' },
         cdIcons: icons.map(ic => { const cls = 'ph ph-' + ic; const on = c.icon === cls; return { icon: cls, go: () => { patchC({ icon: cls }); this.setState({ cdIconOpen: false }); }, style: { height: 42, borderRadius: 11, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: on ? '#f2f3fa' : '#8a91a8', background: on ? 'rgba(148,163,184,.18)' : 'rgba(255,255,255,.025)', border: '1px solid ' + (on ? 'rgba(148,163,184,.6)' : 'rgba(255,255,255,.06)') } }; }),
         cdEditing: s.cdNameEdit != null, cdNotEditing: s.cdNameEdit == null, cdNameDraft: s.cdNameEdit || '',
         cdStartEdit: () => this.setState({ cdNameEdit: c.name, cdIconOpen: false }), cdSetName: e => this.setState({ cdNameEdit: e.target.value }),
         cdCommitName: commit, cdNameKey: e => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape') { e.stopPropagation(); this.setState({ cdNameEdit: null }); } }
       });
-      const setSt = v => { this.setState(x => ({ camps: x.camps.map(y => y.id === c.id ? { ...y, status: v } : y) })); const SD = window.SCALE_DATA; if (SD && SD._live) { SD.apiPatch('/posting/campagnes/' + c.id, { status: v }); } this.toastMsg(v === 'paused' ? 'Campagne en pause' : 'Campagne relancée'); };
+      // --- V3 Main modal ---
       Object.assign(out, {
-        cdOpen: true, cdClose: () => this.setState({ campOpen: null, cdIconOpen: false, cdNameEdit: null }), cdOuter: this.ovStyle(60),
-        cdInner: { width: 'min(960px,100%)', maxHeight: 'calc(100vh - 48px)', overflowY: 'auto', overscrollBehavior: 'contain', borderRadius: 22, padding: '22px 26px 26px', display: 'flex', flexDirection: 'column', gap: 20, ...this.glassPanel() },
-        cd: { icon: c.icon, name: c.name, sub: 'Depuis le ' + d0.getDate() + ' ' + this.MO[d0.getMonth()] + ' · ' + per.name + ' · ' + this.platLabel(c.plat) + ' ' + ty.label, stLabel: st[0], stStyle: this.badge(st[1]), stDot: { width: 6, height: 6, borderRadius: 99, background: st[1] }, canPause: c.status === 'active', canResume: c.status !== 'active' },
-        cdEdit: () => this.openWizEdit(c),
-        cdPause: () => setSt('paused'), cdResume: () => setSt('active'), cdKill: () => this.setState({ confirm: { ids: [c.id] } }),
-        cdStats: [{ label: 'Publications', value: pubCount, sub: 'sur ' + campPosts.length + ' prévues' }, { label: 'Impressions', value: this.compact(totalImpr), sub: 'cumulées' }, { label: 'Reach', value: this.compact(totalReach), sub: 'comptes uniques' }, { label: 'Engagement', value: avgEng.toFixed(1).replace('.', ',') + ' %', sub: 'moyen par post' }],
-        cdInfo: (() => { const sm = c.schedMode || (c.mode === 'rotation' || c.mode === 'fixe' ? 'fixe' : 'aleatoire'); const modeVal = sm === 'fixe' ? 'Fixe · ' + (c.slots || []).map(m => typeof m === 'number' ? this.fmtHM(m) : m).join(', ') : 'Aléatoire · ' + this.fmtHM(c.fromM != null ? c.fromM : 600) + '–' + (c.toM >= 1440 ? '24:00' : this.fmtHM(c.toM != null ? c.toM : 840)); const info = [{ icon: sm === 'fixe' ? 'ph ph-clock' : 'ph ph-shuffle', label: 'Mode', value: modeVal }]; if (sm === 'fixe') info.push({ icon: 'ph ph-timer', label: 'Délai entre comptes', value: (c.delay != null ? c.delay : 2) + ' min' }); info.push({ icon: 'ph ph-calendar-blank', label: 'Jours', value: (() => { const d = c.days || [1,1,1,1,1,1,1]; const n = d.filter(Boolean).length; if (n === 7) return 'Tous les jours'; if (n === 5 && d.slice(0, 5).every(Boolean)) return 'Lun → Ven'; return ['L', 'M', 'M', 'J', 'V', 'S', 'D'].filter((_, i) => d[i]).join(' '); })() }); info.push({ icon: 'ph ph-arrows-down-up', label: 'Session feed', value: c.feed ? this.feedLabel(c.feed) : 'Non' }, { icon: 'ph ph-device-mobile', label: 'Comptes', value: String(c.accounts.length) }, { icon: 'ph ph-stack', label: 'Collection', value: co ? co.name : '—' }, { icon: 'ph ph-copy-simple', label: 'Anti-doublon', value: (c.noDup != null ? c.noDup : true) ? 'Activé' : 'Désactivé' }); return info; })(),
-        cdPublishNow: () => { const SD = window.SCALE_DATA; if (!SD || !SD._live) return; const r = SD.apiPost('/posting/campagnes/' + c.id + '/publish-now', {}); if (r) { this.toastMsg('Publication lancée'); } else { this.toastMsg('Erreur lors de la publication'); } },
-        cdPosts: posts
+        cdOpen: true, cdClose: () => this.setState({ campOpen: null, cdIconOpen: false, cdNameEdit: null, cdMenuOpen: false, cdPubPanel: false }), cdOuter: this.ovStyle(60),
+        cdInner: { width: 'min(1300px,100%)', height: 'calc(100vh - 48px)', maxHeight: 960, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 320px', gridTemplateRows: 'minmax(0,1fr)', borderRadius: 20, overflow: 'hidden', ...this.glassPanel() },
+        cd: { icon: c.icon, name: c.name, sub: per.name + ' · ' + this.platLabel(c.plat) + ' ' + ty.label + ' · depuis le ' + d0.getDate() + ' ' + this.MO[d0.getMonth()] + ' · ' + c.accounts.length + ' comptes', stLabel: st[0], stBadge: { ...this.badge(st[1]), border: '1px solid ' + st[1] + '5a' }, canPause: c.status === 'active', canResume: c.status !== 'active', liveShow: true, liveGreen, liveText },
+        cdEdit: () => { this.setState({ cdMenuOpen: false }); this.openWizEdit(c); }, cdDuplicate: () => { this.setState({ cdMenuOpen: false }); this.toastMsg('Campagne dupliquée'); },
+        cdPause: () => setSt('paused'), cdResume: () => setSt('active'), cdKill: () => { this.setState({ cdMenuOpen: false }); this.setState({ confirm: { ids: [c.id] } }); },
+        cdMenuOpen: !!s.cdMenuOpen, cdMenuToggle: () => this.setState({ cdMenuOpen: !s.cdMenuOpen }),
+        cdHasAlert: hasAlert, cdAlertText: alertText, cdAlertHasChk: chkAccs.length > 0, cdGoAccTab: () => this.setState({ cdTab: 'acc' }),
+        cdFriseLabel: this.DJ[new Date().getDay()] + ' ' + new Date().getDate() + ' ' + this.MO[new Date().getMonth()].toLowerCase() + ' · ' + friseEntries.length + ' publications prévues', cdLegend: legend, cdFriseSvg: friseSvg,
+        cdKpis: [{ label: 'Publications', value: pubCount, sub: 'sur ' + campPosts.length + ' prévues', hasDelta: false }, { label: 'Impressions', value: this.compact(totalImpr), sub: 'cumulées', hasDelta: false }, { label: 'Reach', value: this.compact(totalReach), sub: 'comptes uniques', hasDelta: false }, { label: 'Engagement', value: avgEng.toFixed(1).replace('.', ',') + ' %', sub: 'moyen par post', hasDelta: false }],
+        cdTabs: tabDefs.map(t => ({ label: t[1], icon: t[2], hasCount: !!t[3], count: t[3], countStyle: { fontSize: 10.5, fontWeight: 600, padding: '0 5px', borderRadius: 4, background: t[4] ? 'rgba(244,114,140,.25)' : cdTab === t[0] ? 'rgba(255,255,255,.2)' : 'rgba(255,255,255,.08)', color: t[4] ? '#fda4af' : 'inherit' }, go: () => this.setState({ cdTab: t[0] }), style: { position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 7, height: 32, padding: '0 14px', borderRadius: 8, fontSize: 12.5, fontWeight: cdTab === t[0] ? 600 : 500, color: cdTab === t[0] ? '#fff' : '#8a91a8', cursor: 'pointer', ...(cdTab === t[0] ? tabOn : {}) } })),
+        cdTabIsPub: cdTab === 'pub', cdTabIsAcc: cdTab === 'acc', cdTabIsCon: cdTab === 'con',
+        cdPubFilters: [['all', 'Toutes'], ['ko', 'Échecs'], ['up', 'À venir']].map(f => ({ label: f[1], go: () => this.setState({ cdPubFilter: f[0] }), style: { display: 'flex', alignItems: 'center', gap: 6, height: 30, padding: '0 12px', borderRadius: 8, fontSize: 12, fontWeight: pf === f[0] ? 600 : 500, cursor: 'pointer', color: pf === f[0] ? '#fff' : '#8a91a8', ...(pf === f[0] ? { background: 'linear-gradient(135deg,#6d5ef0,#4b7bf5)' } : {}) } })),
+        cdPubHeader: { display: 'grid', gridTemplateColumns: pubGridCols, gap: 14, alignItems: 'center', padding: '10px 16px', fontSize: 10.5, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: '#5b6175' },
+        cdPubRows: pubFiltered.map((p, k) => { const a = this.acc(p.acc) || { username: '?' }; const m0 = p.media && p.media[0] ? this.med(p.media[0]) : null; const capTxt = p.caption ? (p.caption.length > 50 ? p.caption.slice(0, 50) + '…' : p.caption) : '—'; const dd = new Date(p.date || p.created || Date.now()); const isToday = dd.toDateString() === new Date().toDateString(); const dayDiff = Math.floor((Date.now() - dd.getTime()) / 864e5); const when = isToday ? 'auj. ' + String(dd.getHours()).padStart(2, '0') + ':' + String(dd.getMinutes()).padStart(2, '0') : dayDiff === 1 ? 'hier' : 'il y a ' + dayDiff + ' j'; const stc = stMeta3[p.status] || ['—', '#8a91a8', 'rgba(255,255,255,.06)']; return { rowStyle: { display: 'grid', gridTemplateColumns: pubGridCols, gap: 14, alignItems: 'center', padding: '10px 16px', borderTop: k ? '1px solid rgba(255,255,255,.05)' : 'none', fontSize: 12.5, color: '#c5c9d8' }, thumb: { width: 34, height: 42, borderRadius: 7, background: m0 ? this.mediaBg(m0) : 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.08)' }, avStyle: this.avStyle(per.color, 28, 7), ini: this.ini(a.username), username: a.username, caption: capTxt, when, reach: p.status === 'published' ? this.compact(p.reach || 0) : '—', stLabel: stc[0], stStyle: { display: 'inline-flex', alignItems: 'center', gap: 6, height: 22, padding: '0 8px', borderRadius: 6, fontSize: 11, fontWeight: 600, color: stc[1], background: stc[2] }, canRetry: p.status === 'error', retry: () => this.toastMsg('Réessai lancé') }; }),
+        cdPubEmpty: !pubFiltered.length,
+        cdAccHeader: { display: 'grid', gridTemplateColumns: accGridCols, gap: 14, alignItems: 'center', padding: '10px 16px', fontSize: 10.5, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: '#5b6175' },
+        cdAccRows: accs.map((a, k) => { const isChk = chkAccs.some(x => x.id === a.id); const accPosts = campPosts.filter(p => p.acc === a.id); const accPub = accPosts.filter(p => p.status === 'published'); const pubOnAcc = accPub.length; const pct = collMediaCount ? pubOnAcc / collMediaCount : 0; const lvl = pct >= .86 ? 'hi' : pct >= .6 ? 'md' : 'lo'; const left = Math.max(0, collMediaCount - pubOnAcc); const barGrad = lvl === 'hi' ? 'linear-gradient(90deg,#f5b04c,#f4728c)' : lvl === 'md' ? 'linear-gradient(90deg,#6d5ef0,#f5b04c)' : 'linear-gradient(90deg,#4b7bf5,#6d5ef0)'; const accImpr = accPosts.reduce((s, p) => s + (p.impr || 0), 0); const accEng = accPub.length ? accPub.reduce((s, p) => s + (p.eng || 0), 0) / accPub.length : 0; const lastPub = accPub.length ? accPub.sort((x, y) => y.date - x.date)[0] : null; const nextPub = accPosts.filter(p => p.status === 'scheduled').sort((x, y) => x.date - y.date)[0]; return { rowStyle: { display: 'grid', gridTemplateColumns: accGridCols, gap: 14, alignItems: 'center', padding: '12px 16px', borderTop: k ? '1px solid rgba(255,255,255,.05)' : 'none', ...(isChk ? { background: 'rgba(245,176,76,.04)' } : {}) }, avStyle: this.avStyle(per.color, 28, 7), ini: this.ini(a.username), username: a.username, stLabel: isChk ? 'Checkpoint' : 'Actif', stStyle: { display: 'inline-flex', alignItems: 'center', gap: 6, height: 22, padding: '0 8px', borderRadius: 6, fontSize: 11, fontWeight: 600, color: isChk ? '#f5c77e' : '#6ee7c5', background: isChk ? 'rgba(245,176,76,.12)' : 'rgba(45,212,168,.12)' }, lastPost: lastPub ? String(new Date(lastPub.date).getHours()).padStart(2, '0') + ':' + String(new Date(lastPub.date).getMinutes()).padStart(2, '0') : '—', nextPost: isChk ? 'reportée' : nextPub ? String(new Date(nextPub.date).getHours()).padStart(2, '0') + ':' + String(new Date(nextPub.date).getMinutes()).padStart(2, '0') : 'demain', nextColor: isChk ? '#f5c77e' : '#c5c9d8', impr: this.compact(accImpr), eng: accEng.toFixed(1).replace('.', ',') + ' %', dupRatio: pubOnAcc + ' / ' + collMediaCount, dupHint: left === 0 ? 'épuisé' : left <= 2 ? 'bientôt épuisé' : left + ' restants', dupHintStyle: lvl === 'hi' ? { color: '#fda4af' } : {}, dupBar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: (pct * 100).toFixed(1) + '%', borderRadius: 99, background: barGrad, ...(lvl === 'hi' ? { boxShadow: '0 0 10px rgba(244,114,140,.5)' } : {}), animation: 'cdFill 1s cubic-bezier(.2,.7,.2,1) both', overflow: 'hidden' } }; }),
+        cdConHeader: { display: 'grid', gridTemplateColumns: conGridCols, gap: 14, alignItems: 'center', padding: '10px 16px', fontSize: 10.5, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: '#5b6175' },
+        cdConRows: (() => { const items = co ? (co.type === 'assembled' ? (co.items || []) : (co.captions || []).map((cap, i) => ({ id: cap.id || 'c' + i, caption: cap.text || cap, media: co.media || [] }))) : []; return items.map((it, k) => { const m0 = it.media && it.media[0] ? this.med(it.media[0]) : null; const itPosts = campPosts.filter(p => p.caption && it.caption && p.caption.indexOf((it.caption || '').slice(0, 20)) >= 0); const itPub = itPosts.filter(p => p.status === 'published'); const avgR = itPub.length ? itPub.reduce((s, p) => s + (p.reach || 0), 0) / itPub.length : 0; const totalI = itPosts.reduce((s, p) => s + (p.impr || 0), 0); return { rowStyle: { display: 'grid', gridTemplateColumns: conGridCols, gap: 14, alignItems: 'center', padding: '10px 16px', borderTop: k ? '1px solid rgba(255,255,255,.05)' : 'none', fontSize: 12.5, color: '#c5c9d8' }, thumb: { width: 34, height: 42, borderRadius: 7, background: m0 ? this.mediaBg(m0) : 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.08)' }, caption: (it.caption || '').length > 60 ? (it.caption || '').slice(0, 60) + '…' : (it.caption || '—'), hasTrophy: k < 3 && itPub.length > 0, posts: itPub.length || '—', reachAvg: itPub.length ? this.compact(avgR) : '—', engAvg: itPub.length ? (itPub.reduce((s, p) => s + (p.eng || 0), 0) / itPub.length).toFixed(1).replace('.', ',') + ' %' : '—', hasBest: itPub.length > 0, noBest: !itPub.length, bestReach: itPub.length ? this.compact(Math.max(...itPub.map(p => p.reach || 0))) : '', bestPct: '', bestSub: '', imprTotal: totalI ? this.compact(totalI) : '—', imprColor: totalI ? '#f2f3fa' : '#5b6175' }; }); })(),
+        // Right rail
+        cdRailModeIcon: sm === 'fixe' ? 'ph ph-clock' : 'ph ph-shuffle',
+        cdRailModeLabel: sm === 'fixe' ? 'Fixe · ' + (c.slots || []).length + ' créneaux' : 'Aléatoire · 1 post / compte / jour',
+        cdRailSlots: sm === 'fixe' ? (c.slots || []).map(m => typeof m === 'number' ? this.fmtHM(m) : m) : [this.fmtHM(c.fromM != null ? c.fromM : 600) + ' → ' + (c.toM >= 1440 ? '24:00' : this.fmtHM(c.toM != null ? c.toM : 840))],
+        cdRailHasDelay: sm === 'fixe', cdRailDelay: '· ' + (c.delay != null ? c.delay : 2) + ' min entre comptes',
+        cdRailDays: ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d, i) => { const on = (c.days || [1,1,1,1,1,1,1])[i]; return { label: d, style: { width: 26, height: 26, borderRadius: 7, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 600, color: on ? '#f2f3fa' : '#5b6175', border: '1px solid ' + (on ? 'rgba(124,108,246,.5)' : 'rgba(255,255,255,.07)'), background: on ? 'rgba(124,108,246,.12)' : 'transparent' } }; }),
+        cdRailNoDupColor: noDup ? '#6ee7c5' : '#8a91a8', cdRailNoDupLabel: noDup ? 'Activé' : 'Désactivé',
+        cdRailFeed: c.feed ? this.feedLabel(c.feed) : 'Désactivée',
+        cdRailHasColl: !!co, cdRailCollName: co ? co.name : '—', cdRailCollSub: co ? (co.type === 'assembled' ? 'Assemblée' : 'Variable') + ' · ' + ((co.items || co.captions || []).length || (co.media || []).length) + ' items' : '', cdRailOpenColl: () => { if (co) this.setState({ collView: co.id }); },
+        cdRailAccLabel: c.accounts.length + ' comptes ' + this.platLabel(c.plat) + ' de ' + per.name,
+        // Publish now panel
+        cdPubPanelOpen: !!s.cdPubPanel, cdPubPanelToggle: () => this.setState({ cdPubPanel: !s.cdPubPanel }),
+        cdPubOptions: (() => { const ch = s.cdPubChoice || 'next'; const nxA = nextPost ? this.acc(nextPost.acc) : null; return [{ title: 'Le prochain compte prévu', desc: nxA ? '@' + nxA.username + ' publie tout de suite.' : 'Aucun compte prévu.', select: () => this.setState({ cdPubChoice: 'next' }), style: { display: 'flex', gap: 10, padding: 10, borderRadius: 10, cursor: 'pointer', border: '1px solid ' + (ch === 'next' ? 'rgba(124,108,246,.6)' : 'rgba(255,255,255,.07)'), background: ch === 'next' ? 'rgba(124,108,246,.1)' : 'transparent' }, radioStyle: { width: 16, height: 16, flex: 'none', borderRadius: 99, marginTop: 1, border: '1.5px solid ' + (ch === 'next' ? 'transparent' : 'rgba(255,255,255,.25)'), background: ch === 'next' ? 'radial-gradient(#fff 0 3px,#6d5ef0 4px)' : 'none' } }, { title: 'Tous les comptes actifs', desc: c.accounts.length + ' publications, une toutes les ' + (c.delay || 2) + ' min.', select: () => this.setState({ cdPubChoice: 'all' }), style: { display: 'flex', gap: 10, padding: 10, borderRadius: 10, cursor: 'pointer', border: '1px solid ' + (ch === 'all' ? 'rgba(124,108,246,.6)' : 'rgba(255,255,255,.07)'), background: ch === 'all' ? 'rgba(124,108,246,.1)' : 'transparent' }, radioStyle: { width: 16, height: 16, flex: 'none', borderRadius: 99, marginTop: 1, border: '1.5px solid ' + (ch === 'all' ? 'transparent' : 'rgba(255,255,255,.25)'), background: ch === 'all' ? 'radial-gradient(#fff 0 3px,#6d5ef0 4px)' : 'none' } }]; })(),
+        cdPubPanelGo: () => { const SD = window.SCALE_DATA; if (SD && SD._live) { SD.apiPost('/posting/campagnes/' + c.id + '/publish-now', { target: s.cdPubChoice || 'next' }); } this.setState({ cdPubPanel: false }); this.toastMsg((s.cdPubChoice || 'next') === 'next' ? 'Publication lancée sur le prochain compte' : 'Publication lancée sur ' + c.accounts.length + ' comptes'); }
       });
+      // --- Scenarios (moved to rail) ---
       { const D = window.SCALE_DATA; const fam = c.plat === 'tw' ? 'x' : c.plat; const CK = { ig: ['igi_camp'], th: ['th_camp', 'thi_camp'], x: ['x_camp'] }[fam] || []; const pn = ({ ig: 'Instagram', th: 'Threads', x: 'X' })[fam] || '';
         const dc = D && D.campaigns ? D.campaigns.find(x => x.id === c.id) : null; const linked = c.scenarios || (dc && dc.scenarios) || [];
         const el = D && D.scenarios ? D.scenarios.filter(sc => sc.steps.some(st => { const acts = Array.isArray(st) ? (st[1] || []) : (st.actions || []); return acts.some(a => { const tp = Array.isArray(a) ? a[0] : a.type; return CK.indexOf(tp) >= 0; }); })) : [];
         const toggle = id => { const on = linked.indexOf(id) >= 0; const nx = on ? linked.filter(z => z !== id) : linked.concat([id]); this.setState(x => ({ camps: x.camps.map(y => y.id === c.id ? { ...y, scenarios: nx } : y) })); if (D && D.campaigns) { const d = D.campaigns.find(x => x.id === c.id); if (d) d.scenarios = nx; else D.campaigns.push({ id: c.id, name: c.name, icon: String(c.icon).replace('ph ph-', ''), persona: c.persona, plat: fam, status: c.status, scenarios: nx }); } const sc = el.find(x => x.id === id); this.toastMsg((on ? 'Délié de « ' : 'Relié à « ') + (sc ? sc.name : 'scénario') + ' »'); };
-        Object.assign(out, { cdScSub: 'Rejoints par les comptes quand l\'étape « Inscrire à une campagne » est réglée sur « reliées au scénario »',
+        Object.assign(out, {
           cdScs: el.map(sc => { const on = linked.indexOf(sc.id) >= 0; return { name: sc.name, icon: 'ph ph-' + sc.icon, on, title: on ? 'Cliquer pour délier' : 'Cliquer pour relier', go: () => toggle(sc.id), style: { display: 'inline-flex', alignItems: 'center', gap: 7, height: 32, padding: '0 12px', borderRadius: 9, fontSize: 12.5, fontWeight: on ? 600 : 500, cursor: 'pointer', color: on ? '#f7f7fb' : '#aab0c5', background: on ? 'rgba(124,108,246,.18)' : 'rgba(255,255,255,.03)', border: '1px solid ' + (on ? 'rgba(124,108,246,.55)' : 'rgba(255,255,255,.08)') } }; }),
           cdScNone: !el.length, cdScNoneText: 'Aucun scénario n\'a d\'étape « Inscrire à une campagne » sur ' + pn + '.' }); }
     }
