@@ -3196,8 +3196,9 @@ class Component extends DCLogic {
     const stMeta = { draft: ['Brouillon', '#8a91a8'], scheduled: ['Planifié', '#8db4fd'], published: ['Publié', '#2dd4a8'], error: ['Erreur', '#f4728c'], held: ['Suspendu', '#f5b04c'] };
     const pubRow = (p, i) => {
       const a = this.acc(p.acc); const per = this.P(p.persona); const t = this.typeOf(p.type); const c = p.camp && s.camps.find(x => x.id === p.camp); const cn = c ? c.name : ''; const st = stMeta[p.status] || stMeta.draft; const m0 = p.media && p.media[0] ? this.med(p.media[0]) : null;
-      return { isSingle: true, isBatch: false, click: () => this.openEd('post', p),
-        rowStyle: { display: 'grid', gridTemplateColumns: '96px minmax(0,1fr) 190px 160px 64px 112px', gap: 20, alignItems: 'center', padding: '14px 18px', cursor: 'pointer', borderTop: i ? '1px solid rgba(255,255,255,.05)' : 'none' },
+      const isPosted = p.status === 'published' || p.status === 'error';
+      return { isSingle: true, isBatch: false, click: isPosted ? null : () => this.openEd('post', p),
+        rowStyle: { display: 'grid', gridTemplateColumns: '96px minmax(0,1fr) 190px 160px 64px 112px', gap: 20, alignItems: 'center', padding: '14px 18px', cursor: isPosted ? 'default' : 'pointer', borderTop: i ? '1px solid rgba(255,255,255,.05)' : 'none' },
  hasThumb: !!m0, isText: !m0, thumbStyle: m0 ? { position: 'absolute', inset: 0, background: this.mediaBg(m0) } : {}, textSnip: this.trunc(p.caption, 80), isVideo: !!(m0 && m0.video), dur: m0 ? m0.dur : '', multi: p.media.length > 1, multiN: p.media.length, caption: this.trunc(p.caption, 150), hasErr: !!p.err, err: p.err, logHref: 'Module%20Logs%20v1.dc.html#acc=' + encodeURIComponent(a ? a.username : ''), stopLink: ev => ev.stopPropagation(), hasCamp: !!cn, campName: cn, hasFc: !!p.fc, avStyle: this.avStyle(per ? per.color : '#6b7189', 32, 10), ini: this.ini(a ? a.username : '?'), username: a ? '@' + a.username : 'Aucun compte', pName: per ? per.name : '—', pDot: this.dot(per ? per.color : '#6b7189', 7), platIcon: this.platIcon(p.plat), typeLabel: t ? t.label : '', time: (p.date || p.created) ? this.hm(p.date || p.created) : '—', stLabel: p.status === 'held' ? 'Suspendu · ' + this.blkAcc(p.acc).label.toLowerCase() : st[0], stStyle: this.badge(st[1]), stDot: { width: 6, height: 6, borderRadius: 99, background: st[1] } };
     };
     const pubGroups = [];
