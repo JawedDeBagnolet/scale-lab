@@ -87,6 +87,11 @@ class TemplateBase(BaseModel):
     layers: list[dict] | None = None
     variables: dict | None = None
     collection_id: UUID | None = None
+    media_ids: list | None = None
+    caption: str | None = None
+    first_comment: str | None = None
+    sound: str | None = None
+    ready: bool = False
 
 
 class TemplateCreate(TemplateBase):
@@ -101,6 +106,11 @@ class TemplateUpdate(BaseModel):
     layers: list[dict] | None = None
     variables: dict | None = None
     collection_id: UUID | None = None
+    media_ids: list | None = None
+    caption: str | None = None
+    first_comment: str | None = None
+    sound: str | None = None
+    ready: bool | None = None
 
 
 class TemplateOut(TemplateBase):

@@ -595,6 +595,11 @@ if ('serviceWorker' in navigator) {
       layers: t.layers || [],
       variables: t.variables || {},
       collection: t.collection_id || null,
+      media: t.media_ids || [],
+      caption: t.caption || '',
+      fc: t.first_comment || '',
+      sound: t.sound || null,
+      ready: t.ready || false,
       created: t.created_at,
       updated: t.updated_at
     };

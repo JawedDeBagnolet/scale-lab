@@ -100,6 +100,11 @@ class Template(Base):
     collection_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("collections.id", ondelete="SET NULL")
     )
+    media_ids: Mapped[list | None] = mapped_column(JSONB, default=list)  # media UUIDs
+    caption: Mapped[str | None] = mapped_column(Text)
+    first_comment: Mapped[str | None] = mapped_column(Text)
+    sound: Mapped[str | None] = mapped_column(String(200))
+    ready: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )

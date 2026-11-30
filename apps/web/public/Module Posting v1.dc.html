@@ -2914,7 +2914,7 @@ class Component extends DCLogic {
       alba: ['De Madrid a Lisboa en tren. {salutation} desde el vagón', '3 rincones secretos de {ville} que nadie te cuenta', 'Mochila lista para el próximo destino']
     };
   }
-  seedTpls() { if (this._isLive()) { if (window.SCALE_DATA && window.SCALE_DATA.loadModule) window.SCALE_DATA.loadModule('posting'); const SD = window.SCALE_DATA || {}; return SD.templates.map(t => ({ id: t.id, name: t.name, persona: t.persona || null, plat: t.plat || 'ig', type: t.type || 'post', layers: t.layers || [], variables: t.variables || {}, collection: t.collection, coll: t.collection, created: t.created })); }
+  seedTpls() { if (this._isLive()) { if (window.SCALE_DATA && window.SCALE_DATA.loadModule) window.SCALE_DATA.loadModule('posting'); const SD = window.SCALE_DATA || {}; return SD.templates.map(t => ({ id: t.id, name: t.name, persona: t.persona || null, plat: t.plat || 'ig', type: t.type || 'post', layers: t.layers || [], variables: t.variables || {}, collection: t.collection, coll: t.collection, media: t.media || [], caption: t.caption || '', fc: t.fc || '', sound: t.sound || null, ready: t.ready || false, uses: 0, created: t.created })); }
     const rows = [
       ['t1', 'Réveil gainage', 'lea', 'ig', 'reel', 0, true, 38, 6.8, 1, ['s1', 's4'], ['Nouveau jour, nouveau défi : 20 min chrono. Tu tiens combien ?'], 2, 'FR'],
       ['t2', 'Programme 8 semaines', 'lea', 'ig', 'car', 2, true, 22, 5.1, 4, [], [], 5, 'FR'],
@@ -3488,7 +3488,7 @@ class Component extends DCLogic {
   openEd(kind, src) {
     const d = { kind, id: null, exists: false, name: '', ready: false, plat: kind === 'tpl' ? null : 'th', persona: null, account: null, type: kind === 'tpl' ? null : 'th_text', media: [], sound: null, sounds: [], caption: '', lang: 'FR', fc: '', showFc: false, feed: false, feedCfg: { min: 1, max: 3, beh: null }, variants: [], scheduledAt: null, stats: null, status: null };
     if (src && kind === 'post') Object.assign(d, { id: src.id, exists: true, plat: src.plat, persona: src.persona, account: src.acc, type: src.type, media: src.media.slice(), caption: src.caption, lang: src.lang || 'FR', fc: src.fc || '', showFc: !!src.fc, scheduledAt: src.status === 'scheduled' ? src.date : null, status: src.status, sound: src.sound || null });
-    if (src && kind === 'tpl') Object.assign(d, { id: src.id, exists: true, name: src.name, ready: src.ready, plat: src.plat, persona: src.persona, type: src.type, media: src.media.slice(), caption: src.caption, lang: src.lang || 'FR', fc: src.fc || '', showFc: !!src.fc, sound: src.sound !== undefined ? src.sound : (src.sounds || [])[0] || null, stats: src.stats, mVars: JSON.parse(JSON.stringify(src.mVars || [])), fcVars: (src.fcVars || []).slice() });
+    if (src && kind === 'tpl') Object.assign(d, { id: src.id, exists: true, name: src.name, ready: src.ready, plat: src.plat, persona: src.persona, type: src.type, media: (src.media || []).slice(), caption: src.caption || '', lang: src.lang || 'FR', fc: src.fc || '', showFc: !!src.fc, sound: src.sound !== undefined ? src.sound : (src.sounds || [])[0] || null, stats: src.stats, mVars: JSON.parse(JSON.stringify(src.mVars || [])), fcVars: (src.fcVars || []).slice() });
     d.mVars = d.mVars || []; d.mvIdx = 0; d.fcVars = d.fcVars || []; d.fcIdx = 0; this.setState({ ed: d, sched: null, accMenu: false, accQ: '', pvRaw: false, pvIdx: 0, pvTh: null });
   }
   upd(patch) { this.setState(x => ({ ed: { ...x.ed, ...patch } })); }
@@ -3559,7 +3559,8 @@ class Component extends DCLogic {
     const ed = this.state.ed; if (!ed.persona || !ed.plat || !ed.type) { this.toastMsg('Choisis une persona, une plateforme et un type'); return; }
     const prev = ed.id ? this.state.tpls.find(t => t.id === ed.id) : null;
     const obj = { ...(prev || { uses: 0, ratio: 0, stats: null }), id: ed.id || 't' + Date.now(), name: ed.name.trim() || 'Template sans titre', ready: ed.ready, persona: ed.persona, plat: ed.plat, type: ed.type, caption: ed.caption, lang: ed.lang, media: ed.media.slice(), mVars: (ed.mVars || []).filter(v => v.media.length), sound: ed.sound || null, fc: ed.showFc ? ed.fc : '', fcVars: ed.showFc ? (ed.fcVars || []).filter(v => v.trim()) : [], updated: 0 };
-    const SD = window.SCALE_DATA; if (SD && SD._live) { if (ed.id) { SD.apiPatch('/posting/templates/' + ed.id, { name: obj.name, persona_id: obj.persona || null, plateforme: obj.plat, template_type: obj.type }); } else { const res = SD.apiPost('/posting/templates', { name: obj.name, persona_id: obj.persona || null, plateforme: obj.plat, template_type: obj.type }); if (res && res.id) obj.id = res.id; } }
+    const tplPayload = { name: obj.name, persona_id: obj.persona || null, plateforme: obj.plat, template_type: obj.type, media_ids: obj.media || [], caption: obj.caption || '', first_comment: obj.fc || '', sound: obj.sound || null, ready: obj.ready || false };
+    const SD = window.SCALE_DATA; if (SD && SD._live) { if (ed.id) { SD.apiPatch('/posting/templates/' + ed.id, tplPayload); } else { const res = SD.apiPost('/posting/templates', tplPayload); if (res && res.id) obj.id = res.id; } }
     this.setState(x => ({ tpls: ed.id ? x.tpls.map(t => t.id === ed.id ? obj : t) : [obj].concat(x.tpls), ed: null, tab: 'tpl' }));
     this.toastMsg(ed.id ? 'Template mis à jour' : 'Template créé');
   }
