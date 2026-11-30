@@ -3211,7 +3211,7 @@ class Component extends DCLogic {
     const batchRow = (bid, i) => {
       const all = base.filter(p => p.batch === bid).sort((a, b) => (a.date || a.created) - (b.date || b.created));
       const kids = shown.filter(p => p.batch === bid).sort((a, b) => (a.date || a.created) - (b.date || b.created));
-      const f = all[0]; const c = s.camps.find(x => x.id === f.camp); const per = this.P(f.persona); const t = this.typeOf(f.type);
+      const f = all[0]; const c = s.camps.find(x => x.id === f.camp); const per = this.P(f.persona) || this.P(c && c.persona) || { name: '—', color: '#6b7189' }; const t = this.typeOf(f.type) || { label: '' };
       const co = (s.colls || []).find(x => x.id === (c ? c.coll : f.coll));
       const nPub = all.filter(p => p.status === 'published').length, nErr = all.filter(p => p.status === 'error').length, nSch = all.filter(p => p.status === 'scheduled').length, nHeld = all.filter(p => p.status === 'held').length;
       const open = !!s.openBatch[bid];
