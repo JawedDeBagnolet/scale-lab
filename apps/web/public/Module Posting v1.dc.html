@@ -5035,8 +5035,9 @@ class Component extends DCLogic {
         const stMap = { pub: ['Publié', '#2dd4a8'], ok: ['Planifié', '#8db4fd'], draft: ['Brouillon', '#8a91a8'], error: ['Erreur', '#f4728c'] };
         const stc = stMap[p.status] || (c.status === 'paused' ? ['En pause', '#f5b04c'] : stMap.ok);
         const m0 = p.media && p.media[0] ? this.med(p.media[0]) : null;
-        const dd = new Date(p.date);
-        return { rowStyle: { display: 'grid', gridTemplateColumns: '36px minmax(0,1fr) minmax(0,1fr) 110px 70px 100px', gap: 14, alignItems: 'center', padding: '9px 14px', borderTop: k ? '1px solid rgba(255,255,255,.05)' : 'none' }, thumb: { width: 36, height: 45, borderRadius: 7, background: m0 ? this.mediaBg(m0) : 'rgba(255,255,255,.04)' }, avStyle: this.avStyle(per.color, 24, 7), ini: this.ini(a.username), username: a.username, tpl: p.caption ? 'Caption #' + (campPosts.indexOf(p) + 1) : '—', when: dd.getDate() + ' ' + this.MOS[dd.getMonth()] + ' · ' + this.hm(p.date), reach: p.status === 'pub' && p.pubAt ? this.compact(p.reach || 0) : '—', stLabel: stc[0], stStyle: this.badge(stc[1]), stDot: { width: 6, height: 6, borderRadius: 99, background: stc[1] } };
+        const capTxt = p.caption ? (p.caption.length > 40 ? p.caption.slice(0, 40) + '…' : p.caption) : '—';
+        const dateStr = p.date || p.created; const dd = new Date(dateStr);
+        return { rowStyle: { display: 'grid', gridTemplateColumns: '36px minmax(0,1fr) minmax(0,1fr) 110px 70px 100px', gap: 14, alignItems: 'center', padding: '9px 14px', borderTop: k ? '1px solid rgba(255,255,255,.05)' : 'none' }, thumb: { width: 36, height: 45, borderRadius: 7, background: m0 ? this.mediaBg(m0) : 'rgba(255,255,255,.04)' }, avStyle: this.avStyle(per.color, 24, 7), ini: this.ini(a.username), username: a.username, tpl: capTxt, when: dateStr ? dd.getDate() + ' ' + this.MOS[dd.getMonth()] + ' · ' + String(dd.getHours()).padStart(2, '0') + ':' + String(dd.getMinutes()).padStart(2, '0') : '—', reach: p.status === 'pub' && p.pubAt ? this.compact(p.reach || 0) : '—', stLabel: stc[0], stStyle: this.badge(stc[1]), stDot: { width: 6, height: 6, borderRadius: 99, background: stc[1] } };
       });
       const pubCount = campPosts.filter(p => p.status === 'pub').length;
       const totalReach = campPosts.reduce((s, p) => s + (p.reach || 0), 0);
