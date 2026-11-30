@@ -43,6 +43,44 @@ logger = logging.getLogger("campaign_scheduler")
 
 TICK_INTERVAL = 60  # seconds
 
+JOURS_FR = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+JOURS_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def interpolate_caption(text: str, persona, now: datetime | None = None) -> str:
+    """Replace {prenom}, {nom}, {ville}, {jour}, {moment}, {salutation}, {age} in caption."""
+    if not text or "{" not in text:
+        return text
+
+    if now is None:
+        now = datetime.now(LOCAL_TZ)
+    else:
+        now = now.astimezone(LOCAL_TZ)
+
+    h = now.hour
+    weekday = now.weekday()  # Mon=0..Sun=6
+    is_us = persona and persona.market == "US"
+
+    variables = {
+        "prenom": persona.first_name if persona else "",
+        "nom": persona.last_name if persona else "",
+        "ville": persona.city if persona else "",
+        "age": str(persona.age) if persona and persona.age else "",
+        "jour": (JOURS_EN[weekday] if is_us else JOURS_FR[weekday]),
+        "moment": (
+            ("this morning" if h < 12 else "this afternoon" if h < 18 else "tonight")
+            if is_us
+            else ("ce matin" if h < 12 else "cet après-midi" if h < 18 else "ce soir")
+        ),
+        "salutation": "Hey" if is_us else "Coucou",
+    }
+
+    result = text
+    for key, val in variables.items():
+        result = result.replace("{" + key + "}", val or "")
+
+    return result
+
 
 # ── Content picker ───────────────────────────────────────────────────────────
 
@@ -293,6 +331,12 @@ async def _tick():
                                    camp.id, camp.collection_id)
                     continue
 
+                # Load persona for caption interpolation
+                persona = None
+                if camp.persona_id:
+                    from app.models.persona import Persona
+                    persona = await db.get(Persona, camp.persona_id)
+
                 # Ensure today's schedule exists
                 schedule = ensure_daily_schedule(camp, today)
 
@@ -316,6 +360,10 @@ async def _tick():
 
                     # Pick content (random, no duplicates)
                     media_ids, caption, audio_id = pick_content(coll, camp, account_id)
+
+                    # Interpolate caption variables
+                    if caption:
+                        caption = interpolate_caption(caption, persona, now)
 
                     if not media_ids and not caption:
                         logger.warning("campaign %s: no content in collection", camp.id)
