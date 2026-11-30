@@ -3248,7 +3248,7 @@ class Component extends DCLogic {
     };
     Object.keys(byDay).map(Number).sort((a, b) => b - a).forEach(k => {
       const L = this.dayLabel(k); const n = byDay[k].length; const items = []; const seen = {};
-      byDay[k].sort((a, b) => a.date - b.date).forEach(p => { if (p.batch) { if (!seen[p.batch]) { seen[p.batch] = 1; items.push({ batch: p.batch }); } } else items.push({ post: p }); });
+      byDay[k].sort((a, b) => b.date - a.date).forEach(p => { if (p.batch) { if (!seen[p.batch]) { seen[p.batch] = 1; items.push({ batch: p.batch }); } } else items.push({ post: p }); });
       const nb = items.filter(x => x.batch).length;
       pubGroups.push({ label: L[0], sub: (L[1] ? L[1] + ' · ' : '') + n + ' publication' + (n > 1 ? 's' : '') + (nb ? ' dont ' + nb + ' vague' + (nb > 1 ? 's' : '') + ' de campagne' : ''), rows: items.map((it, i) => it.post ? pubRow(it.post, i) : batchRow(it.batch, i)) });
     });
