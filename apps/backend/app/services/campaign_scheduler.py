@@ -18,7 +18,6 @@ Planning config (JSONB):
     days: [bool] * 7                     — active days (Mon=0..Sun=6)
     delay: int                           — minutes between accounts in fixe mode
     no_duplicate_media: bool             — never post same media on same account (default true)
-    content_mode: "rotation" | "random"  — content selection strategy
 
 Tracking (on Campagne model):
     published_media: {account_id: [media_id, ...]}  — tracks published media per account
@@ -31,6 +30,7 @@ import logging
 import random
 from datetime import datetime, UTC, timedelta, date
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -110,11 +110,34 @@ def track_published_media(campaign: Campagne, account_id: str, media_ids: list[s
     campaign.published_media = tracking
 
 
+# ── Timezone helper ──────────────────────────────────────────────────────────
+
+LOCAL_TZ = ZoneInfo("Europe/Paris")
+
+
+def _local_to_utc(today: date, hour: int, minute: int, second: int = 0) -> datetime:
+    """Create a datetime in Europe/Paris and convert to UTC."""
+    local_dt = datetime(today.year, today.month, today.day,
+                        hour, minute, second, tzinfo=LOCAL_TZ)
+    return local_dt.astimezone(UTC)
+
+
+def _local_today() -> date:
+    """Get today's date in Europe/Paris timezone."""
+    return datetime.now(LOCAL_TZ).date()
+
+
+def _local_weekday() -> int:
+    """Get current weekday in Europe/Paris (Mon=0..Sun=6)."""
+    return datetime.now(LOCAL_TZ).weekday()
+
+
 # ── Daily schedule generation ────────────────────────────────────────────────
 
 def _generate_fixe_schedule(campaign: Campagne, today: date) -> list[dict]:
     """Generate today's schedule for fixe mode.
 
+    Slots are in local time (Europe/Paris), converted to UTC for scheduling.
     For each slot, shuffle accounts randomly and assign times with delay.
     """
     planning = campaign.planning or {}
@@ -143,11 +166,8 @@ def _generate_fixe_schedule(campaign: Campagne, today: date) -> list[dict]:
             if post_hour >= 24:
                 continue  # skip if past midnight
 
-            post_time = datetime(
-                today.year, today.month, today.day,
-                post_hour, post_minute, 0,
-                tzinfo=UTC,
-            )
+            # Convert local time to UTC
+            post_time = _local_to_utc(today, post_hour, post_minute)
 
             schedule.append({
                 "account_id": acc_id,
@@ -162,6 +182,7 @@ def _generate_fixe_schedule(campaign: Campagne, today: date) -> list[dict]:
 def _generate_aleatoire_schedule(campaign: Campagne, today: date) -> list[dict]:
     """Generate today's schedule for aleatoire mode.
 
+    Window times are in local time (Europe/Paris), converted to UTC.
     Each account gets one random time within the window, all different.
     """
     planning = campaign.planning or {}
@@ -192,12 +213,8 @@ def _generate_aleatoire_schedule(campaign: Campagne, today: date) -> list[dict]:
         if post_hour >= 24:
             continue
 
-        post_time = datetime(
-            today.year, today.month, today.day,
-            post_hour, post_minute,
-            random.randint(0, 59),  # random seconds for natural feel
-            tzinfo=UTC,
-        )
+        # Convert local time to UTC (random seconds for natural feel)
+        post_time = _local_to_utc(today, post_hour, post_minute, random.randint(0, 59))
 
         schedule.append({
             "account_id": acc_id,
@@ -252,16 +269,16 @@ async def _tick():
             return
 
         now = datetime.now(UTC)
-        today = now.date()
+        today = _local_today()  # use local date for schedule matching
 
         for camp in campaigns:
             try:
                 planning = camp.planning or {}
 
-                # Check active days
+                # Check active days (using local weekday)
                 days = planning.get("days")
                 if days and isinstance(days, list) and len(days) >= 7:
-                    if not days[now.weekday()]:
+                    if not days[_local_weekday()]:
                         continue
 
                 # Load collection
