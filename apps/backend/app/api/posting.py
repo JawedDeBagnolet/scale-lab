@@ -490,6 +490,7 @@ async def publish_now(cid: UUID, db: AsyncSession = Depends(get_db)):
         caption=caption,
         post_type=post_type,
         media_urls=media_urls,
+        scheduled_at=now,
         status="planned",
     )
     db.add(pub)
