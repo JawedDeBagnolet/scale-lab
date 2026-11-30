@@ -88,8 +88,13 @@ def pick_content(
     collection: Collection,
     campaign: Campagne,
     account_id: str,
+    already_posted: list[str] | None = None,
 ) -> tuple[list[str], str, str | None]:
     """Pick random media + caption + audio, avoiding duplicates per account.
+
+    Args:
+        already_posted: media IDs already posted by this account (from Media.posted_by).
+                        Falls back to campaign.published_media if not provided.
 
     Returns:
         (media_ids, caption_text, audio_id)
@@ -102,7 +107,7 @@ def pick_content(
     audio = collection.audio or []
 
     # Get already-published media for this account
-    published = (campaign.published_media or {}).get(account_id, [])
+    published = already_posted if already_posted is not None else (campaign.published_media or {}).get(account_id, [])
 
     # Filter out already-published media if no_duplicate_media is on
     available_media = media_ids
@@ -112,7 +117,6 @@ def pick_content(
             # All media used on this account — reset tracking for this account
             logger.info("campaign %s: all media used for %s, resetting", campaign.name, account_id)
             available_media = media_ids
-            # Will clear tracking after selection
 
     # Random media selection
     post_type = campaign.post_type or collection.post_type or "post"
@@ -139,15 +143,46 @@ def pick_content(
 
 
 def track_published_media(campaign: Campagne, account_id: str, media_ids: list[str]):
-    """Record which media were published on which account."""
+    """Record which media were published on which account (legacy, still updates campaign)."""
     tracking = campaign.published_media or {}
     if account_id not in tracking:
         tracking[account_id] = []
     tracking[account_id].extend(media_ids)
-    # Deduplicate
     tracking[account_id] = list(set(tracking[account_id]))
     campaign.published_media = tracking
     flag_modified(campaign, "published_media")
+
+
+async def track_media_posted(db, media_ids: list[str], account_id: str):
+    """Increment post_count and add account to posted_by on each Media."""
+    for mid in media_ids:
+        try:
+            media = await db.get(Media, UUID(mid) if isinstance(mid, str) else mid)
+            if not media:
+                continue
+            media.post_count = (media.post_count or 0) + 1
+            posted_by = media.posted_by or []
+            acc_str = str(account_id)
+            if acc_str not in posted_by:
+                posted_by.append(acc_str)
+                media.posted_by = posted_by
+                flag_modified(media, "posted_by")
+        except Exception as e:
+            logger.warning("track_media_posted %s: %s", mid, e)
+
+
+async def get_posted_media_for_account(db, media_ids: list[str], account_id: str) -> list[str]:
+    """Return media IDs from the list that have already been posted by this account."""
+    already = []
+    acc_str = str(account_id)
+    for mid in media_ids:
+        try:
+            media = await db.get(Media, UUID(mid) if isinstance(mid, str) else mid)
+            if media and media.posted_by and acc_str in (media.posted_by or []):
+                already.append(str(media.id))
+        except Exception:
+            pass
+    return already
 
 
 # ── Timezone helper ──────────────────────────────────────────────────────────
@@ -358,8 +393,11 @@ async def _tick():
                 for entry in due_posts:
                     account_id = entry["account_id"]
 
+                    # Build anti-doublon list from Media records (global across campaigns)
+                    already_posted = await get_posted_media_for_account(db, coll.media_ids or [], account_id)
+
                     # Pick content (random, no duplicates)
-                    media_ids, caption, audio_id = pick_content(coll, camp, account_id)
+                    media_ids, caption, audio_id = pick_content(coll, camp, account_id, already_posted)
 
                     # Interpolate caption variables
                     if caption:
@@ -402,8 +440,9 @@ async def _tick():
                     )
                     db.add(pub)
 
-                    # Track published media
+                    # Track published media (on campaign + on each Media record)
                     track_published_media(camp, account_id, media_ids)
+                    await track_media_posted(db, media_ids, account_id)
 
                     # Mark entry as posted
                     entry["posted"] = True

@@ -78,6 +78,8 @@ class Media(Base):
     tags: Mapped[list | None] = mapped_column(JSONB, default=list)
     folder: Mapped[str | None] = mapped_column(String(100))
     used: Mapped[bool] = mapped_column(Boolean, default=False)  # anti-repeat
+    post_count: Mapped[int] = mapped_column(Integer, default=0)  # total times posted across all campaigns
+    posted_by: Mapped[list | None] = mapped_column(JSONB, default=list)  # [account_id, ...] for anti-doublon
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )

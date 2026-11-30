@@ -439,7 +439,7 @@ async def publish_now(cid: UUID, db: AsyncSession = Depends(get_db)):
     from datetime import datetime, UTC
     from app.models.posting import Collection, Media, Publication
     from app.models.compte import Compte
-    from app.services.campaign_scheduler import pick_content, track_published_media, interpolate_caption
+    from app.services.campaign_scheduler import pick_content, track_published_media, track_media_posted, get_posted_media_for_account, interpolate_caption
 
     camp = await service.get_campagne(db, cid)
     if not camp:
@@ -459,8 +459,11 @@ async def publish_now(cid: UUID, db: AsyncSession = Depends(get_db)):
     # Pick a random account
     account_id = random.choice(accounts)
 
+    # Build anti-doublon from Media records
+    already_posted = await get_posted_media_for_account(db, coll.media_ids or [], account_id)
+
     # Pick content
-    media_ids, caption, audio_id = pick_content(coll, camp, account_id)
+    media_ids, caption, audio_id = pick_content(coll, camp, account_id, already_posted)
     if not media_ids and not caption:
         raise HTTPException(400, "aucun contenu dans la collection")
 
@@ -502,6 +505,7 @@ async def publish_now(cid: UUID, db: AsyncSession = Depends(get_db)):
     )
     db.add(pub)
     track_published_media(camp, account_id, media_ids)
+    await track_media_posted(db, media_ids, account_id)
     camp.last_posted_at = now
     camp.post_count = (camp.post_count or 0) + 1
     await db.commit()
