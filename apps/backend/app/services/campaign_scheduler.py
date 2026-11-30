@@ -110,13 +110,13 @@ def pick_content(
     published = already_posted if already_posted is not None else (campaign.published_media or {}).get(account_id, [])
 
     # Filter out already-published media if no_duplicate_media is on
+    # NEVER reset — IG restricts duplicate content on the same account
     available_media = media_ids
     if no_dup and published:
         available_media = [m for m in media_ids if m not in published]
         if not available_media:
-            # All media used on this account — reset tracking for this account
-            logger.info("campaign %s: all media used for %s, resetting", campaign.name, account_id)
-            available_media = media_ids
+            # All media exhausted for this account — return empty (caller must skip)
+            return [], "", None
 
     # Random media selection
     post_type = campaign.post_type or collection.post_type or "post"
@@ -390,6 +390,8 @@ async def _tick():
                         await db.commit()
                     continue
 
+                exhausted_accounts = []
+
                 for entry in due_posts:
                     account_id = entry["account_id"]
 
@@ -404,7 +406,12 @@ async def _tick():
                         caption = interpolate_caption(caption, persona, now)
 
                     if not media_ids and not caption:
-                        logger.warning("campaign %s: no content in collection", camp.id)
+                        # Account exhausted — skip and create incident
+                        exhausted_accounts.append(account_id)
+                        entry["posted"] = True  # mark as handled
+                        flag_modified(camp, "daily_schedule")
+                        logger.warning("campaign %s: account %s has no fresh media left — skipped", camp.name, account_id)
+                        await _create_media_exhausted_incident(db, camp, account_id)
                         continue
 
                     # Resolve media URLs
@@ -495,8 +502,95 @@ async def _tick():
                 # Save updated schedule
                 await db.commit()
 
+                # Check if ALL accounts in the campaign are exhausted → pause
+                if exhausted_accounts:
+                    all_accounts = camp.accounts or []
+                    all_exhausted = True
+                    for acc_id in all_accounts:
+                        acc_posted = await get_posted_media_for_account(db, coll.media_ids or [], acc_id)
+                        available = [m for m in (coll.media_ids or []) if m not in acc_posted]
+                        if available:
+                            all_exhausted = False
+                            break
+                    if all_exhausted:
+                        camp.status = "paused"
+                        await db.commit()
+                        logger.warning("campaign %s: ALL accounts exhausted — auto-paused", camp.name)
+                        await _create_campaign_paused_incident(db, camp)
+
             except Exception as e:
                 logger.error("campaign %s tick error: %s", camp.id, e, exc_info=True)
+
+
+async def _create_media_exhausted_incident(db, campaign: Campagne, account_id: str):
+    """Create a critical incident when an account runs out of fresh media."""
+    from app.models.log import Incident
+    from app.models.compte import Compte
+
+    compte = await db.get(Compte, UUID(account_id) if isinstance(account_id, str) else account_id)
+    username = compte.handle if compte else account_id[:8]
+
+    key = f"posting|media_exhausted|{campaign.id}|{account_id}"
+    existing = await db.execute(select(Incident).where(Incident.key == key))
+    inc = existing.scalar_one_or_none()
+
+    if inc:
+        inc.event_count += 1
+        inc.last_seen = datetime.now(UTC)
+        inc.status = "open"
+        flag_modified(inc, "meta")
+    else:
+        inc = Incident(
+            key=key,
+            module="posting",
+            event_type="media_exhausted",
+            level="critical",
+            target=str(campaign.id),
+            title=f"@{username} n'a plus de média disponible dans « {campaign.name} »",
+            status="open",
+            meta={
+                "campaign_id": str(campaign.id),
+                "campaign_name": campaign.name,
+                "account_id": str(account_id),
+                "username": username,
+                "action": "Ajoutez de nouveaux médias dans la collection ou retirez le compte de la campagne.",
+            },
+        )
+        db.add(inc)
+
+    await db.commit()
+
+
+async def _create_campaign_paused_incident(db, campaign: Campagne):
+    """Create a critical incident when a campaign auto-pauses due to all accounts exhausted."""
+    from app.models.log import Incident
+
+    key = f"posting|campaign_auto_paused|{campaign.id}"
+    existing = await db.execute(select(Incident).where(Incident.key == key))
+    inc = existing.scalar_one_or_none()
+
+    if inc:
+        inc.event_count += 1
+        inc.last_seen = datetime.now(UTC)
+        inc.status = "open"
+    else:
+        inc = Incident(
+            key=key,
+            module="posting",
+            event_type="campaign_auto_paused",
+            level="critical",
+            target=str(campaign.id),
+            title=f"Campagne « {campaign.name} » en pause — tous les comptes ont épuisé leurs médias",
+            status="open",
+            meta={
+                "campaign_id": str(campaign.id),
+                "campaign_name": campaign.name,
+                "action": "Ajoutez de nouveaux médias dans la collection pour relancer la campagne.",
+            },
+        )
+        db.add(inc)
+
+    await db.commit()
 
 
 async def _scheduler_loop():
