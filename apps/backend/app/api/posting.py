@@ -439,7 +439,7 @@ async def publish_now(cid: UUID, db: AsyncSession = Depends(get_db)):
     from datetime import datetime, UTC
     from app.models.posting import Collection, Media, Publication
     from app.models.compte import Compte
-    from app.services.campaign_scheduler import pick_content, track_published_media
+    from app.services.campaign_scheduler import pick_content, track_published_media, interpolate_caption
 
     camp = await service.get_campagne(db, cid)
     if not camp:
@@ -463,6 +463,13 @@ async def publish_now(cid: UUID, db: AsyncSession = Depends(get_db)):
     media_ids, caption, audio_id = pick_content(coll, camp, account_id)
     if not media_ids and not caption:
         raise HTTPException(400, "aucun contenu dans la collection")
+
+    # Interpolate caption variables
+    if caption and camp.persona_id:
+        from app.models.persona import Persona
+        persona = await db.get(Persona, camp.persona_id)
+        if persona:
+            caption = interpolate_caption(caption, persona)
 
     # Resolve media URLs
     media_urls = []
