@@ -356,18 +356,24 @@ async def cleanup_media_batch(driver, iphone_paths, log=print):
 
 
 async def cleanup_gallery_via_mtouch(count: int, ssh_port: int = DEFAULT_SSH_PORT,
+                                      media_type: str = "video",
                                       log=logger.info) -> bool:
-    """Supprime les N photos les plus recentes via MTOUCH /delete.
+    """Supprime les N medias les plus recents via RealTouchInject /delete.
 
     Methode principale : HTTP direct VPS → 127.0.0.1:8191
-    Fallback : SSH curl vers iPhone localhost:8091
+    Fallback : SSH curl vers iPhone localhost:8195
+
+    Args:
+        media_type: "video" for reels/videos, "image" for photos, None for any
     """
     import httpx
     import json
 
-    log("   [gallery] suppression de %d photo(s)..." % count)
+    log("   [gallery] suppression de %d %s(s)..." % (count, media_type or "media"))
     url = "http://127.0.0.1:%d/delete" % MTOUCH_PORT_VPS
     payload = {"count": count}
+    if media_type:
+        payload["type"] = media_type
 
     # ── Methode 1 : HTTP direct ──
     try:
