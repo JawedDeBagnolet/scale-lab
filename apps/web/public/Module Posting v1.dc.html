@@ -3256,7 +3256,7 @@ class Component extends DCLogic {
     const campCols = (kill ? '18px ' : '') + 'minmax(0,1.5fr) 110px minmax(0,1fr) 140px minmax(150px,1fr) 110px';
     const MET = ['Impressions', 'Impressions / post', 'Engagement'];
     const colM = s.campMetric || 0; const rowM = s.campMetricRow || {};
-    const campStat = c => { const ratio = this.collEng(c.coll); const pp = Math.round(1600 + ratio * 220); return c.published ? [this.compact(c.published * pp), this.compact(pp), ratio.toFixed(1).replace('.', ',') + ' %'] : ['0', '—', '—']; };
+    const campStat = c => { const pubs = (s.posts || []).filter(p => p.camp === c.id && p.status === 'pub'); const totalImpr = pubs.reduce((a, p) => a + (p.impr || 0), 0); const avgImpr = pubs.length ? Math.round(totalImpr / pubs.length) : 0; const avgEng = pubs.length ? pubs.reduce((a, p) => a + (p.eng || 0), 0) / pubs.length : 0; return pubs.length ? [this.compact(totalImpr), this.compact(avgImpr), avgEng.toFixed(1).replace('.', ',') + ' %'] : ['0', '—', '—']; };
     const campRows = s.camps.map((c, i) => {
       const per = this.P(c.persona); const t = this.typeOf(c.ptype || c.type) || { id: c.type, label: c.type || '—', mode: 0, plat: c.plat }; const st = campSt[c.status] || campSt.active; const d = new Date(c.start || Date.now());
       const mi = rowM[c.id] != null ? rowM[c.id] : colM; const sv = campStat(c);
@@ -5052,7 +5052,7 @@ class Component extends DCLogic {
         cdStartEdit: () => this.setState({ cdNameEdit: c.name, cdIconOpen: false }), cdSetName: e => this.setState({ cdNameEdit: e.target.value }),
         cdCommitName: commit, cdNameKey: e => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape') { e.stopPropagation(); this.setState({ cdNameEdit: null }); } }
       });
-      const setSt = v => { this.setState(x => ({ camps: x.camps.map(y => y.id === c.id ? { ...y, status: v } : y) })); this.toastMsg(v === 'paused' ? 'Campagne en pause' : 'Campagne relancée'); };
+      const setSt = v => { this.setState(x => ({ camps: x.camps.map(y => y.id === c.id ? { ...y, status: v } : y) })); const SD = window.SCALE_DATA; if (SD && SD._live) { SD.apiPatch('/posting/campagnes/' + c.id, { status: v }); } this.toastMsg(v === 'paused' ? 'Campagne en pause' : 'Campagne relancée'); };
       Object.assign(out, {
         cdOpen: true, cdClose: () => this.setState({ campOpen: null, cdIconOpen: false, cdNameEdit: null }), cdOuter: this.ovStyle(60),
         cdInner: { width: 'min(960px,100%)', maxHeight: 'calc(100vh - 48px)', overflowY: 'auto', overscrollBehavior: 'contain', borderRadius: 22, padding: '22px 26px 26px', display: 'flex', flexDirection: 'column', gap: 20, ...this.glassPanel() },
