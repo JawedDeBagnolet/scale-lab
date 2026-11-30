@@ -867,11 +867,17 @@ async def publish_reel(driver, navigator, caption="", video_index=0,
         fermer_el = await driver.find_element(text="Fermer", clickable=True)
         if not fermer_el:
             fermer_el = await driver.find_element(contains="Non merci", clickable=True, refresh=True)
+        # Only dismiss if both elements exist and are in the same popup (close vertical proximity)
         if fermer_el and meta_el:
-            ftap = fermer_el.get('tap', {})
-            log("   dismiss popup Meta One (y=%d)" % ftap.get('y', 0))
-            await driver.ht.tap(ftap['x'], ftap['y'])
-            await asyncio.sleep(1)
+            meta_y = meta_el.get('tap', {}).get('y', 0)
+            fermer_y = fermer_el.get('tap', {}).get('y', 0)
+            if abs(meta_y - fermer_y) < 200 and fermer_y > 200:
+                ftap = fermer_el.get('tap', {})
+                log("   dismiss popup Meta One (y=%d)" % ftap.get('y', 0))
+                await driver.ht.tap(ftap['x'], ftap['y'])
+                await asyncio.sleep(1)
+            else:
+                log("   skip Meta One dismiss (elements too far apart: meta_y=%d, fermer_y=%d)" % (meta_y, fermer_y))
         stats["published"] = True
         log("   ✓ reel publie!")
 
