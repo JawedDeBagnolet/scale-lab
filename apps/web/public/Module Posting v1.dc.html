@@ -4892,7 +4892,7 @@ class Component extends DCLogic {
       const icons = ['rocket-launch', 'lightning', 'fire', 'sun-horizon', 'moon-stars', 'coffee', 'heart', 'sparkle', 'target', 'megaphone-simple', 'flag', 'crown', 'barbell', 'airplane-tilt'];
       const step = (lab, k, v, lo, hi, fmt) => ({ label: lab, value: fmt(w[k]), dec: () => this.wupd({ [k]: Math.max(lo, w[k] - v) }), inc: () => this.wupd({ [k]: Math.min(hi, w[k] + v) }) });
       Object.assign(out, {
-        wzOpen: true, wzClose: () => this.setState({ wiz: null }), wzOuter: this.ovStyle(60),
+        wzOpen: true, wzClose: () => this.setState({ wiz: null }), wzOuter: this.ovStyle(70),
         wzInner: (() => { const g = this.glassPanel(); return { position: 'relative', width: 'min(860px,100%)', maxHeight: 'calc(100vh - 48px)', display: 'flex', flexDirection: 'column', borderRadius: 22, overflow: 'hidden', border: g.border, boxShadow: g.boxShadow }; })(),
         wzGlass: (() => { const g = this.glassPanel(); return { position: 'absolute', inset: 0, zIndex: 0, pointerEvents: 'none', background: g.background, backdropFilter: g.backdropFilter, WebkitBackdropFilter: g.WebkitBackdropFilter }; })(),
         wzScroll: { position: 'relative', zIndex: 1, flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', padding: '22px 26px 24px', display: 'flex', flexDirection: 'column', gap: 20 },
