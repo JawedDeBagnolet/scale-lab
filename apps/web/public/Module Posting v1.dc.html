@@ -5160,7 +5160,7 @@ class Component extends DCLogic {
     const pool = this.accounts().filter(a => a.persona === c.persona && a.plat === c.plat);
     const accs = {}; (c.accounts || []).forEach(id => { accs[id] = true; });
     const slots = (pl.slots || c.slots || []).map(s => typeof s === 'string' ? (parseInt(s.split(':')[0]) * 60 + parseInt(s.split(':')[1] || 0)) : s);
-    const wiz = { edit: true, id: c.id, step: 0, name: c.name, icon: c.icon, persona: c.persona, plat: c.plat, type: c.ptype || c.type, accs, coll: c.coll, schedMode: pl.schedule_mode || c.schedMode || 'fixe', slots: slots.length ? slots : [540, 840, 1200], delay: pl.delay != null ? pl.delay : (c.delay != null ? c.delay : 2), fromM: pl.window_from != null ? pl.window_from : (c.fromM != null ? c.fromM : 600), toM: pl.window_to != null ? pl.window_to : (c.toM != null ? c.toM : 840), days: pl.days ? pl.days.map(d => d ? 1 : 0) : (c.days || [1,1,1,1,1,1,1]), noDup: pl.no_duplicate_media != null ? pl.no_duplicate_media : (c.noDup != null ? c.noDup : true), feed: c.feed || false, feedCfg: c.feedCfg || { min: 4, max: 6, beh: 'b1' }, start: 'now', timeOpen: null, _orig: null };
+    const wiz = { edit: true, id: c.id, step: 0, name: c.name, icon: c.icon, persona: c.persona, plat: c.plat, type: c.ptype || c.type, accs, coll: c.coll, schedMode: pl.schedule_mode || c.schedMode || 'fixe', slots: slots.length ? slots : [540, 840, 1200], delay: pl.delay != null ? pl.delay : (c.delay != null ? c.delay : 2), fromM: pl.window_from != null ? pl.window_from : (c.fromM != null ? c.fromM : 600), toM: pl.window_to != null ? pl.window_to : (c.toM != null ? c.toM : 840), days: pl.days ? pl.days.map(d => d ? 1 : 0) : (c.days || [1,1,1,1,1,1,1]), noDup: pl.no_duplicate_media != null ? pl.no_duplicate_media : (c.noDup != null ? c.noDup : true), feed: !!c.feed, feedCfg: (c.feed && typeof c.feed === 'object') ? c.feed : (c.feedCfg || { min: 4, max: 6, beh: 'b1' }), start: 'now', timeOpen: null, _orig: null };
     wiz._orig = JSON.stringify(this._wizSnap(wiz));
     this.setState({ wiz });
   }
@@ -5174,8 +5174,9 @@ class Component extends DCLogic {
   saveCamp() {
     const w = this.state.wiz; if (!w || !w.edit) return;
     const accs = Object.keys(w.accs).filter(k => w.accs[k]);
-    const planning = { schedule_mode: w.schedMode, slots: (w.slots || []).map(m => this.fmtHM(m)), window_from: w.fromM, window_to: w.toM, delay: w.delay, days: w.days.map(Boolean), no_duplicate_media: !!w.noDup };
-    this.setState(x => ({ camps: x.camps.map(c => c.id === w.id ? { ...c, name: w.name, icon: w.icon, coll: w.coll, accounts: accs, schedMode: w.schedMode, slots: (w.slots || []).slice(), delay: w.delay, fromM: w.fromM, toM: w.toM, days: w.days.slice(), noDup: w.noDup, feed: w.feed, planning } : c), wiz: null }));
+    const feedCfg = w.feed ? this.feedNorm(w.feedCfg) : null;
+    const planning = { schedule_mode: w.schedMode, slots: (w.slots || []).map(m => this.fmtHM(m)), window_from: w.fromM, window_to: w.toM, delay: w.delay, days: w.days.map(Boolean), no_duplicate_media: !!w.noDup, feed: feedCfg };
+    this.setState(x => ({ camps: x.camps.map(c => c.id === w.id ? { ...c, name: w.name, icon: w.icon, coll: w.coll, accounts: accs, schedMode: w.schedMode, slots: (w.slots || []).slice(), delay: w.delay, fromM: w.fromM, toM: w.toM, days: w.days.slice(), noDup: w.noDup, feed: feedCfg, planning } : c), wiz: null }));
     const SD = window.SCALE_DATA; if (SD && SD._live) { SD.apiPatch('/posting/campagnes/' + w.id, { name: w.name, icon: (w.icon || '').replace('ph ph-', ''), collection_id: w.coll, accounts: accs, planning }); }
     this.toastMsg('Campagne mise à jour');
   }
@@ -5188,7 +5189,7 @@ class Component extends DCLogic {
     const nDays = w.days.filter(Boolean).length;
     const postsPerDay = w.schedMode === 'fixe' ? (w.slots || []).length : 1;
     const c = { id: 'c' + Date.now(), name: w.name.trim() || per.name + ' · ' + ty.label + ' #' + (this.state.camps.length + 1), icon: w.icon, schedMode: w.schedMode, persona: w.persona, plat: w.plat, type: w.type, ptype: w.type, accounts: accs, coll: w.coll, status: 'active', start: w.start === 'now' ? Date.now() : this.today0() + 864e5, slots: (w.slots || []).slice(), fromM: w.fromM, toM: w.toM, delay: +w.delay || 0, noDup: !!w.noDup, published: 0, planned: accs.length * postsPerDay * nDays * 2, feed: w.feed ? this.feedNorm(w.feedCfg) : null };
-    const SD = window.SCALE_DATA; if (SD && SD._live) { const res = SD.apiPost('/posting/campagnes', { name: c.name, icon: c.icon || null, persona_id: c.persona || null, plateforme: c.plat, post_type: c.type, collection_id: c.coll, accounts: accs, status: c.status, planning: { schedule_mode: w.schedMode, slots: (w.slots || []).map(m => this.fmtHM(m)), window_from: w.fromM, window_to: w.toM, delay: w.delay, days: w.days.map(Boolean), no_duplicate_media: !!w.noDup } }); if (res && res.id) c.id = res.id; }
+    const SD = window.SCALE_DATA; if (SD && SD._live) { const res = SD.apiPost('/posting/campagnes', { name: c.name, icon: c.icon || null, persona_id: c.persona || null, plateforme: c.plat, post_type: c.type, collection_id: c.coll, accounts: accs, status: c.status, planning: { schedule_mode: w.schedMode, slots: (w.slots || []).map(m => this.fmtHM(m)), window_from: w.fromM, window_to: w.toM, delay: w.delay, days: w.days.map(Boolean), no_duplicate_media: !!w.noDup, feed: c.feed } }); if (res && res.id) c.id = res.id; }
     this.setState(x => ({ camps: [c].concat(x.camps), wiz: null, tab: 'camp' }));
     this.toastMsg('Campagne lancée · ' + c.name);
   }
