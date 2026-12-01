@@ -5322,11 +5322,11 @@ class Component extends DCLogic {
         tpkQ, setTpkQ: e => this.setState(x => ({ tplPicker: { ...x.tplPicker, q: e.target.value } })),
         tpkHasItems: tpkFiltered.length > 0, tpkEmpty: tpkFiltered.length === 0,
         tpkEmptyTitle: 'Aucun template pour ' + (tpkPer ? tpkPer.name : '') + ' · ' + (tpkCo ? this.platLabel(tpkCo.plat) : '') + ' · ' + (tpkTy ? tpkTy.label : ''),
-        tpkList: tpkFiltered.map((t, i) => { const u = tpkUsed(t.id); const cap = t.caption || (t.layers || []).map(l => l.text || '').filter(Boolean).join(' · ') || ''; return {
+        tpkList: tpkFiltered.map((t, i) => { const u = tpkUsed(t.id); const cap = t.caption || (t.layers || []).map(l => l.text || '').filter(Boolean).join(' · ') || ''; const tms = (t.media || []).slice(0, 1).map(id => this.med(id)).filter(Boolean); const tm0 = tms[0]; const tBg = tm0 ? this.mediaBg(tm0) : gradients[i % gradients.length]; return {
           name: t.name, layers: (t.layers || []).length || '—', capShort: cap.slice(0, 50), inColl: u > 0, inCollLabel: 'Dans la collection' + (u > 1 ? ' ×' + u : ''),
           add: () => tpkAddTpl(t.id),
           cardStyle: { position: 'relative', borderRadius: 12, border: '1px solid ' + (u ? 'rgba(45,212,168,.35)' : 'rgba(255,255,255,.08)'), background: 'rgba(255,255,255,.02)', cursor: 'pointer', overflow: 'hidden', padding: '0 0 8px', transition: 'transform .15s, border-color .15s' },
-          pvStyle: { position: 'relative', width: '100%', paddingTop: t.type === 'reel' || t.type === 'story' ? '177.78%' : '125%', background: gradients[i % gradients.length], overflow: 'hidden' },
+          pvStyle: { position: 'relative', width: '100%', paddingTop: t.type === 'reel' || t.type === 'story' ? '177.78%' : '125%', background: tBg, backgroundSize: 'cover', backgroundPosition: 'center', overflow: 'hidden' },
           badgeStyle: { display: 'inline-flex', alignItems: 'center', gap: 4, height: 19, padding: '0 6px', borderRadius: 5, fontSize: 10.5, fontWeight: 600, color: '#cbd5e1', background: 'rgba(148,163,184,.1)', border: '1px solid rgba(148,163,184,.25)' },
           badgeIcon: 'ph ph-' + (t.type === 'reel' ? 'film-strip' : t.type === 'story' ? 'broadcast' : 'image'), badgeLabel: tpkTy ? tpkTy.label : t.type
         }; }),
