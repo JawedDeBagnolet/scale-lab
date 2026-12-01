@@ -171,9 +171,26 @@ async def run_ig_task(
             # Ensure login
             await sess.ensure_login(drv, None)
 
-            # Extract & store session ONLY on explicit login tasks (not every run)
-            # Avoids consuming proxy credits for session extraction on routine tasks
-            if action_type == "ig_login":
+            # Extract session if missing or expired in DB
+            # Always extract on explicit login; otherwise only if no valid session stored
+            needs_extract = action_type == "ig_login"
+            if not needs_extract:
+                try:
+                    from app.db import AsyncSessionLocal
+                    from app.models.compte import Compte
+                    async with AsyncSessionLocal() as _db:
+                        _c = await _db.get(Compte, sess.compte_id)
+                        if _c:
+                            sd = _c.session_data
+                            if not sd or not (sd.get("sessionid") or sd.get("authorization")):
+                                needs_extract = True
+                                log("   [session] aucune session en DB → extraction auto")
+                            elif _c.status == "session":
+                                needs_extract = True
+                                log("   [session] statut 'session' (expirée) → extraction auto")
+                except Exception as e:
+                    log(f"   [session] check DB échoué: {e}")
+            if needs_extract:
                 await _maybe_extract_session(sess, log)
 
             _check_abort(abort_event)
