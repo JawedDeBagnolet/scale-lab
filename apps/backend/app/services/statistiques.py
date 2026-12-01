@@ -316,23 +316,30 @@ async def fetch_account_insights(db: AsyncSession) -> dict:
     comptes = rows.scalars().all()
 
     for compte in comptes:
-        # Try to get a client for this account
+        # Try to get a client from session_data (where ScaleTweak stores extracted sessions)
         try:
-            client = await IGApiClient.from_compte(db, compte.id)
-            if not client:
+            sd = compte.session_data or {}
+            if not sd.get("authorization") and not sd.get("sessionid"):
                 logger.info("stats fetch: no session for @%s", compte.handle)
                 result["skipped"] += 1
                 continue
 
+            client = IGApiClient._from_session(sd)
+            ds_user_id = sd.get("ds_user_id", "")
+            if not ds_user_id:
+                logger.info("stats fetch: no ds_user_id for @%s", compte.handle)
+                result["skipped"] += 1
+                continue
+
             # Fetch insights
-            raw = await client.get_account_insights(client.ds_user_id)
+            raw = await client.get_account_insights(ds_user_id)
             if not raw:
                 logger.info("stats fetch: no insights for @%s (personal account?)", compte.handle)
                 result["skipped"] += 1
                 continue
 
             # Also get user info for follower count (more reliable)
-            user_info = await client.get_user_info(client.ds_user_id)
+            user_info = await client.get_user_info(ds_user_id)
             user_data = (user_info or {}).get("user", {})
 
             # Parse insights
@@ -397,9 +404,10 @@ async def fetch_media_insights(db: AsyncSession, compte_id: UUID) -> dict:
     if not compte:
         return {**result, "error": "compte not found"}
 
-    client = await IGApiClient.from_compte(db, compte_id)
-    if not client:
+    sd = compte.session_data or {}
+    if not sd.get("authorization") and not sd.get("sessionid"):
         return {**result, "error": "no valid session"}
+    client = IGApiClient._from_session(sd)
 
     # Get all published posts with platform_post_id
     q = select(Publication).where(
