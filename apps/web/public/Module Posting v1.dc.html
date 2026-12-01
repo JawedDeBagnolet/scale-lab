@@ -138,6 +138,7 @@ body { margin: 0; background: #0b0d16; }
 @keyframes eqBar { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
 @keyframes karaokeSweep { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
 @keyframes caretBlink { 50% { border-color: transparent; } }
+@keyframes tplGaugeFill { from { width: 0; } }
 * { scrollbar-width: none; }
 *::-webkit-scrollbar { display: none; width: 0; height: 0; }
 * { background-origin: border-box !important; }
@@ -421,52 +422,123 @@ select option { background: #151827; color: #e8eaf3; }
 
 <sc-if value="{{ isTpl }}">
 <div style="display:flex;flex-direction:column;gap:18px">
-<div style="position:relative;display:flex;align-items:center;gap:10px">
-<sc-if value="{{ menuOpen }}"><div onClick="{{ closeMenu }}" style="position:fixed;inset:0;z-index:20"></div></sc-if>
-<sc-for list="{{ dropdowns }}" as="dd" hint-placeholder-count="3">
-<div style="position:relative;z-index:21">
-<div onClick="{{ dd.toggle }}" style="{{ dd.btnStyle }}">
-<span style="color:#8a91a8">{{ dd.label }}</span><span style="color:#e8eaf3;font-weight:500">{{ dd.value }}</span><i class="ph ph-caret-down" style="font-size:12px;color:#8a91a8"></i>
+<sc-if value="{{ kill }}">
+<div style="display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:12px;border:1px solid rgba(226,236,255,.3);background:rgba(214,228,255,.05);font-size:12.5px;color:#e8eaf3">
+<i class="ph ph-skull" style="font-size:16px"></i><span>{{ killTplText }}</span><span style="flex:1"></span>
+<span onClick="{{ killSelectAll }}" style="display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:8px;border:1px solid rgba(255,255,255,.12);font-size:12px;font-weight:600;color:#e8eaf3;cursor:pointer" style-hover="background:rgba(255,255,255,.05)">Tout sélectionner</span>
 </div>
-<sc-if value="{{ dd.open }}">
-<div style="position:absolute;top:44px;left:0;min-width:200px;padding:6px;border-radius:12px;background:#151827;border:1px solid rgba(255,255,255,.09);box-shadow:0 18px 44px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:1px">
-<sc-for list="{{ dd.options }}" as="o" hint-placeholder-count="4">
-<div onClick="{{ o.pick }}" style="display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:8px;font-size:12.5px;color:#e8eaf3;cursor:pointer" style-hover="background:rgba(124,108,246,.14)">
-<sc-if value="{{ o.hasDot }}"><span style="{{ o.dotStyle }}"></span></sc-if>
-<sc-if value="{{ o.hasIcon }}"><i class="{{ o.icon }}" style="font-size:14px;color:#aab0c5"></i></sc-if>
-<span style="flex:1">{{ o.label }}</span>
-<sc-if value="{{ o.on }}"><i class="ph ph-check" style="font-size:13px;color:#a5a0f5"></i></sc-if>
+</sc-if>
+<div style="position:relative;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+<sc-if value="{{ menuOpen }}"><div onClick="{{ closeMenu }}" style="position:fixed;inset:0;z-index:20"></div></sc-if>
+<div style="display:flex;align-items:center;gap:8px;height:38px;width:240px;padding:0 12px;border-radius:10px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08)">
+<i class="ph ph-magnifying-glass" style="font-size:14px;color:#8a91a8"></i>
+<input value="{{ tplQ }}" onInput="{{ setTplQ }}" placeholder="Nom, caption, variable…" style="flex:1;min-width:0;background:transparent;border:none;outline:none;color:#e8eaf3;font-size:13px;font-family:inherit" />
+</div>
+<div style="display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07)">
+<sc-for list="{{ tplStatusSeg }}" as="sg" hint-placeholder-count="3">
+<div onClick="{{ sg.go }}" style="{{ sg.style }}" style-hover="color:#e8eaf3;background:rgba(255,255,255,.04)">{{ sg.label }}<span style="{{ sg.countStyle }}">{{ sg.count }}</span></div>
+</sc-for>
+</div>
+<div style="display:flex;gap:8px">
+<sc-for list="{{ tplPerChips }}" as="pc" hint-placeholder-count="3">
+<div onClick="{{ pc.go }}" style="{{ pc.style }}" style-hover="border-color:rgba(124,108,246,.4)">
+<sc-if value="{{ pc.hasDot }}"><span style="{{ pc.dotStyle }}"></span></sc-if>{{ pc.label }}
+</div>
+</sc-for>
+</div>
+<div style="position:relative;z-index:21">
+<div onClick="{{ tplFmtToggle }}" style="display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-radius:10px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);font-size:12.5px;color:#8a91a8;cursor:pointer;white-space:nowrap">
+Format <span style="color:#f2f3fa;font-weight:600">{{ tplFmtLabel }}</span><i class="ph ph-caret-down" style="font-size:11px"></i>
+</div>
+<sc-if value="{{ tplFmtOpen }}">
+<div style="position:absolute;top:calc(100% + 6px);left:0;min-width:180px;padding:6px;border-radius:12px;background:#151827;border:1px solid rgba(255,255,255,.12);box-shadow:0 18px 44px rgba(0,0,0,.5)">
+<sc-for list="{{ tplFmtOpts }}" as="o" hint-placeholder-count="5">
+<div onClick="{{ o.pick }}" style="{{ o.style }}" style-hover="background:rgba(255,255,255,.06)">
+<sc-if value="{{ o.hasIcon }}"><i class="{{ o.icon }}" style="font-size:14px"></i></sc-if>{{ o.label }}
 </div>
 </sc-for>
 </div>
 </sc-if>
 </div>
-</sc-for>
-<span style="flex:1"></span>
-<span style="font-size:12px;color:#8a91a8">{{ tplCount }}</span>
+<div style="position:relative;z-index:21">
+<div onClick="{{ tplSortToggle }}" style="display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-radius:10px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);font-size:12.5px;color:#8a91a8;cursor:pointer;white-space:nowrap" title="{{ tplSortTitle }}">
+Tri <span style="color:#f2f3fa;font-weight:600">{{ tplSortLabel }}</span><i class="{{ tplSortDirIcon }}" style="font-size:14px;color:#a5a0f5"></i><i class="ph ph-caret-down" style="font-size:11px"></i>
 </div>
-<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px">
+<sc-if value="{{ tplSortOpen }}">
+<div style="position:absolute;top:calc(100% + 6px);left:0;min-width:230px;padding:6px;border-radius:12px;background:#151827;border:1px solid rgba(255,255,255,.12);box-shadow:0 18px 44px rgba(0,0,0,.5)">
+<sc-for list="{{ tplSortOpts }}" as="o" hint-placeholder-count="3">
+<div onClick="{{ o.pick }}" style="{{ o.style }}" style-hover="background:rgba(255,255,255,.06)">
+<i class="{{ o.icon }}" style="{{ o.iconStyle }}"></i>
+<span style="display:flex;flex-direction:column;gap:1px"><span>{{ o.label }}</span><span style="font-size:11px;font-weight:500;color:#8a91a8">{{ o.sub }}</span></span>
+</div>
+</sc-for>
+</div>
+</sc-if>
+</div>
+<span style="flex:1"></span>
+<span style="font-size:12.5px;color:#8a91a8">{{ tplCount }}</span>
+</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(226px,1fr));gap:18px">
 <sc-for list="{{ tplCards }}" as="c" hint-placeholder-count="6">
-<div onClick="{{ c.open }}" style="{{ c.wrap }}" style-hover="border-color:rgba(255,255,255,.16)">
-<sc-if value="{{ kill }}"><span style="{{ c.check }}"><sc-if value="{{ c.on }}"><i class="ph ph-check" style="font-size:11px"></i></sc-if></span></sc-if>
-<div style="display:flex;gap:6px;height:124px">
-<sc-for list="{{ c.thumbs }}" as="m" hint-placeholder-count="2"><div style="{{ m.style }}"><sc-if value="{{ m.video }}"><i class="ph-fill ph-play" style="position:absolute;left:8px;bottom:8px;font-size:11px;color:#f2f3fa"></i></sc-if></div></sc-for>
-<sc-if value="{{ c.noThumbs }}"><div style="flex:1;border-radius:10px;padding:12px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.05);font-size:11px;line-height:1.55;color:#8a91a8;overflow:hidden"><i class="ph ph-text-align-left" style="display:block;font-size:15px;color:#5b6175;margin-bottom:6px"></i>Texte seul</div></sc-if>
+<div onClick="{{ c.open }}" style="{{ c.wrap }}" style-hover="border-color:rgba(124,108,246,.4);box-shadow:0 14px 34px rgba(0,0,0,.3)">
+<sc-if value="{{ kill }}"><span style="{{ c.check }}"><sc-if value="{{ c.on }}"><i class="ph ph-check" style="font-size:12px"></i></sc-if></span></sc-if>
+<div style="{{ c.previewWrap }}">
+<sc-if value="{{ c.isReel }}">
+<div style="{{ c.bgStyle }}"></div>
+<div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,9,16,.35) 0%,rgba(8,9,16,0) 18%,rgba(8,9,16,0) 58%,rgba(8,9,16,.8) 100%)"></div>
+<div style="position:absolute;z-index:3;left:12px;right:12px;bottom:12px;display:flex;flex-direction:column;gap:7px">
+<div style="{{ c.capStyle }}" innerHTML="{{ c.capHtml }}"></div>
+<sc-if value="{{ c.hasSound }}"><div style="display:flex;align-items:center;gap:6px;font-size:11px;color:rgba(255,255,255,.8);white-space:nowrap;overflow:hidden"><i class="ph ph-music-notes-simple" style="font-size:12px"></i>{{ c.sound }}</div></sc-if>
 </div>
-<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-<span style="font-size:14px;font-weight:600;color:#f2f3fa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.name }}</span>
-<span style="{{ c.readyStyle }}">{{ c.readyLabel }}</span>
+<div style="{{ c.progStyle }}"></div>
+</sc-if>
+<sc-if value="{{ c.isCar }}">
+<div style="position:absolute;inset:0;background:radial-gradient(90% 60% at 50% 55%,rgba(124,108,246,.12),rgba(17,19,29,0) 70%),#11131d">
+<sc-for list="{{ c.fanCards }}" as="fc" hint-placeholder-count="3"><span style="{{ fc.style }}"></span></sc-for>
+<span style="position:absolute;z-index:3;left:8px;bottom:8px;display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:7px;font-size:11.5px;font-weight:700;color:#fff;background:rgba(8,9,16,.6);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)"><i class="ph ph-cards" style="font-size:12px"></i>×{{ c.mediaCount }}</span>
 </div>
-<div style="font-size:12.5px;line-height:1.55;color:#aab0c5;min-height:58px;text-wrap:pretty">{{ c.caption }}</div>
-<div style="display:flex;align-items:center;gap:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.06);font-size:11.5px;color:#8a91a8">
-<span style="display:flex;align-items:center;gap:6px;color:#e8eaf3"><span style="{{ c.pDot }}"></span>{{ c.pName }}</span>
-<span style="display:flex;align-items:center;gap:5px;min-width:0"><i class="{{ c.platIcon }}" style="font-size:14px"></i><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.typeLabel }}</span></span>
+<div style="position:absolute;z-index:3;left:14px;right:14px;bottom:14px;font-size:11.5px;line-height:1.45;color:#c5c9d8;text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden" innerHTML="{{ c.capHtml }}"></div>
+</sc-if>
+<sc-if value="{{ c.isPost }}">
+<div style="{{ c.blurStyle }}"></div>
+<div style="{{ c.postImgStyle }}"></div>
+<div style="position:absolute;z-index:3;left:12px;right:12px;bottom:12px;display:flex;flex-direction:column;gap:7px">
+<div style="font-size:12px;line-height:1.45;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.5);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden" innerHTML="{{ c.capHtml }}"></div>
+</div>
+</sc-if>
+<sc-if value="{{ c.isText }}">
+<div style="position:absolute;inset:0;padding:50px 16px 16px;display:flex;align-items:center;background:linear-gradient(160deg,#1c2033,#121524)">
+<div style="font-size:15px;line-height:1.5;font-weight:500;color:#e8eaf3;display:-webkit-box;-webkit-line-clamp:8;-webkit-box-orient:vertical;overflow:hidden" innerHTML="{{ c.capHtml }}"></div>
+</div>
+</sc-if>
+<div style="{{ c.hdStyle }}">
+<span style="{{ c.avStyle }}"></span><span style="font-size:13px;font-weight:600;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.45)">{{ c.pName }}</span><span style="flex:1"></span>
+<sc-if value="{{ c.hasDur }}"><span style="display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:7px;font-size:11px;font-weight:600;color:#f2f3fa;background:rgba(8,9,16,.5);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.14);font-variant-numeric:tabular-nums"><i class="ph-fill ph-play" style="font-size:9px"></i>{{ c.dur }}</span></sc-if>
+</div>
+</div>
+<div style="padding:0 4px;font-size:15px;font-weight:600;color:#f2f3fa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.name }}</div>
+<div style="padding:0 4px;margin-top:-6px;font-size:12px;line-height:1.55;color:#8a91a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.infoLine1 }}</div>
+<div style="padding:0 4px;font-size:12px;line-height:1.55;color:#8a91a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" innerHTML="{{ c.infoLine2 }}"></div>
+<div style="padding:0 4px;display:flex;flex-direction:column;gap:5px;margin-top:-4px">
+<div style="display:flex;align-items:baseline;justify-content:space-between;font-size:11px;color:#8a91a8"><span>Impr. moy.</span><span style="{{ c.gaugeValStyle }}">{{ c.gaugeVal }}</span></div>
+<div style="position:relative;height:6px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,.35)" title="{{ c.gaugeTitle }}"><div style="{{ c.gaugeBar }}"></div></div>
+</div>
+<div style="display:flex;align-items:center;gap:6px;padding:10px 4px 0;border-top:1px solid rgba(255,255,255,.06);position:relative">
+<span style="{{ c.stStyle }}"><i class="{{ c.stIcon }}" style="font-size:11px"></i>{{ c.stLabel }}</span>
 <span style="flex:1"></span>
-<span style="font-variant-numeric:tabular-nums" title="Utilisations">{{ c.uses }}</span>
-<span style="{{ c.ratioStyle }}" title="Score : impressions moyennes × taux d'engagement">{{ c.ratio }}</span>
+<sc-if value="{{ c.showActions }}">
+<span onClick="{{ c.pubClick }}" style="{{ c.pubBtnStyle }}" title="{{ c.pubTitle }}"><i class="ph ph-paper-plane-tilt" style="font-size:15px"></i></span>
+<span onClick="{{ c.dupClick }}" style="width:32px;height:32px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#aab0c5;border:1px solid rgba(255,255,255,.1);font-size:15px;cursor:pointer" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa" title="Dupliquer"><i class="ph ph-copy"></i></span>
+<span onClick="{{ c.collClick }}" style="width:32px;height:32px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#aab0c5;border:1px solid rgba(255,255,255,.1);font-size:15px;cursor:pointer" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa" title="Ajouter à une collection"><i class="ph ph-stack-plus"></i></span>
+</sc-if>
 </div>
 </div>
 </sc-for>
+<sc-if value="{{ showNewTpl }}">
+<div onClick="{{ addTplClick }}" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:420px;border-radius:20px;border:1px dashed rgba(255,255,255,.16);color:#8a91a8;font-size:13px;font-weight:500;cursor:pointer" style-hover="border-color:rgba(124,108,246,.6);color:#f2f3fa;background:rgba(124,108,246,.05)">
+<i class="ph ph-plus" style="font-size:20px"></i>Nouveau template
+</div>
+</sc-if>
 </div>
 <sc-if value="{{ tplEmpty }}">
 <div style="padding:56px 20px;border-radius:16px;border:1px dashed rgba(255,255,255,.1);display:flex;flex-direction:column;align-items:center;gap:10px">
@@ -2641,7 +2713,7 @@ class Component extends DCLogic {
   TYPES = { th: [['th_text', 'Thread (texte)', 0], ['th_media', 'Thread + médias', 2], ['pfp', 'Photo de profil', 2]], ig: [['reel', 'Reel', 1], ['car', 'Post / Carousel', 2], ['story', 'Story', 1], ['pfp', 'Photo de profil', 2]], x: [['tw', 'Tweet', 0], ['tw_img', 'Tweet + médias', 2], ['pfp', 'Photo de profil', 2]] };
   LIMIT = { th: 500, ig: 2200, x: 280 };
   MAXM = { th_media: 20, car: 20, tw_img: 4 };
-  state = { tab: 'pub', navCollapsed: false, q: '', pubStatus: 'all', pubPlat: 'all', pubOrigin: 'all', openBatch: {}, menu: null, posts: this.seedPosts(), tpls: this.seedTpls(), camps: this.seedCamps(), ed: null, sched: null, picker: null, audio: null, wiz: null, campOpen: null, cdTab: 'pub', cdPubFilter: 'all', cdMenuOpen: false, cdPubPanel: false, cdPubChoice: 'next', cdFriseSel: null, kill: false, sel: {}, confirm: null, toast: null, tplPersona: 'all', tplPlat: 'all', tplSort: 'recent', accMenu: false, accQ: '', playing: null, pvRaw: false, liked: { s2: true, s5: true, s9: true }, mediaSub: 'medias', mPath: [], extraMedia: [], delMedia: {}, upload: null, aiDesc: null, descs: this.seedDescs(), sTab: 'trend', sQ: '', sSort: 'default', sPage: 0, sSearched: false, sndMenu: null, storySub: 'templates', plans: this.seedPlans(), planEd: null, routines: this.seedRoutines(), rtPersona: (this.pers()[0] || {}).id || 'lea', rtSel: null, bdPersona: 'all', bdJitter: 20, bdDay: 0, storyTpls: this.seedStories(), story: null, storyLoad: false, colls: this.seedColls(), collView: null, collPersona: 'all', collPlat: 'all', collType: 'all', coSort: 'score', coBulk: null, coNewCap: '', coEditCap: null, newColl: null, itemEd: null, tplPicker: null, groups: this.seedGroups(), grouping: null, hoverGroup: null, coHover: null, genIds: {}, dockQ: [], dockOpen: false, dockDismissed: true };
+  state = { tab: 'pub', navCollapsed: false, q: '', pubStatus: 'all', pubPlat: 'all', pubOrigin: 'all', openBatch: {}, menu: null, posts: this.seedPosts(), tpls: this.seedTpls(), camps: this.seedCamps(), ed: null, sched: null, picker: null, audio: null, wiz: null, campOpen: null, cdTab: 'pub', cdPubFilter: 'all', cdMenuOpen: false, cdPubPanel: false, cdPubChoice: 'next', cdFriseSel: null, kill: false, sel: {}, confirm: null, toast: null, tplPersona: 'all', tplPlat: 'all', tplSort: 'recent', tplSortDir: 'desc', tplQ: '', tplStatus: 'all', tplFmt: 'all', accMenu: false, accQ: '', playing: null, pvRaw: false, liked: { s2: true, s5: true, s9: true }, mediaSub: 'medias', mPath: [], extraMedia: [], delMedia: {}, upload: null, aiDesc: null, descs: this.seedDescs(), sTab: 'trend', sQ: '', sSort: 'default', sPage: 0, sSearched: false, sndMenu: null, storySub: 'templates', plans: this.seedPlans(), planEd: null, routines: this.seedRoutines(), rtPersona: (this.pers()[0] || {}).id || 'lea', rtSel: null, bdPersona: 'all', bdJitter: 20, bdDay: 0, storyTpls: this.seedStories(), story: null, storyLoad: false, colls: this.seedColls(), collView: null, collPersona: 'all', collPlat: 'all', collType: 'all', coSort: 'score', coBulk: null, coNewCap: '', coEditCap: null, newColl: null, itemEd: null, tplPicker: null, groups: this.seedGroups(), grouping: null, hoverGroup: null, coHover: null, genIds: {}, dockQ: [], dockOpen: false, dockDismissed: true };
   STK = {
     text: ['text-t', 'Texte', 'Texte', 'Ton texte ici', '#ffffff'], mention: ['at', 'Mention', 'Mention', '@', '#8b7cf6'],
     link: ['link', 'Lien', 'Lien', 'lien.bio', '#5b8def'], poll: ['chart-bar-horizontal', 'Sondage', 'Sondage', 'Plutôt matin ou soir ?', '#8b7cf6'],
@@ -2992,6 +3064,8 @@ class Component extends DCLogic {
   ini(u) { const parts = String(u || '').replace(/^@/, '').split(/[._]/).filter(Boolean); if (!parts.length) return '·'; const a = parts[0][0] || ''; const b = parts[1] ? parts[1][0] : (parts[0][1] || ''); return (a + b).toUpperCase(); }
   trunc(t, n) { t = String(t || ''); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; }
   compact(n) { return n >= 1000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1).replace('.', ',') + ' k' : String(n); }
+  fmtAgo(ts) { if (!ts) return ''; const now = Date.now(); const d = Math.floor((now - ts) / 1000); if (d < 60) return "à l'instant"; if (d < 3600) return 'il y a ' + Math.floor(d / 60) + ' min'; if (d < 86400) return "aujourd'hui"; if (d < 172800) return 'hier'; const days = Math.floor(d / 86400); if (days < 14) return 'il y a ' + days + ' j'; const w = Math.floor(days / 7); if (w < 8) return 'il y a ' + w + ' sem.'; return 'il y a ' + Math.floor(days / 30) + ' mois'; }
+  capHtml(text) { if (!text) return ''; return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\{(\w+)\}/g, '<span style="display:inline-block;padding:0 4px;border-radius:4px;font-size:11px;font-weight:600;color:#e9e4ff;background:rgba(124,108,246,.55);line-height:16px">$1</span>'); }
   pad(n) { return String(n).padStart(2, '0'); }
   hm(ts) { const d = new Date(ts); return this.pad(d.getHours()) + ':' + this.pad(d.getMinutes()); }
   dayLabel(ts) {
@@ -3425,19 +3499,91 @@ class Component extends DCLogic {
     const selIds = Object.keys(s.sel).filter(k => s.sel[k]);
     const allCampSel = s.camps.length > 0 && s.camps.every(c => s.sel[c.id]);
 
-    const tq = s.tpls.filter(t => (s.tplPersona === 'all' || t.persona === s.tplPersona) && (s.tplPlat === 'all' || t.plat === s.tplPlat));
-    const sorted = tq.slice().sort((a, b) => s.tplSort === 'ratio' ? (this.tplScore(b) || -1) - (this.tplScore(a) || -1) : s.tplSort === 'posted' ? b.uses - a.uses : a.updated - b.updated);
+    const tplFmtMap = { reel: 'reel', post: 'car', car: 'car', th_media: 'car', text: 'th_text', th_text: 'th_text' };
+    const tplFmtKey = tp => { const k = tplFmtMap[tp] || tp; return k === 'th_text' ? 'text' : k === 'car' ? (tp === 'car' || tp === 'th_media') ? 'car' : 'post' : k; };
+    const tq = s.tpls.filter(t => {
+      if (s.tplPersona !== 'all' && t.persona !== s.tplPersona) return false;
+      if (s.tplStatus === 'ready' && !t.ready) return false;
+      if (s.tplStatus === 'draft' && t.ready) return false;
+      if (s.tplFmt !== 'all') { const f = tplFmtKey(t.type); if (s.tplFmt === 'reel' && f !== 'reel') return false; if (s.tplFmt === 'post' && t.type !== 'car' && t.type !== 'th_media' && f !== 'post') return false; if (s.tplFmt === 'car' && t.type !== 'car' && t.type !== 'th_media') return false; if (s.tplFmt === 'text' && f !== 'text') return false; }
+      if (s.tplQ) { const q = s.tplQ.toLowerCase(); if (!((t.name || '').toLowerCase().indexOf(q) >= 0 || (t.caption || '').toLowerCase().indexOf(q) >= 0)) return false; }
+      return true;
+    });
+    const tplImprAvg = t => { const st = t && t.stats; return st && st.posts ? Math.round(st.impr / st.posts) : 0; };
+    const sortFn = (a, b) => {
+      if (s.tplSort === 'impr') { const ai = tplImprAvg(a), bi = tplImprAvg(b); return bi - ai; }
+      if (s.tplSort === 'posts') return (b.uses || 0) - (a.uses || 0);
+      return (b.updated || b.created || 0) - (a.updated || a.created || 0);
+    };
+    let sorted = tq.slice().sort(sortFn);
+    if (s.tplSortDir === 'asc') sorted.reverse();
+    if (s.tplSort !== 'recent') { const pub = sorted.filter(t => t.uses > 0); const npub = sorted.filter(t => !t.uses); sorted = pub.concat(npub); }
+    const maxImpr = Math.max.apply(null, sorted.map(t => tplImprAvg(t)).filter(Boolean)) || 1;
     const tplCards = sorted.map(t => {
       const per = this.P(t.persona) || { name: '—', color: '#6b7189' }; const ty = this.typeOf(t.type) || { label: '' }; const ms = (t.media || []).slice(0, 3).map(id => this.med(id)).filter(Boolean);
-      const sc = this.tplScore(t);
-      const on = !!s.sel[t.id]; return { on, check: { ...this.cb(on, true), position: 'absolute', top: 22, left: 22, zIndex: 2, ...(on ? {} : { background: 'rgba(8,9,16,.55)' }) }, wrap: { position: 'relative', borderRadius: 16, border: '1px solid ' + (on ? 'rgba(236,243,255,.95)' : 'rgba(255,255,255,.07)'), boxShadow: on ? '0 0 0 1px rgba(236,243,255,.9), 0 0 24px rgba(205,222,255,.3)' : 'none', background: on ? 'linear-gradient(180deg,rgba(214,228,255,.07),rgba(255,255,255,.012) 50%)' : 'linear-gradient(180deg,rgba(124,108,246,.05),rgba(255,255,255,.012) 50%)', padding: 14, display: 'flex', flexDirection: 'column', gap: 12, cursor: 'pointer', transition: 'border-color .15s, box-shadow .15s' }, open: () => kill ? this.setState(x => ({ sel: { ...x.sel, [t.id]: !x.sel[t.id] } })) : this.openEd('tpl', t), thumbs: ms.map(m => ({ video: m.video, style: { position: 'relative', flex: 1, minWidth: 0, borderRadius: 10, background: this.mediaBg(m), border: '1px solid rgba(255,255,255,.06)' } })), noThumbs: !ms.length, name: t.name, readyLabel: t.ready ? 'Prêt' : 'Brouillon', readyStyle: t.ready ? this.badge('#f5b04c') : this.badge('#8a91a8'), caption: this.trunc(t.caption, 120), pDot: this.dot(per.color, 7), pName: per.name, platIcon: this.platIcon(t.plat), typeLabel: ty.label, uses: t.uses + ' posts', ratio: sc != null ? 'Score ' + sc : 'Nouveau', ratioStyle: sc != null ? { fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: '#f2f3fa' } : { display: 'inline-flex', alignItems: 'center', height: 20, padding: '0 7px', borderRadius: 6, fontSize: 11, fontWeight: 600, color: '#c4b5fd', background: 'rgba(124,108,246,.14)', border: '1px solid rgba(124,108,246,.35)' } };
+      const m0 = ms[0]; const on = !!s.sel[t.id];
+      const isReel = t.type === 'reel' || t.type === 'story';
+      const isCar = t.type === 'car' || t.type === 'th_media';
+      const isPost = !isReel && !isCar && ms.length > 0 && t.type !== 'th_text' && t.type !== 'tw';
+      const isText = !isReel && !isCar && !isPost;
+      const bg0 = m0 ? this.mediaBg(m0) : 'linear-gradient(135deg,#1a1d2e,#11131d)';
+      const capText = t.caption || '';
+      const capRendered = capText ? this.capHtml(capText) : '<span style="color:rgba(255,255,255,.55);font-style:italic">Pas encore de caption</span>';
+      const imprAvg = tplImprAvg(t);
+      const pct = imprAvg / maxImpr;
+      const gaugeColor = pct >= .75 ? 'linear-gradient(90deg,#2dd4a8,#6ee7c5)' : pct >= .45 ? 'linear-gradient(90deg,#6d5ef0,#2dd4a8)' : 'linear-gradient(90deg,#4b7bf5,#6d5ef0)';
+      const gaugeGlow = pct >= .75 ? '0 0 10px rgba(45,212,168,.45)' : 'none';
+      const nVars = (t.mVars || []).length;
+      const infoL1 = per.name + ' · ' + (isCar ? 'Carrousel · ' + ms.length + ' médias' : isText ? 'Threads' : (ty.label || '')) + (nVars > 1 ? ' · ' + nVars + ' variantes' : '');
+      const infoL2 = t.uses ? '<b>' + t.uses + '</b> posts · modifié ' + this.fmtAgo(t.updated || t.created) : 'Jamais publié · modifié ' + this.fmtAgo(t.updated || t.created);
+      const fanCards = isCar ? [0, 1, 2].map(j => { const mg = ms[j] || ms[0]; const bg = mg ? this.mediaBg(mg) : '#1a1d2e'; const rot = j === 0 ? 0 : j === 1 ? 4.5 : 9; const tx = j === 0 ? -8 : j === 1 ? 1 : 8; const ty2 = j === 0 ? 0 : j === 1 ? -5 : -10; const op = j === 0 ? 1 : j === 1 ? .85 : .7; return { style: { position: 'absolute', left: '50%', top: '52%', width: '64%', aspectRatio: '4/5', borderRadius: 12, border: '1px solid rgba(255,255,255,.16)', boxShadow: '0 10px 24px rgba(0,0,0,.45)', background: bg, transform: 'translate(-50%,-50%) translate(' + tx + 'px,' + ty2 + 'px) rotate(' + rot + 'deg)', opacity: op, transition: 'transform .35s cubic-bezier(.2,.7,.2,1)' } }; }).reverse() : [];
+      return {
+        on, isReel, isCar, isPost, isText,
+        check: { position: 'absolute', zIndex: 5, left: 20, top: 20, width: 22, height: 22, borderRadius: 7, display: kill ? 'flex' : 'none', alignItems: 'center', justifyContent: 'center', color: on ? '#0f1220' : '#fff', fontSize: 12, background: on ? '#eef4ff' : 'rgba(8,9,16,.55)', border: '1.5px solid ' + (on ? 'transparent' : 'rgba(255,255,255,.6)') },
+        wrap: { position: 'relative', padding: '12px 12px 14px', borderRadius: 20, border: '1px solid ' + (on ? 'rgba(236,243,255,.95)' : 'rgba(255,255,255,.07)'), boxShadow: on ? '0 0 0 1px rgba(236,243,255,.9), 0 0 24px rgba(205,222,255,.3)' : 'none', background: 'linear-gradient(180deg,rgba(124,108,246,.05),rgba(255,255,255,.012) 50%)', display: 'flex', flexDirection: 'column', gap: 12, cursor: 'pointer', transition: 'border-color .2s, box-shadow .2s' },
+        previewWrap: { position: 'relative', aspectRatio: '9/16', borderRadius: 16, overflow: 'hidden', background: '#11131d' },
+        hdStyle: { position: 'absolute', zIndex: 3, left: kill ? 42 : 12, top: 12, right: 12, display: 'flex', alignItems: 'center', gap: 8 },
+        avStyle: { width: 26, height: 26, borderRadius: 99, border: '1.5px solid rgba(255,255,255,.85)', flex: 'none', background: per.color },
+        pName: per.name,
+        bgStyle: { position: 'absolute', inset: 0, background: bg0, backgroundSize: 'cover', transition: 'transform 3s ease-out' },
+        capStyle: capText ? { fontSize: 12, lineHeight: 1.45, color: '#fff', textShadow: '0 1px 6px rgba(0,0,0,.5)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' } : { fontSize: 12, lineHeight: 1.45, color: 'rgba(255,255,255,.55)', fontStyle: 'italic' },
+        capHtml: capRendered,
+        hasSound: !!t.sound, sound: t.sound || '',
+        hasDur: isReel && m0 && m0.dur, dur: m0 && m0.dur ? m0.dur : '',
+        progStyle: { position: 'absolute', zIndex: 4, left: 0, bottom: 0, height: 2, width: 0, background: 'rgba(255,255,255,.9)' },
+        fanCards,
+        mediaCount: (t.media || []).length,
+        blurStyle: isPost && m0 ? { position: 'absolute', inset: -20, background: bg0, backgroundSize: 'cover', filter: 'blur(18px) brightness(.55)' } : {},
+        postImgStyle: isPost && m0 ? { position: 'absolute', left: '8%', right: '8%', top: '50%', transform: 'translateY(-50%)', aspectRatio: '4/5', borderRadius: 12, border: '1px solid rgba(255,255,255,.16)', boxShadow: '0 12px 28px rgba(0,0,0,.45)', background: bg0, backgroundSize: 'cover' } : {},
+        name: t.name,
+        infoLine1: infoL1,
+        infoLine2: infoL2,
+        gaugeVal: imprAvg ? this.compact(imprAvg) : '—',
+        gaugeValStyle: { fontSize: 12.5, fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: imprAvg ? '#f2f3fa' : '#5b6175' },
+        gaugeTitle: imprAvg ? 'Impressions moyennes par publication · ' + Math.round(pct * 100) + ' % du meilleur template' : 'Pas encore de données',
+        gaugeBar: imprAvg ? { position: 'absolute', left: 0, top: 0, bottom: 0, width: (pct * 100).toFixed(1) + '%', borderRadius: 99, background: gaugeColor, boxShadow: gaugeGlow, animation: 'tplGaugeFill .9s cubic-bezier(.2,.7,.2,1) both' } : { display: 'none' },
+        stLabel: t.ready ? 'Prêt' : 'Brouillon',
+        stIcon: t.ready ? 'ph ph-check' : 'ph ph-pencil-simple',
+        stStyle: t.ready ? { display: 'inline-flex', alignItems: 'center', gap: 5, height: 24, padding: '0 8px', borderRadius: 7, fontSize: 11.5, fontWeight: 600, marginRight: 'auto', color: '#6ee7c5', background: 'rgba(45,212,168,.1)', border: '1px solid rgba(45,212,168,.3)' } : { display: 'inline-flex', alignItems: 'center', gap: 5, height: 24, padding: '0 8px', borderRadius: 7, fontSize: 11.5, fontWeight: 600, marginRight: 'auto', color: '#f5c77e', background: 'rgba(245,176,76,.1)', border: '1px solid rgba(245,176,76,.3)' },
+        showActions: !kill,
+        pubBtnStyle: t.ready ? { width: 32, height: 32, flex: 'none', borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#aab0c5', border: '1px solid rgba(255,255,255,.1)', fontSize: 15, cursor: 'pointer' } : { width: 32, height: 32, flex: 'none', borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#aab0c5', border: '1px solid rgba(255,255,255,.1)', fontSize: 15, opacity: .4, cursor: 'not-allowed' },
+        pubTitle: t.ready ? 'Publier maintenant' : 'Termine le template pour pouvoir le publier',
+        pubClick: e => { e.stopPropagation(); if (t.ready) { this.openEd('post', { id: null, plat: t.plat, persona: t.persona, acc: null, type: t.type, media: (t.media || []).slice(), caption: t.caption || '', lang: t.lang || 'FR', fc: t.fc || '', sound: t.sound || null, status: 'draft', date: null }); } else this.toastMsg('Termine le template pour pouvoir le publier'); },
+        dupClick: e => { e.stopPropagation(); const cp = { ...t, id: 'tpl_' + Date.now(), name: t.name + ' (copie)', uses: 0, stats: null, ready: false, created: Date.now(), updated: Date.now() }; this.setState(x => ({ tpls: [...x.tpls, cp] })); this.toastMsg('Template dupliqué'); const SD = window.SCALE_DATA; if (SD && SD._live) { const res = SD.apiPost('/posting/templates', { name: cp.name, persona_id: t.persona, plateforme: t.plat, template_type: t.type, media_ids: t.media || [], caption: t.caption || '', first_comment: t.fc || '', sound: t.sound || null, ready: false }); if (res && res.id) this.setState(x => ({ tpls: x.tpls.map(tp => tp.id === cp.id ? { ...tp, id: res.id } : tp) })); } },
+        collClick: e => { e.stopPropagation(); this.toastMsg('Ajout à une collection'); },
+        open: () => kill ? this.setState(x => ({ sel: { ...x.sel, [t.id]: !x.sel[t.id] } })) : this.openEd('tpl', t)
+      };
     });
-    const dd = (key, label, value, opts) => ({ label, value, open: s.menu === key, toggle: () => this.setState({ menu: s.menu === key ? null : key }), btnStyle: { display: 'flex', alignItems: 'center', gap: 8, height: 38, padding: '0 12px', borderRadius: 10, background: 'rgba(255,255,255,.035)', border: '1px solid ' + (s.menu === key ? 'rgba(148,163,184,.45)' : 'rgba(255,255,255,.08)'), fontSize: 12.5, cursor: 'pointer', whiteSpace: 'nowrap' }, options: opts });
-    const dropdowns = [
-      dd('persona', 'Persona', s.tplPersona === 'all' ? 'Toutes' : this.P(s.tplPersona).name, [{ id: 'all', label: 'Toutes' }].concat(this.pers().map(p => ({ id: p.id, label: p.name, color: p.color }))).map(o => ({ label: o.label, hasDot: !!o.color, dotStyle: o.color ? this.dot(o.color, 8) : {}, hasIcon: false, on: s.tplPersona === o.id, pick: () => this.setState({ tplPersona: o.id, menu: null }) }))),
-      dd('plat', 'Plateforme', s.tplPlat === 'all' ? 'Toutes' : this.platLabel(s.tplPlat), [['all', 'Toutes'], ['ig', 'Instagram'], ['th', 'Threads'], ['x', 'X']].map(o => ({ label: o[1], hasDot: false, hasIcon: o[0] !== 'all', icon: this.platIcon(o[0]), on: s.tplPlat === o[0], pick: () => this.setState({ tplPlat: o[0], menu: null }) }))),
-      dd('sort', 'Tri', { recent: '+ Récents', ratio: 'Meilleur score', posted: '+ Postés' }[s.tplSort], [['recent', '+ Récents'], ['ratio', 'Meilleur score'], ['posted', '+ Postés']].map(o => ({ label: o[1], hasDot: false, hasIcon: false, on: s.tplSort === o[0], pick: () => this.setState({ tplSort: o[0], menu: null }) })))
-    ];
+
+    const FMTS = [['all', 'Tous'], ['reel', 'Reel', 'ph ph-film-reel'], ['post', 'Post', 'ph ph-image-square'], ['car', 'Carrousel', 'ph ph-cards'], ['text', 'Texte', 'ph ph-text-align-left']];
+    const tplFmtOpts = FMTS.map(o => ({ label: o[1], hasIcon: !!o[2], icon: o[2] || '', style: { display: 'flex', alignItems: 'center', gap: 9, height: 32, padding: '0 10px', borderRadius: 8, fontSize: 12.5, cursor: 'pointer', color: s.tplFmt === o[0] ? '#fff' : '#c5c9d8', fontWeight: s.tplFmt === o[0] ? 600 : 400 }, pick: () => this.setState({ tplFmt: o[0], menu: null }) }));
+    const nReady = s.tpls.filter(t => t.ready).length;
+    const tplStatusSeg = [['all', 'Tous', s.tpls.length], ['ready', 'Prêts', nReady], ['draft', 'Brouillons', s.tpls.length - nReady]].map(o => ({ label: o[1], count: o[2], go: () => this.setState({ tplStatus: o[0] }), style: { display: 'flex', alignItems: 'center', gap: 6, height: 30, padding: '0 12px', borderRadius: 8, fontSize: 12.5, fontWeight: s.tplStatus === o[0] ? 600 : 500, color: s.tplStatus === o[0] ? '#fff' : '#8a91a8', background: s.tplStatus === o[0] ? 'rgba(255,255,255,.09)' : 'transparent', cursor: 'pointer', whiteSpace: 'nowrap' }, countStyle: { fontSize: 10.5, fontWeight: 600, color: s.tplStatus === o[0] ? '#c5c9d8' : '#5b6175' } }));
+    const tplPerChips = [{ id: 'all', label: 'Toutes', color: null }].concat(this.pers().map(p => ({ id: p.id, label: p.name, color: p.color }))).map(o => ({ label: o.label, hasDot: !!o.color, dotStyle: o.color ? { width: 8, height: 8, borderRadius: 99, background: o.color } : {}, go: () => this.setState({ tplPersona: o.id }), style: { display: 'flex', alignItems: 'center', gap: 8, height: 38, padding: '0 14px', borderRadius: 10, border: '1px solid ' + (s.tplPersona === o.id ? 'rgba(124,108,246,.6)' : 'rgba(255,255,255,.09)'), background: s.tplPersona === o.id ? 'rgba(124,108,246,.14)' : 'rgba(255,255,255,.025)', color: s.tplPersona === o.id ? '#f2f3fa' : '#aab0c5', fontSize: 13, fontWeight: s.tplPersona === o.id ? 600 : 500, cursor: 'pointer' } }));
+    const SORTS = [['recent', 'Date', 'Plus récents d\'abord', 'Plus anciens d\'abord'], ['impr', 'Impressions moy.', 'Plus hautes d\'abord', 'Plus basses d\'abord'], ['posts', 'Publications', 'Plus publiés d\'abord', 'Moins publiés d\'abord']];
+    const curSort = SORTS.find(o => o[0] === s.tplSort) || SORTS[0];
+    const isAsc = s.tplSortDir === 'asc';
+    const tplSortOpts = SORTS.map(o => { const on = o[0] === s.tplSort; return { label: o[1], sub: on ? (isAsc ? o[3] : o[2]) + ' · recliquer pour inverser' : o[2], icon: 'ph ' + (on ? (isAsc ? 'ph-sort-ascending' : 'ph-sort-descending') : 'ph-sort-descending'), style: { display: 'flex', alignItems: 'flex-start', gap: 9, padding: '7px 10px', borderRadius: 8, cursor: 'pointer', color: on ? '#fff' : '#c5c9d8', fontWeight: on ? 600 : 400 }, iconStyle: { fontSize: 14, marginTop: 1, color: on ? '#a5a0f5' : '#5b6175' }, pick: () => { if (o[0] === s.tplSort) this.setState({ tplSortDir: isAsc ? 'desc' : 'asc', menu: null }); else this.setState({ tplSort: o[0], tplSortDir: 'desc', menu: null }); } }; });
 
     const nSched = s.posts.filter(p => this.effSt(p) === 'scheduled').length;
     const nActive = s.camps.filter(c => c.status === 'active').length;
@@ -3473,8 +3619,19 @@ class Component extends DCLogic {
       killBtnLabel: !kill ? 'Kill mode' : selIds.length ? 'Kill (' + selIds.length + ')' : 'Annuler',
       killBtnIcon: kill && !selIds.length ? 'ph ph-x' : 'ph ph-skull',
       killBtnStyle: (() => { const armed = kill && selIds.length; const base = { display: 'flex', alignItems: 'center', gap: 7, height: 38, padding: '0 15px', borderRadius: 10, fontSize: 12.5, fontWeight: armed ? 700 : 600, cursor: 'pointer', transition: 'box-shadow .2s, background .2s' }; if (armed) return { ...base, color: '#0b0d16', background: 'linear-gradient(135deg,#ffffff,#dde8ff 55%,#c9d8ff)', border: '1px solid rgba(255,255,255,.9)', boxShadow: '0 0 0 1px rgba(214,228,255,.35), 0 0 22px rgba(205,222,255,.55), 0 0 44px rgba(170,195,255,.28)' }; return { ...base, color: '#eef4ff', textShadow: '0 0 10px rgba(214,228,255,.6)', background: kill ? 'rgba(226,236,255,.12)' : 'linear-gradient(180deg,rgba(236,243,255,.1),rgba(214,228,255,.04))', border: '1px solid rgba(226,236,255,' + (kill ? '.6' : '.38') + ')', boxShadow: '0 0 16px rgba(205,222,255,' + (kill ? '.3' : '.16') + '), inset 0 1px 0 rgba(255,255,255,.22)' }; })(),
-      menuOpen: !!s.menu, closeMenu: () => this.setState({ menu: null }), dropdowns, tplCards, tplEmpty: !sorted.length, tplCount: sorted.length + ' template' + (sorted.length > 1 ? 's' : ''),
-      resetTpl: () => this.setState({ tplPersona: 'all', tplPlat: 'all' }),
+      menuOpen: !!s.menu, closeMenu: () => this.setState({ menu: null }), tplCards, tplEmpty: !sorted.length, tplCount: sorted.length + ' template' + (sorted.length > 1 ? 's' : ''),
+      tplQ: s.tplQ, setTplQ: e => this.setState({ tplQ: e.target.value }),
+      tplStatusSeg, tplPerChips, tplFmtOpts,
+      tplFmtLabel: (FMTS.find(o => o[0] === s.tplFmt) || FMTS[0])[1],
+      tplFmtOpen: s.menu === 'tplFmt', tplFmtToggle: () => this.setState({ menu: s.menu === 'tplFmt' ? null : 'tplFmt' }),
+      tplSortLabel: curSort[1], tplSortTitle: isAsc ? curSort[3] : curSort[2],
+      tplSortDirIcon: 'ph ' + (isAsc ? 'ph-sort-ascending' : 'ph-sort-descending'),
+      tplSortOpen: s.menu === 'tplSort', tplSortToggle: () => this.setState({ menu: s.menu === 'tplSort' ? null : 'tplSort' }),
+      tplSortOpts,
+      showNewTpl: !kill, addTplClick: () => this.openEd('tpl'),
+      killTplText: (() => { const n = selIds.length; return n ? n + ' template' + (n > 1 ? 's' : '') + ' sélectionné' + (n > 1 ? 's' : '') : 'Sélectionne les templates à supprimer'; })(),
+      killSelectAll: () => { sorted.forEach(t => { s.sel[t.id] = true; }); this.setState({ sel: { ...s.sel } }); },
+      resetTpl: () => this.setState({ tplPersona: 'all', tplPlat: 'all', tplFmt: 'all', tplStatus: 'all', tplQ: '' }),
       openWiz: () => this.openWiz(),
       hasToast: !!s.toast, toast: s.toast
     };
