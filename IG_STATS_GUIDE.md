@@ -410,6 +410,86 @@ curl -s "https://i.instagram.com/api/v1/ads/graphql/" \
 - **Account** (doc_id `2449243051851783`) et **Post detail** (doc_id `3221905377882880`) : utilisent `"query_params"` (snake_case) pour le inner dict
 - C'est un piège ! Si le casing est mauvais, l'API retourne `missing_required_variable_value`.
 
+---
+
+## 7. Architecture de fetch — Scraper vs Compte propre
+
+### Principe
+
+Les stats IG se récupèrent de deux façons :
+- **Compte scraper** (session d'un autre compte) : voit les données "publiques" d'un post (vues, likes, comments, saves, reshares, followers). Peut scraper fréquemment sans risque.
+- **Compte propre** (session du compte lui-même) : accède aux données "propriétaires" (reach, impressions, attributed_profile_visits, attributed_follows, impressions par surface). Comme si l'utilisateur ouvre son dashboard insights.
+
+### Fréquences
+
+| Mode | Fréquence | Endpoints | Données |
+|---|---|---|---|
+| **Scraper** | Toutes les 15 min | `feed/user/{pk}`, `users/{pk}/info` | vues, likes, comments, saves, reshares, followers |
+| **Insights propre** | 1x/jour | `ads/graphql account` + `post_grid` | reach, impressions, profile_visits, follows attribués, shares |
+
+### Scraper — détails
+
+- Chaque scraper fait ~20 appels tous les 15 min (3 pages feed × 5 comptes + 5 user_info)
+- 80 appels/heure par scraper — safe (un utilisateur normal fait 100+ en scrollant 20 min)
+- **Étaler les appels** : ne pas lancer tous les scrapers en même temps, 1 par minute
+- Les scrapers sont les comptes avec `is_scraper=True` en DB
+
+### Insights propre — détails
+
+- 1 appel `ads/graphql account` (profile visits globales)
+- 1 appel `ads/graphql post_grid` (reach, impressions, profile_visits, follows par post)
+- Total : **2 appels/jour** par compte — invisible pour Meta (c'est comme ouvrir son dashboard)
+
+### Funnel de conversion
+
+Le but est de mesurer : **feed → profil → LP → Telegram**
+
+Métriques de conversion par post (depuis post_grid propre) :
+- **Taux d'accroche** = `reach / play_count` (% de viewers uniques)
+- **Taux conversion profil** = `attributed_profile_visits / reach` (% qui visitent le profil)
+- **Taux follow** = `attributed_follows / attributed_profile_visits`
+
+### Table media_stats (snapshots)
+
+```sql
+CREATE TABLE media_stats (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    compte_id UUID NOT NULL REFERENCES comptes(id) ON DELETE CASCADE,
+    media_pk VARCHAR(30) NOT NULL,        -- pk IG du post
+    date DATE NOT NULL,                    -- jour du snapshot
+    -- Données scraper (fraîches toutes les 15 min)
+    views INT DEFAULT 0,                   -- play_count
+    likes INT DEFAULT 0,
+    comments INT DEFAULT 0,
+    saves INT DEFAULT 0,
+    reshares INT DEFAULT 0,
+    -- Données propre (1x/jour)
+    reach INT DEFAULT 0,                   -- comptes uniques
+    impressions INT DEFAULT 0,             -- affichages
+    profile_visits INT DEFAULT 0,          -- attributed_profile_visits
+    follows INT DEFAULT 0,                 -- attributed_follows
+    shares INT DEFAULT 0,                  -- share_count (stories/DM)
+    -- Meta
+    created_at TIMESTAMPTZ DEFAULT now(),
+    UNIQUE (compte_id, media_pk, date)
+);
+```
+
+Le fetch scraper upsert les colonnes scraper. Le fetch insights upsert les colonnes propres.
+Un même row = un snapshot complet d'un post pour un jour donné.
+
+### Fréquence de refresh par âge du post
+
+Pour les snapshots insights (1x/jour), la fréquence de re-fetch media/info diminue :
+- **< 7 jours** : chaque run
+- **7-30 jours** : tous les 3 jours
+- **30-90 jours** : 1x/semaine
+- **> 90 jours** : 1x/mois
+
+Le scraper (15 min) ne fait pas cette distinction — il récupère toujours les N derniers posts du feed.
+
+---
+
 ### Implémentation dans IGApiClient
 
 Le client doit ajouter une méthode `_post_graphql` :
