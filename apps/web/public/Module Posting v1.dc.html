@@ -3523,7 +3523,7 @@ class Component extends DCLogic {
       const per = this.P(t.persona) || { name: '—', color: '#6b7189' }; const ty = this.typeOf(t.type) || { label: '' }; const ms = (t.media || []).slice(0, 3).map(id => this.med(id)).filter(Boolean);
       const m0 = ms[0]; const on = !!s.sel[t.id];
       const isReel = t.type === 'reel' || t.type === 'story';
-      const isCar = t.type === 'car' || t.type === 'th_media';
+      const isCar = t.type === 'car' || (t.type === 'th_media' && ms.length > 1);
       const isPost = !isReel && !isCar && ms.length > 0 && t.type !== 'th_text' && t.type !== 'tw';
       const isText = !isReel && !isCar && !isPost;
       const bg0 = m0 ? this.mediaBg(m0) : 'linear-gradient(135deg,#1a1d2e,#11131d)';
