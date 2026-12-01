@@ -190,6 +190,7 @@ async def push_media_to_gallery(
     market: str = "FR",
     device: str | None = None,
     phone_id: str | None = None,
+    mute_audio: bool = False,
     log=logger.info,
 ) -> dict:
     """Push un media dans la galerie iPhone — pipeline complet.
@@ -250,6 +251,23 @@ async def push_media_to_gallery(
 
         if not dl_ok:
             return {"success": False, "error": "download_failed"}
+
+        # 2b. Mute audio if IG sound will be used
+        if mute_audio and ext == ".mp4":
+            muted_path = local_path.replace(".mp4", "_muted.mp4")
+            try:
+                import subprocess
+                result = subprocess.run(
+                    ["ffmpeg", "-y", "-i", local_path, "-c:v", "copy", "-an", muted_path],
+                    capture_output=True, timeout=30,
+                )
+                if result.returncode == 0 and os.path.exists(muted_path):
+                    os.replace(muted_path, local_path)
+                    log("   [media] ✓ audio supprime (son IG sera utilise)")
+                else:
+                    log("   [media] ⚠ ffmpeg mute echoue (rc=%d), on garde l'audio original" % result.returncode)
+            except Exception as e:
+                log("   [media] ⚠ ffmpeg mute erreur: %s" % str(e)[:60])
 
         # 3. SCP vers iPhone
         scp_ok = await _scp_to_iphone(local_path, iphone_path, ssh_port=ssh_port, log=log)

@@ -482,12 +482,15 @@ async def _publish_reel(drv, nav, sess, values, log):
     from app.config import settings
 
     media_url = values.get("media_url")
+    audio_query = values.get("audio_query")
     pushed = False
     if media_url:
         result = await push_media_to_gallery(
             media_url, auth_header="Bearer %s" % settings.api_secret,
             spoof=True, market=values.get("market", "FR"),
-            phone_id=values.get("phone_id", str(sess.compte_id)), log=log,
+            phone_id=values.get("phone_id", str(sess.compte_id)),
+            mute_audio=bool(audio_query),  # mute si un son IG sera ajouté
+            log=log,
         )
         if not result or not result.get("success"):
             return False, "ig_reel_post: échec pipeline média"
@@ -495,7 +498,6 @@ async def _publish_reel(drv, nav, sess, values, log):
         await asyncio.sleep(2.0)
 
     caption = values.get("caption", "")
-    audio_query = values.get("audio_query")
     first_comment = values.get("first_comment")
     username = values.get("username", "")
     stats = await publish_reel(drv, nav, caption=caption, audio_query=audio_query, first_comment=first_comment, username=username, log=log)
