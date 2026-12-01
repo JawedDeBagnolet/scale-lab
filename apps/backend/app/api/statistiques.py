@@ -80,3 +80,67 @@ async def fetch_media_stats(
     result = await service.fetch_media_insights(db, compte_id)
     logger.info("media stats fetch: done — %s", result)
     return result
+
+
+@router.post("/refresh-scraper")
+async def refresh_scraper():
+    """Manually trigger a scraper tick (refresh views, likes, comments, saves)."""
+    from app.services.stats_scheduler import _scraper_tick
+    logger.info("stats scraper: manual refresh triggered")
+    await _scraper_tick()
+    return {"status": "ok"}
+
+
+@router.post("/refresh-insights")
+async def refresh_insights():
+    """Manually trigger an insights tick (refresh reach, impressions, profile_visits)."""
+    from app.services.stats_scheduler import _insights_tick
+    logger.info("stats insights: manual refresh triggered")
+    await _insights_tick()
+    return {"status": "ok"}
+
+
+@router.get("/media")
+async def list_media_stats(
+    compte_id: UUID | None = Query(None),
+    media_pk: str | None = Query(None),
+    date_from: date | None = Query(None),
+    date_to: date | None = Query(None),
+    db: AsyncSession = Depends(get_db),
+):
+    """Get media_stats snapshots, optionally filtered by compte/media/date."""
+    from sqlalchemy import select
+    from app.models.statistique import MediaStat
+
+    q = select(MediaStat).order_by(MediaStat.date.desc())
+    if compte_id:
+        q = q.where(MediaStat.compte_id == compte_id)
+    if media_pk:
+        q = q.where(MediaStat.media_pk == media_pk)
+    if date_from:
+        q = q.where(MediaStat.date >= date_from)
+    if date_to:
+        q = q.where(MediaStat.date <= date_to)
+    q = q.limit(500)
+
+    result = await db.execute(q)
+    rows = result.scalars().all()
+    return [
+        {
+            "id": str(r.id),
+            "compte_id": str(r.compte_id),
+            "media_pk": r.media_pk,
+            "date": r.date.isoformat(),
+            "views": r.views,
+            "likes": r.likes,
+            "comments": r.comments,
+            "saves": r.saves,
+            "reshares": r.reshares,
+            "reach": r.reach,
+            "impressions": r.impressions,
+            "profile_visits": r.profile_visits,
+            "follows": r.follows,
+            "shares": r.shares,
+        }
+        for r in rows
+    ]

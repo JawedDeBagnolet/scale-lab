@@ -36,6 +36,8 @@ async def lifespan(app: FastAPI):
     await usb_monitor.start()
     from app.services.campaign_scheduler import start_campaign_scheduler
     start_campaign_scheduler()
+    from app.services.stats_scheduler import start_stats_scheduler
+    start_stats_scheduler()
     yield
     await usb_monitor.stop()
     await execution_engine.stop()

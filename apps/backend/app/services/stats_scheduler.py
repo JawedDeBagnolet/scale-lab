@@ -1,0 +1,305 @@
+"""Stats scheduler — two background loops:
+
+1. Scraper loop (every 15 min): uses scraper accounts to fetch public stats
+   (views, likes, comments, saves, reshares, followers) for all posting accounts.
+2. Insights loop (every 24h): uses each account's own session to fetch
+   private insights (reach, impressions, profile_visits, follows) via ads/graphql.
+
+Both upsert into the media_stats table (one row per post per day).
+"""
+
+import asyncio
+import logging
+from datetime import date, datetime, timezone
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+from app.db import AsyncSessionLocal
+from app.models.compte import Compte
+from app.models.statistique import MediaStat, DailyStat
+from app.services.ig_api import IGApiClient
+
+logger = logging.getLogger("stats_scheduler")
+
+SCRAPER_INTERVAL = 15 * 60  # 15 minutes
+INSIGHTS_INTERVAL = 24 * 60 * 60  # 24 hours
+INSIGHTS_INITIAL_DELAY = 60  # 1 min after startup
+
+
+# ---------------------------------------------------------------------------
+#  Helpers
+# ---------------------------------------------------------------------------
+
+async def _upsert_media_stat(db, compte_id, media_pk: str, today: date, **kwargs):
+    """Upsert a media_stats row: update only the provided columns."""
+    stmt = pg_insert(MediaStat).values(
+        compte_id=compte_id,
+        media_pk=str(media_pk),
+        date=today,
+        **kwargs,
+    )
+    # On conflict, update only the columns we're passing
+    update_cols = {k: v for k, v in kwargs.items() if v is not None}
+    if update_cols:
+        stmt = stmt.on_conflict_do_update(
+            constraint="uq_media_stats_compte_media_date",
+            set_=update_cols,
+        )
+    else:
+        stmt = stmt.on_conflict_do_nothing()
+    await db.execute(stmt)
+
+
+async def _upsert_daily_stat(db, compte_id, today: date, **kwargs):
+    """Upsert a daily_stats row for account-level metrics."""
+    from app.services.statistiques import upsert_daily_stat
+    await upsert_daily_stat(db, compte_id, today, kwargs)
+
+
+# ---------------------------------------------------------------------------
+#  Scraper loop — every 15 min
+# ---------------------------------------------------------------------------
+
+async def _scraper_tick():
+    """One scraper tick: pick a scraper account, fetch feed stats for all posting accounts."""
+    today = date.today()
+
+    async with AsyncSessionLocal() as db:
+        # Get all scraper accounts with valid sessions
+        q_scrapers = select(Compte).where(
+            Compte.is_scraper == True,
+            Compte.plateforme == "ig",
+            Compte.status.in_(["ok", "active"]),
+        )
+        rows = await db.execute(q_scrapers)
+        scrapers = rows.scalars().all()
+
+        if not scrapers:
+            logger.warning("stats scraper: no scraper accounts available")
+            return
+
+        # Get all posting (non-scraper) IG accounts
+        q_posting = select(Compte).where(
+            Compte.is_scraper == False,
+            Compte.plateforme == "ig",
+            Compte.status.in_(["ok", "active"]),
+        )
+        rows = await db.execute(q_posting)
+        posting_accounts = rows.scalars().all()
+
+        if not posting_accounts:
+            logger.info("stats scraper: no posting accounts to monitor")
+            return
+
+        # Round-robin: assign posting accounts to scrapers
+        scraper_clients = []
+        for s in scrapers:
+            sd = s.session_data or {}
+            if sd.get("authorization") or sd.get("sessionid"):
+                scraper_clients.append((s, IGApiClient._from_session(sd)))
+
+        if not scraper_clients:
+            logger.warning("stats scraper: no scraper with valid session")
+            return
+
+        total_updated = 0
+        total_followers_updated = 0
+
+        for i, compte in enumerate(posting_accounts):
+            scraper, client = scraper_clients[i % len(scraper_clients)]
+            ds_user_id = ""
+
+            # Find ds_user_id from compte's session_data or profile_data
+            sd = compte.session_data or {}
+            ds_user_id = sd.get("ds_user_id", "")
+            if not ds_user_id:
+                pd = compte.profile_data or {}
+                ds_user_id = str(pd.get("pk", ""))
+            if not ds_user_id:
+                logger.info("stats scraper: no ds_user_id for @%s, skipping", compte.handle)
+                continue
+
+            try:
+                # ── Fetch user info (followers) ──
+                try:
+                    user_info = await client.get_user_info(ds_user_id)
+                    if user_info:
+                        await _upsert_daily_stat(
+                            db, compte.id, today,
+                            followers=user_info.get("follower_count", 0),
+                        )
+                        total_followers_updated += 1
+                except Exception as e:
+                    logger.warning("stats scraper: user_info error @%s: %s", compte.handle, str(e)[:80])
+
+                # ── Fetch feed (views, likes, comments, saves, reshares) ──
+                try:
+                    all_items = []
+                    max_id = None
+                    # Paginate up to 3 pages (36 posts)
+                    for page in range(3):
+                        params = {"count": 12}
+                        if max_id:
+                            params["max_id"] = max_id
+                        feed = await client._get(f"/api/v1/feed/user/{ds_user_id}/", params)
+                        items = feed.get("items", [])
+                        all_items.extend(items)
+                        if not feed.get("more_available") or not items:
+                            break
+                        max_id = feed.get("next_max_id")
+                        await asyncio.sleep(1)  # small delay between pages
+
+                    for item in all_items:
+                        pk = str(item.get("pk", ""))
+                        if not pk:
+                            continue
+                        await _upsert_media_stat(
+                            db, compte.id, pk, today,
+                            views=item.get("play_count", 0) or 0,
+                            likes=item.get("like_count", 0) or 0,
+                            comments=item.get("comment_count", 0) or 0,
+                            saves=item.get("save_count", 0) or 0,
+                            reshares=item.get("reshare_count", 0) or 0,
+                        )
+                        total_updated += 1
+
+                except Exception as e:
+                    logger.warning("stats scraper: feed error @%s: %s", compte.handle, str(e)[:80])
+
+                # Small delay between accounts to spread load
+                await asyncio.sleep(2)
+
+            except Exception as e:
+                logger.warning("stats scraper: @%s error: %s", compte.handle, str(e)[:100])
+
+        await db.commit()
+        logger.info(
+            "stats scraper: done — %d media updated, %d followers updated, %d accounts",
+            total_updated, total_followers_updated, len(posting_accounts),
+        )
+
+
+async def _scraper_loop():
+    """Background loop running scraper tick every 15 minutes."""
+    logger.info("stats scraper started (interval=%ds)", SCRAPER_INTERVAL)
+    await asyncio.sleep(30)  # initial delay to let app start
+    while True:
+        try:
+            await _scraper_tick()
+        except Exception as e:
+            logger.error("stats scraper tick error: %s", e, exc_info=True)
+        await asyncio.sleep(SCRAPER_INTERVAL)
+
+
+# ---------------------------------------------------------------------------
+#  Insights loop — 1x/day
+# ---------------------------------------------------------------------------
+
+async def _insights_tick():
+    """One insights tick: for each posting account, fetch private insights via ads/graphql."""
+    today = date.today()
+
+    async with AsyncSessionLocal() as db:
+        # Get all posting IG accounts with valid sessions
+        q = select(Compte).where(
+            Compte.plateforme == "ig",
+            Compte.status.in_(["ok", "active"]),
+            Compte.is_scraper == False,
+        )
+        rows = await db.execute(q)
+        comptes = rows.scalars().all()
+
+        total_account = 0
+        total_media = 0
+
+        for compte in comptes:
+            sd = compte.session_data or {}
+            if not sd.get("authorization") and not sd.get("sessionid"):
+                continue
+
+            ds_user_id = sd.get("ds_user_id", "")
+            if not ds_user_id:
+                continue
+
+            client = IGApiClient._from_session(sd)
+
+            try:
+                # ── Account-level insights ──
+                account_data = await client.get_account_insights(ds_user_id)
+                if account_data:
+                    ai = account_data.get("account_insights_unit", {})
+                    await _upsert_daily_stat(
+                        db, compte.id, today,
+                        profile_visits=ai.get("profile_visits_metric_count", 0) or 0,
+                        reach=ai.get("reach_metric_count", 0) or 0,
+                        impressions=ai.get("impressions_metric_count", 0) or 0,
+                    )
+                    total_account += 1
+
+                # ── Post grid insights (reach, impressions, profile_visits per post) ──
+                posts = await client.get_post_grid_insights(ds_user_id)
+                for post in posts:
+                    pk = post.get("instagram_media_id")
+                    if not pk:
+                        continue
+
+                    metrics = post.get("inline_insights_node", {}).get("metrics", {})
+                    reach = metrics.get("reach_count", 0) or 0
+
+                    impr = metrics.get("impressions", {})
+                    impressions_val = impr.get("organic", {}).get("value", 0) if isinstance(impr, dict) else 0
+
+                    follows_data = metrics.get("attributed_follows", {})
+                    follows_val = follows_data.get("organic", {}).get("value", 0) if isinstance(follows_data, dict) else 0
+
+                    pv = metrics.get("attributed_profile_visits", {})
+                    pv_val = pv.get("organic", {}).get("value", 0) if isinstance(pv, dict) else 0
+
+                    sc = metrics.get("share_count", {})
+                    shares_val = sc.get("tray", {}).get("value", 0) if isinstance(sc, dict) else 0
+
+                    await _upsert_media_stat(
+                        db, compte.id, str(pk), today,
+                        reach=reach,
+                        impressions=impressions_val,
+                        profile_visits=pv_val,
+                        follows=follows_val,
+                        shares=shares_val,
+                    )
+                    total_media += 1
+
+                await asyncio.sleep(3)  # delay between accounts
+
+            except Exception as e:
+                logger.warning("stats insights: @%s error: %s", compte.handle, str(e)[:100])
+
+        await db.commit()
+        logger.info(
+            "stats insights: done — %d accounts, %d media updated",
+            total_account, total_media,
+        )
+
+
+async def _insights_loop():
+    """Background loop running insights tick once per day."""
+    logger.info("stats insights started (interval=%ds)", INSIGHTS_INTERVAL)
+    # Run once shortly after startup, then every 24h
+    await asyncio.sleep(INSIGHTS_INITIAL_DELAY)
+    while True:
+        try:
+            await _insights_tick()
+        except Exception as e:
+            logger.error("stats insights tick error: %s", e, exc_info=True)
+        await asyncio.sleep(INSIGHTS_INTERVAL)
+
+
+# ---------------------------------------------------------------------------
+#  Public API
+# ---------------------------------------------------------------------------
+
+def start_stats_scheduler():
+    """Start both stats background loops."""
+    asyncio.ensure_future(_scraper_loop())
+    asyncio.ensure_future(_insights_loop())
+    logger.info("stats scheduler started (scraper=%ds, insights=%ds)", SCRAPER_INTERVAL, INSIGHTS_INTERVAL)
