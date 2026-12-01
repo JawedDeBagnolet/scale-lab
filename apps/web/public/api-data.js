@@ -606,7 +606,7 @@ if ('serviceWorker' in navigator) {
   }
 
   function xPublication(p) {
-    return {
+    var pub = {
       id: p.id,
       acc: p.compte_id,
       camp: p.campagne_id || null,
@@ -622,6 +622,17 @@ if ('serviceWorker' in navigator) {
       created: p.created_at,
       updated: p.updated_at
     };
+    return pub;
+  }
+
+  /** Get latest media_stats for a publication by its platform_post_id */
+  function pubStats(pub) {
+    if (!pub || !pub.postId) return null;
+    var ms = mediaStats.filter(function(m) { return m.mediaPk === String(pub.postId); });
+    if (!ms.length) return null;
+    // Return the most recent snapshot
+    ms.sort(function(a, b) { return a.date > b.date ? -1 : 1; });
+    return ms[0];
   }
 
   function xStoryTemplate(t) {
@@ -1235,7 +1246,7 @@ if ('serviceWorker' in navigator) {
       scenario: xScenario, slot: xSlot, collection: xCollection, campaign: xCampaign,
       proxy: xProxy, target: xTarget, run: xRun, event: xEvent,
       incident: xIncident, alertRule: xAlertRule, media: xMedia,
-      template: xTemplate, publication: xPublication,
+      template: xTemplate, publication: xPublication, pubStats: pubStats,
       trackedLink: xTrackedLink, domain: xDomain, clickEvent: xClickEvent,
       fan: xFan, transaction: xTransaction, script: xScript,
       veilleSource: xVeilleSource, inspiration: xInspiration,
@@ -1307,6 +1318,9 @@ if ('serviceWorker' in navigator) {
           source: 'liked', liked: true
         };
       }));
+
+      // Load media stats (used by Comptes, Posting, Stats modules)
+      populate(mediaStats, safe(apiFetchSync('/stats/media')).map(xMediaStat));
 
       // Calculer les regles d'attribution iPhone ↔ comptes
       computeDeviceRules();

@@ -1099,15 +1099,26 @@ class Component extends DCLogic {
   }
   compact(n) { return n >= 1000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1).replace('.', ',') + ' k' : String(n); }
   reach(a, per) {
-    const n = a.n || 0;
-    const r1 = ((n * 9301 + 49297) % 233280) / 233280;
-    const r2 = ((n * 4099 + 7919) % 104729) / 104729;
-    const wf = a.workflow === 'Onboarding' ? .05 : a.workflow === 'Warmup' ? .35 : a.workflow === 'Pause' ? .5 : 1;
-    const day = Math.round((a.follows * 2.2 + 300) * (0.6 + r1 * 1.1) * wf) + 12;
-    const cur = per === '1w' ? Math.round(day * (5.6 + r2 * 2.4)) : day;
-    const delta = per === '1w' ? (r2 * 70 - 22) : (r1 * 90 - 38);
-    const prev = Math.max(1, Math.round(cur / (1 + delta / 100)));
-    return { cur, prev, delta: Math.round(delta) };
+    // Real data from media_stats aggregated by account
+    const D = window.SCALE_DATA;
+    const ms = (D && D.mediaStats) || [];
+    const accStats = ms.filter(m => m.acc === a.id);
+    if (!accStats.length) return { cur: 0, prev: 0, delta: 0 };
+    // Get today's date string
+    const today = new Date(); today.setHours(0,0,0,0);
+    const dayMs = 864e5;
+    const isWeek = per === '1w';
+    const range = isWeek ? 7 : 1;
+    // Current period: sum reach from media_stats
+    let cur = 0, prev = 0;
+    accStats.forEach(m => {
+      const d = new Date(m.date); d.setHours(0,0,0,0);
+      const ago = Math.round((today - d) / dayMs);
+      if (ago >= 0 && ago < range) cur += m.reach || 0;
+      else if (ago >= range && ago < range * 2) prev += m.reach || 0;
+    });
+    const delta = prev ? Math.round((cur - prev) / prev * 100) : 0;
+    return { cur, prev, delta };
   }
   nicheCell(a) {
     const all = this.accNiches(a).map(id => this.niches().find(x => x.id === id)).filter(Boolean);
@@ -1908,7 +1919,7 @@ class Component extends DCLogic {
     const pv = {
       platIcon: this.platIcon(pk), platLabel: this.platLabel(pk),
       username: (prof.username ?? handle) || handle, displayName: prof.displayName || (prof.username ?? handle) || handle,
-      isPro: pro, proCat: prof.proCat ?? 'Créatrice de contenu digital', gender: prof.gender || '', hasAge: ageOn, ageLabel: 'Limite ' + (prof.ageMin || '18+'), reach30: this.compact(acc ? acc.follows * 9 + 1200 : 0),
+      isPro: pro, proCat: prof.proCat ?? 'Créatrice de contenu digital', gender: prof.gender || '', hasAge: ageOn, ageLabel: 'Limite ' + (prof.ageMin || '18+'), reach30: this.compact((() => { const ms = (window.SCALE_DATA && window.SCALE_DATA.mediaStats) || []; const today = new Date(); today.setHours(0,0,0,0); return ms.filter(m => m.acc === a.id && (today - new Date(m.date)) / 864e5 <= 30).reduce((s, m) => s + (m.reach || 0), 0); })()),
       hasTags: (prof.interests || []).length > 0, thTags: (prof.interests || []).slice(0, 5).map(t => ({ t: t.toLowerCase() })), thMore: (prof.interests || []).length > 5, thMoreLabel: '+ ' + Math.max(0, (prof.interests || []).length - 5),
       views: this.compact(acc ? Math.round(acc.follows * 7.5 + 900) : 0),
       thMedia: [0, 1, 2].map(i => ({ style: { width: 118, height: 150, flex: 'none', borderRadius: 10, background: this.photo(p.color, (i * 3 + 2) % 8), opacity: .8 } })), bio: prof.bio, link: prof.link, hasLink: !!prof.link,
