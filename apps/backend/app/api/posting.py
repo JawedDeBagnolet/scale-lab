@@ -514,8 +514,7 @@ async def publish_now(cid: UUID, db: AsyncSession = Depends(get_db)):
         status="planned",
     )
     db.add(pub)
-    track_published_media(camp, account_id, media_ids)
-    await track_media_posted(db, media_ids, account_id)
+    # Don't track media as posted yet — only after successful publication
     camp.last_posted_at = now
     camp.post_count = (camp.post_count or 0) + 1
     await db.commit()
@@ -564,6 +563,9 @@ async def publish_now(cid: UUID, db: AsyncSession = Depends(get_db)):
         "caption": caption,
         "first_comment": first_comment or None,
         "audio_query": audio_query,
+        "_media_ids": media_ids,  # for post-publish tracking
+        "_account_id": account_id,  # for post-publish tracking
+        "_campagne_id": str(camp.id),  # for post-publish tracking
         "market": "FR",
         "phone_id": str(compte.id),
         "username": compte.handle,
@@ -747,14 +749,25 @@ async def _run_publication(pub_id: UUID, compte_id: UUID, plateforme: str,
             logger.info("publish: %s publié — %s", handle, msg)
             await emit_log("posting", "publish", "success", handle,
                 f"Publication réussie — {msg}", meta=meta)
-            # Update publication status
+            # Update publication status + track media as posted
             from app.db import AsyncSessionLocal
-            from app.models.posting import Publication
+            from app.models.posting import Publication, Campagne
+            from app.services.campaign_scheduler import track_published_media, track_media_posted
             async with AsyncSessionLocal() as db:
                 p = await db.get(Publication, pub_id)
                 if p:
                     p.status = "published"
-                    await db.commit()
+                # Track anti-doublon only on success
+                _mids = values.get("_media_ids", [])
+                _aid = values.get("_account_id")
+                _cid = values.get("_campagne_id")
+                if _mids and _aid:
+                    await track_media_posted(db, _mids, _aid)
+                    if _cid:
+                        camp = await db.get(Campagne, UUID(_cid))
+                        if camp:
+                            track_published_media(camp, _aid, _mids)
+                await db.commit()
         else:
             logger.error("publish: %s échec — %s", handle, msg)
             await emit_log("posting", "publish", "error", handle,
