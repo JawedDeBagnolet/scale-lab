@@ -297,8 +297,15 @@ async def _add_audio(driver, log, song_query: str) -> bool:
         if suivant_el or modifier_el:
             log("   [audio] ✓ son ajoute (retour editeur direct)")
             return True
-        # Sinon chercher "C'est fait" (page config reel)
-        fait_el = await driver.find_element(contains="est fait", clickable=True)
+        # Sinon chercher "C'est fait" (page config reel) — doit etre y > 100 pour eviter bouton retour
+        fait_els = await driver.find_elements(clickable=True, refresh=True)
+        fait_el = None
+        for e in fait_els:
+            txt = (e.get('text', '') or '').lower()
+            ey = e.get('tap', {}).get('y', 0)
+            if 'est fait' in txt and ey > 100:
+                fait_el = e
+                break
         if fait_el:
             tap = fait_el.get('tap', {})
             log("   [audio] tap 'C'est fait' (y=%d)" % tap.get('y', 0))
