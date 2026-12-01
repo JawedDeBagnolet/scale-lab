@@ -289,19 +289,7 @@ async def _run_post_pub_session(drv, nav, values, log):
             pa_prob = pa.get("prob", pa[3] if isinstance(pa, list) else 0.08)
             session_cfg["pause_long_pct"] = pa_prob if pa_prob <= 1 else pa_prob / 100.0
 
-        # Durations from preset (weighted random pick overrides wizard min/max)
-        durations = preset_cfg.get("durations", [])
-        if durations:
-            weights = [d.get("weight", d[2] if isinstance(d, list) else 1) for d in durations]
-            total_w = sum(weights) or 1
-            r = random.random() * total_w
-            cumul = 0
-            for d, w in zip(durations, weights):
-                cumul += w
-                if r <= cumul:
-                    session_cfg["duration_min"] = d.get("min", d[0] if isinstance(d, list) else feed_min)
-                    session_cfg["duration_max"] = d.get("max", d[1] if isinstance(d, list) else feed_max)
-                    break
+        # Durations: always use wizard min/max (feed_min, feed_max), ignore preset durations
 
         if preset_type == "reels":
             from app.services.automation.ig_iphone.interact.reels_session import run_reels_session
