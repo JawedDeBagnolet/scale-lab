@@ -299,9 +299,16 @@ async def upsert_daily_stat(db: AsyncSession, compte_id: UUID, stat_date: date, 
 async def fetch_account_insights(db: AsyncSession) -> dict:
     """Fetch insights from IG API for all accounts with valid sessions.
 
-    Returns: {fetched: int, failed: int, skipped: int, errors: [str]}
+    Uses ads/graphql endpoints (tested & validated):
+    - Account insights (doc_id 2449243051851783) → profile visits, etc.
+    - Post grid (doc_id 2345520318892697) → reach, impressions per post
+    - User info → followers, following, media_count
+    - Feed → play_count (vues) per post
+
+    Returns: {fetched: int, failed: int, skipped: int, errors: [str], accounts: []}
     """
     from app.models.compte import Compte
+    from app.models.posting import Publication
     from app.services.ig_api import IGApiClient
 
     today = date.today()
@@ -316,7 +323,6 @@ async def fetch_account_insights(db: AsyncSession) -> dict:
     comptes = rows.scalars().all()
 
     for compte in comptes:
-        # Try to get a client from session_data (where ScaleTweak stores extracted sessions)
         try:
             sd = compte.session_data or {}
             if not sd.get("authorization") and not sd.get("sessionid"):
@@ -331,28 +337,66 @@ async def fetch_account_insights(db: AsyncSession) -> dict:
                 result["skipped"] += 1
                 continue
 
-            # Fetch insights
-            raw = await client.get_account_insights(ds_user_id)
-            if not raw:
-                logger.info("stats fetch: no insights for @%s (personal account?)", compte.handle)
-                result["skipped"] += 1
-                continue
+            parsed = {}
 
-            # Also get user info for follower count (more reliable)
+            # ── 1. User info → followers, following, media_count ──
             user_info = await client.get_user_info(ds_user_id)
-            user_data = (user_info or {}).get("user", {})
+            if user_info:
+                parsed["followers"] = user_info.get("follower_count", 0)
 
-            # Parse insights
-            parsed = _parse_account_insights(raw)
+            # ── 2. Account insights (ads/graphql) → profile visits ──
+            account_data = await client.get_account_insights(ds_user_id)
+            if account_data:
+                ai = account_data.get("account_insights_unit", {})
+                parsed["profile_visits"] = ai.get("profile_visits_metric_count", 0) or 0
+                parsed["reach"] = ai.get("reach_metric_count", 0) or 0
+                parsed["impressions"] = ai.get("impressions_metric_count", 0) or 0
 
-            # Overlay user_info follower count (more reliable than insights)
-            if user_data.get("follower_count"):
-                parsed["followers"] = user_data["follower_count"]
-            if user_data.get("media_count"):
-                parsed.setdefault("posts_published", 0)
+            # ── 3. Post grid (ads/graphql) → reach, impressions per post ──
+            posts = await client.get_post_grid_insights(ds_user_id)
+            total_reach = 0
+            total_impressions = 0
+            total_follows = 0
+            total_profile_visits_from_posts = 0
+            total_shares = 0
 
-            # Count today's publications from DB
-            from app.models.posting import Publication
+            for post in posts:
+                metrics = post.get("inline_insights_node", {}).get("metrics", {})
+                total_reach += metrics.get("reach_count", 0) or 0
+                impr = metrics.get("impressions", {})
+                if isinstance(impr, dict):
+                    total_impressions += impr.get("organic", {}).get("value", 0) or 0
+                follows = metrics.get("attributed_follows", {})
+                if isinstance(follows, dict):
+                    total_follows += follows.get("organic", {}).get("value", 0) or 0
+                pv = metrics.get("attributed_profile_visits", {})
+                if isinstance(pv, dict):
+                    total_profile_visits_from_posts += pv.get("organic", {}).get("value", 0) or 0
+                sc = metrics.get("share_count", {})
+                if isinstance(sc, dict):
+                    total_shares += sc.get("tray", {}).get("value", 0) or 0
+
+            # Use post-aggregated reach/impressions if account-level is null
+            if not parsed.get("reach"):
+                parsed["reach"] = total_reach
+            if not parsed.get("impressions"):
+                parsed["impressions"] = total_impressions
+            parsed["engagements"] = total_follows + total_shares
+
+            # ── 4. Feed → play_count (vues) + likes + comments ──
+            total_views = 0
+            total_likes = 0
+            total_comments = 0
+            try:
+                feed = await client._get(f"/api/v1/feed/user/{ds_user_id}/", {"count": 33})
+                for item in feed.get("items", []):
+                    total_views += item.get("play_count", 0) or 0
+                    total_likes += item.get("like_count", 0) or 0
+                    total_comments += item.get("comment_count", 0) or 0
+            except Exception as e:
+                logger.warning("stats fetch: feed error for @%s: %s", compte.handle, str(e)[:80])
+
+            # ── 5. Count today's publications from DB ──
             pub_q = select(func.count()).where(
                 Publication.compte_id == compte.id,
                 Publication.status == "published",
@@ -361,17 +405,20 @@ async def fetch_account_insights(db: AsyncSession) -> dict:
             pub_result = await db.execute(pub_q)
             parsed["posts_published"] = pub_result.scalar() or 0
 
-            # Upsert
+            # ── 6. Upsert DailyStat ──
             stat = await upsert_daily_stat(db, compte.id, today, parsed)
             await db.commit()
 
             logger.info(
-                "stats fetch: @%s → followers=%d reach=%d impr=%d eng=%d",
+                "stats fetch: @%s → followers=%d reach=%d impr=%d views=%d likes=%d profile_visits=%d posts=%d",
                 compte.handle,
                 parsed.get("followers", 0),
                 parsed.get("reach", 0),
                 parsed.get("impressions", 0),
-                parsed.get("engagements", 0),
+                total_views,
+                total_likes,
+                parsed.get("profile_visits", 0),
+                len(posts),
             )
             result["fetched"] += 1
             result["accounts"].append({
@@ -379,6 +426,11 @@ async def fetch_account_insights(db: AsyncSession) -> dict:
                 "followers": parsed.get("followers", 0),
                 "reach": parsed.get("reach", 0),
                 "impressions": parsed.get("impressions", 0),
+                "profile_visits": parsed.get("profile_visits", 0),
+                "total_views": total_views,
+                "total_likes": total_likes,
+                "total_comments": total_comments,
+                "posts_count": len(posts),
             })
 
         except Exception as e:
@@ -390,13 +442,19 @@ async def fetch_account_insights(db: AsyncSession) -> dict:
 
 
 async def fetch_media_insights(db: AsyncSession, compte_id: UUID) -> dict:
-    """Fetch insights for all published posts of a compte.
+    """Fetch insights for all posts of a compte.
 
+    Uses:
+    - ads/graphql post_grid (doc_id 2345520318892697) → reach, impressions, follows, shares
+    - media/{pk}/info/ → play_count (vues), likes, comments, saves
+
+    Stores stats in publication.stickers["media_stats"].
     Returns: {fetched: int, failed: int, skipped: int}
     """
     from app.models.compte import Compte
     from app.models.posting import Publication
     from app.services.ig_api import IGApiClient
+    from sqlalchemy.orm.attributes import flag_modified
 
     result = {"fetched": 0, "failed": 0, "skipped": 0}
 
@@ -408,8 +466,29 @@ async def fetch_media_insights(db: AsyncSession, compte_id: UUID) -> dict:
     if not sd.get("authorization") and not sd.get("sessionid"):
         return {**result, "error": "no valid session"}
     client = IGApiClient._from_session(sd)
+    ds_user_id = sd.get("ds_user_id", "")
 
-    # Get all published posts with platform_post_id
+    # ── 1. Get all post insights from post_grid (one API call) ──
+    grid_posts = await client.get_post_grid_insights(ds_user_id)
+    grid_by_pk = {}
+    for post in grid_posts:
+        pk = post.get("instagram_media_id")
+        if pk:
+            metrics = post.get("inline_insights_node", {}).get("metrics", {})
+            impr = metrics.get("impressions", {})
+            follows = metrics.get("attributed_follows", {})
+            pv = metrics.get("attributed_profile_visits", {})
+            sc = metrics.get("share_count", {})
+            grid_by_pk[str(pk)] = {
+                "reach": metrics.get("reach_count", 0) or 0,
+                "impressions": impr.get("organic", {}).get("value", 0) if isinstance(impr, dict) else 0,
+                "attributed_follows": follows.get("organic", {}).get("value", 0) if isinstance(follows, dict) else 0,
+                "attributed_profile_visits": pv.get("organic", {}).get("value", 0) if isinstance(pv, dict) else 0,
+                "shares": sc.get("tray", {}).get("value", 0) if isinstance(sc, dict) else 0,
+                "creation_time": post.get("creation_time"),
+            }
+
+    # ── 2. Get published posts from DB ──
     q = select(Publication).where(
         Publication.compte_id == compte_id,
         Publication.status == "published",
@@ -421,40 +500,45 @@ async def fetch_media_insights(db: AsyncSession, compte_id: UUID) -> dict:
 
     for pub in pubs:
         try:
-            raw = await client.get_media_insights(pub.platform_post_id)
-            if not raw:
-                result["skipped"] += 1
-                continue
+            parsed = {}
+            pk = pub.platform_post_id
 
-            parsed = _parse_media_insights(raw)
+            # ── From post_grid (reach, impressions, follows, shares) ──
+            grid_data = grid_by_pk.get(str(pk), {})
+            parsed.update(grid_data)
 
-            # Also get media info for like/comment/view counts
+            # ── From media/info (vues, likes, comments, saves) ──
             try:
-                media_info = await client._get(f"/api/v1/media/{pub.platform_post_id}/info/")
+                media_info = await client._get(f"/api/v1/media/{pk}/info/")
                 items = media_info.get("items", [])
                 if items:
                     item = items[0]
-                    parsed["likes"] = item.get("like_count", parsed.get("likes", 0))
-                    parsed["comments"] = item.get("comment_count", parsed.get("comments", 0))
-                    parsed["views"] = item.get("play_count", item.get("video_view_count", parsed.get("views", 0)))
-                    parsed["shares"] = item.get("reshare_count", parsed.get("shares", 0))
-            except Exception:
-                pass
+                    parsed["views"] = item.get("play_count", 0) or 0
+                    parsed["likes"] = item.get("like_count", 0) or 0
+                    parsed["comments"] = item.get("comment_count", 0) or 0
+                    parsed["saves"] = item.get("save_count", 0) or 0
+                    parsed["reshares"] = item.get("reshare_count", 0) or 0
+            except Exception as e:
+                logger.warning("media info error for %s: %s", pk, str(e)[:80])
 
-            # Store in publication stickers as media_stats
+            if not parsed:
+                result["skipped"] += 1
+                continue
+
+            # ── Store in publication stickers ──
             if not pub.stickers:
                 pub.stickers = {}
             pub.stickers["media_stats"] = parsed
             pub.stickers["media_stats_at"] = date.today().isoformat()
-            from sqlalchemy.orm.attributes import flag_modified
             flag_modified(pub, "stickers")
 
             result["fetched"] += 1
             logger.info(
-                "media stats: @%s pub %s → impr=%d reach=%d likes=%d views=%d",
+                "media stats: @%s pub %s → reach=%d impr=%d views=%d likes=%d saves=%d",
                 compte.handle, str(pub.id)[:8],
-                parsed.get("impressions", 0), parsed.get("reach", 0),
-                parsed.get("likes", 0), parsed.get("views", 0),
+                parsed.get("reach", 0), parsed.get("impressions", 0),
+                parsed.get("views", 0), parsed.get("likes", 0),
+                parsed.get("saves", 0),
             )
 
         except Exception as e:

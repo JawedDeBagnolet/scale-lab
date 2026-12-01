@@ -360,35 +360,140 @@ class IGApiClient:
             return []
 
     # ------------------------------------------------------------------
-    # Stats / Analytics
+    # Stats / Analytics (via ads/graphql)
     # ------------------------------------------------------------------
 
-    async def get_account_insights(self, user_pk: int | str) -> dict | None:
-        """Get account insights (followers, reach, impressions).
+    async def _post_graphql(self, surface: str, doc_id: int, query_params: dict) -> dict:
+        """POST to /api/v1/ads/graphql/ — used for insights.
 
-        Note: requires a professional/creator account.
+        query_params is a Python dict that gets JSON-serialized (compact)
+        into the form field ``query_params``.
+        """
+        form_data = {
+            "surface": surface,
+            "doc_id": str(doc_id),
+            "locale": "en_US",
+            "vc_policy": "insights_policy",
+            "strip_nulls": "False",
+            "strip_defaults": "False",
+            "query_params": json.dumps(query_params, separators=(",", ":")),
+        }
+        headers = self._headers()
+        headers["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8"
+        async with httpx.AsyncClient(**self._client_kwargs()) as client:
+            resp = await client.post(
+                f"{IG_BASE}/api/v1/ads/graphql/",
+                headers=headers,
+                data=form_data,
+            )
+            resp.raise_for_status()
+            return resp.json()
+
+    async def get_account_insights(self, user_pk: int | str) -> dict | None:
+        """Get account-level insights via ads/graphql (doc_id 2449243051851783).
+
+        Returns the business_manager dict with profile_visits, impressions,
+        reach, followers demographics, etc.
+        Requires a professional/creator account.
         """
         try:
-            data = await self._get(f"/api/v1/insights/account_organic_insights/", {
-                "ig_user_id": str(user_pk),
-                "interval": "week",
-            })
-            return data
+            raw = await self._post_graphql(
+                surface="account",
+                doc_id=2449243051851783,
+                query_params={
+                    "IgInsightsGridMediaImage_SIZE": 360,
+                    "activityTab": True,
+                    "audienceTab": True,
+                    "contentTab": True,
+                    "query_params": {
+                        "access_token": "",
+                        "id": str(user_pk),
+                    },
+                },
+            )
+            bm = raw.get("data", {}).get("shadow_instagram_user", {}).get("business_manager")
+            if not bm:
+                logger.info("insights: no business_manager for %s", user_pk)
+                return None
+            return bm
         except httpx.HTTPStatusError as e:
-            if e.response.status_code in (400, 403):
-                logger.info("insights not available for %s (personal account?)", user_pk)
+            if e.response.status_code in (400, 403, 404):
+                logger.info("insights not available for %s", user_pk)
                 return None
             raise
+        except Exception as e:
+            logger.warning("get_account_insights error for %s: %s", user_pk, str(e)[:120])
+            return None
+
+    async def get_post_grid_insights(self, user_pk: int | str, timeframe: str = "TWO_YEARS", count: int = 200) -> list[dict]:
+        """Get insights for ALL posts via ads/graphql (doc_id 2345520318892697).
+
+        Returns list of post nodes with reach, impressions, follows, shares.
+        Note: uses queryParams (camelCase) for the inner dict!
+        """
+        try:
+            raw = await self._post_graphql(
+                surface="post_grid",
+                doc_id=2345520318892697,
+                query_params={
+                    "IgInsightsGridMediaImage_SIZE": 480,
+                    "count": count,
+                    "dataOrdering": "REACH_COUNT",
+                    "postType": "ALL",
+                    "timeframe": timeframe,
+                    "search_base": "USER",
+                    "is_user": "true",
+                    "queryParams": {  # camelCase!
+                        "access_token": "",
+                        "id": str(user_pk),
+                    },
+                },
+            )
+            edges = (
+                raw.get("data", {})
+                .get("shadow_instagram_user", {})
+                .get("business_manager", {})
+                .get("top_posts_unit", {})
+                .get("top_posts", {})
+                .get("edges", [])
+            )
+            return [e.get("node", {}) for e in edges]
+        except Exception as e:
+            logger.warning("get_post_grid_insights error for %s: %s", user_pk, str(e)[:120])
+            return []
+
+    async def get_post_detail_insights(self, media_pk: int | str) -> dict | None:
+        """Get detailed insights for one post via ads/graphql (doc_id 3221905377882880).
+
+        Returns metrics dict with reach breakdown by follow_status,
+        impressions breakdown by surface, shares, profile actions, etc.
+        Note: uses query_params (snake_case) for the inner dict!
+        """
+        try:
+            raw = await self._post_graphql(
+                surface="post",
+                doc_id=3221905377882880,
+                query_params={
+                    "query_params": {  # snake_case!
+                        "access_token": "",
+                        "id": str(media_pk),
+                    },
+                },
+            )
+            post = raw.get("data", {}).get("instagram_post_by_igid")
+            if not post:
+                return None
+            ins = post.get("inline_insights_node", {})
+            if ins.get("state") != "AVAILABLE":
+                return None
+            return ins.get("metrics", {})
+        except Exception as e:
+            logger.warning("get_post_detail_insights error for %s: %s", media_pk, str(e)[:120])
+            return None
 
     async def get_media_insights(self, media_pk: str) -> dict | None:
-        """Get insights for a specific media (impressions, reach, engagement)."""
-        try:
-            data = await self._get(f"/api/v1/insights/media_organic_insights/{media_pk}/", {
-                "ig_sig_key_version": "4",
-            })
-            return data
-        except httpx.HTTPStatusError:
-            return None
+        """Get insights for a specific media — delegates to get_post_detail_insights."""
+        return await self.get_post_detail_insights(media_pk)
 
     # ------------------------------------------------------------------
     # Session verification
