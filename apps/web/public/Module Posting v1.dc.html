@@ -2887,11 +2887,11 @@ class Component extends DCLogic {
         const durParts = (snd.dur || '0:0').split(':'); const durMs = (parseInt(durParts[0] || 0) * 60 + parseInt(durParts[1] || 0)) * 1000;
         SD.apiPost('/posting/sounds/like/' + snd.id, { title: snd.title, artist: snd.artist, cover_url: snd.cover, preview_url: snd.preview, duration_ms: durMs, use_count: snd.uses || 0 });
         // Update SCALE_DATA.likedSounds
+        if (!SD.likedSounds) SD.likedSounds = [];
         if (!SD.likedSounds.some(x => x.id === snd.id)) SD.likedSounds.push(snd);
       } else {
         SD.apiDelete('/posting/sounds/like/' + snd.id);
-        const li = SD.likedSounds.findIndex(x => x.id === snd.id);
-        if (li >= 0) SD.likedSounds.splice(li, 1);
+        if (SD.likedSounds) { const li = SD.likedSounds.findIndex(x => x.id === snd.id); if (li >= 0) SD.likedSounds.splice(li, 1); }
       }
     }
   }

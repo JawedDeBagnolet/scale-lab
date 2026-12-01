@@ -987,10 +987,10 @@ GATEWAY_URL = "https://api.scalelab.win"
 async def _persist_sound_to_r2(sound_id, token: str):
     """Download preview MP3 and cover from IG CDN and re-upload to R2."""
     import httpx
-    from app.db import async_session
+    from app.db import AsyncSessionLocal
     from app.models.posting import Sound
 
-    async with async_session() as db:
+    async with AsyncSessionLocal() as db:
         sound = await db.get(Sound, sound_id)
         if not sound:
             return
