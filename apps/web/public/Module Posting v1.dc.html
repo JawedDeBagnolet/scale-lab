@@ -323,6 +323,17 @@ select option { background: #151827; color: #e8eaf3; }
 <div style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#c5c9d8;min-width:0"><i class="{{ r.platIcon }}" style="font-size:16px;color:#aab0c5;flex:none"></i><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.typeLabel }}</span></div>
 <div style="font-size:14px;font-weight:600;color:#f2f3fa;font-variant-numeric:tabular-nums">{{ r.time }}</div>
 <div><span style="{{ r.stStyle }}"><span style="{{ r.stDot }}"></span>{{ r.stLabel }}</span></div>
+<sc-if value="{{ r.hasStats }}"><div style="display:flex;align-items:center;gap:8px;min-width:0">
+<div style="display:flex;flex-direction:column;gap:3px;font-size:11px;font-variant-numeric:tabular-nums">
+<span style="display:flex;align-items:center;gap:4px;color:#c5c9d8" title="Vues"><i class="ph ph-play" style="font-size:11px;color:#8a91a8"></i>{{ r.statsViews }}</span>
+<span style="display:flex;align-items:center;gap:4px;color:#c5c9d8" title="Comptes uniques"><i class="ph ph-users" style="font-size:11px;color:#8a91a8"></i>{{ r.statsReach }}</span>
+</div>
+<div style="display:flex;flex-direction:column;gap:3px;font-size:11px;font-variant-numeric:tabular-nums">
+<span style="display:flex;align-items:center;gap:4px;color:#c5c9d8" title="Likes"><i class="ph ph-heart" style="font-size:11px;color:#8a91a8"></i>{{ r.statsLikes }}</span>
+<span style="display:flex;align-items:center;gap:4px;color:#c5c9d8" title="Saves"><i class="ph ph-bookmark-simple" style="font-size:11px;color:#8a91a8"></i>{{ r.statsSaves }}</span>
+</div>
+<sc-if value="{{ r.hasIgLink }}"><span onClick="{{ r.openIg }}" title="Voir sur Instagram" style="width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#8a91a8;cursor:pointer;border:1px solid rgba(255,255,255,.08);flex:none" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa"><i class="ph ph-arrow-square-out" style="font-size:13px"></i></span></sc-if>
+</div></sc-if>
 </div>
 </sc-if>
 <sc-if value="{{ r.isBatch }}">
@@ -3119,6 +3130,7 @@ class Component extends DCLogic {
   ini(u) { const parts = String(u || '').replace(/^@/, '').split(/[._]/).filter(Boolean); if (!parts.length) return '·'; const a = parts[0][0] || ''; const b = parts[1] ? parts[1][0] : (parts[0][1] || ''); return (a + b).toUpperCase(); }
   trunc(t, n) { t = String(t || ''); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; }
   compact(n) { return n >= 1000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1).replace('.', ',') + ' k' : String(n); }
+  pkToCode(pk) { const a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'; let c = '', n = BigInt(pk); while (n > 0n) { c = a[Number(n % 64n)] + c; n = n / 64n; } return c; }
   fmtAgo(ts) { if (!ts) return ''; const now = Date.now(); const d = Math.floor((now - ts) / 1000); if (d < 60) return "à l'instant"; if (d < 3600) return 'il y a ' + Math.floor(d / 60) + ' min'; if (d < 86400) return "aujourd'hui"; if (d < 172800) return 'hier'; const days = Math.floor(d / 86400); if (days < 14) return 'il y a ' + days + ' j'; const w = Math.floor(days / 7); if (w < 8) return 'il y a ' + w + ' sem.'; return 'il y a ' + Math.floor(days / 30) + ' mois'; }
   capHtml(text) { if (!text) return ''; return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\{(\w+)\}/g, '<span style="display:inline-block;padding:0 4px;border-radius:4px;font-size:11px;font-weight:600;color:#e9e4ff;background:rgba(124,108,246,.55);line-height:16px">$1</span>'); }
   pad(n) { return String(n).padStart(2, '0'); }
@@ -3481,9 +3493,15 @@ class Component extends DCLogic {
     const pubRow = (p, i) => {
       const a = this.acc(p.acc); const per = this.P(p.persona); const t = this.typeOf(p.type); const c = p.camp && s.camps.find(x => x.id === p.camp); const cn = c ? c.name : ''; const st = stMeta[p.status] || stMeta.draft; const m0 = p.media && p.media[0] ? this.med(p.media[0]) : null;
       const isPosted = p.status === 'published' || p.status === 'error';
+      // Stats + IG link for published posts
+      const pStats = isPosted && p.postId ? (window.SCALE_DATA && window.SCALE_DATA.pubStats ? window.SCALE_DATA.pubStats(p) : null) : null;
+      const igCode = p.postId ? this.pkToCode(String(p.postId)) : null;
+      const igUrl = igCode ? 'https://www.instagram.com/reel/' + igCode + '/' : null;
       return { isSingle: true, isBatch: false, click: isPosted ? null : () => this.openEd('post', p),
-        rowStyle: { display: 'grid', gridTemplateColumns: '96px minmax(0,1fr) 190px 160px 64px 112px', gap: 20, alignItems: 'center', padding: '14px 18px', cursor: isPosted ? 'default' : 'pointer', borderTop: i ? '1px solid rgba(255,255,255,.05)' : 'none' },
- hasThumb: !!m0, isText: !m0, thumbStyle: m0 ? { position: 'absolute', inset: 0, background: this.mediaBg(m0) } : {}, textSnip: this.trunc(p.caption, 80), isVideo: !!(m0 && m0.video), dur: m0 ? m0.dur : '', multi: p.media.length > 1, multiN: p.media.length, caption: this.trunc(p.caption, 150), hasErr: !!p.err, err: p.err, logHref: 'Module%20Logs%20v1.dc.html#acc=' + encodeURIComponent(a ? a.username : ''), stopLink: ev => ev.stopPropagation(), hasCamp: !!cn, campName: cn, hasFc: !!p.fc, avStyle: this.avStyle(per ? per.color : '#6b7189', 32, 10), ini: this.ini(a ? a.username : '?'), username: a ? '@' + a.username : 'Aucun compte', pName: per ? per.name : '—', pDot: this.dot(per ? per.color : '#6b7189', 7), platIcon: this.platIcon(p.plat), typeLabel: t ? t.label : '', time: (p.date || p.created) ? this.hm(p.date || p.created) : '—', stLabel: p.status === 'held' ? 'Suspendu · ' + this.blkAcc(p.acc).label.toLowerCase() : st[0], stStyle: this.badge(st[1]), stDot: { width: 6, height: 6, borderRadius: 99, background: st[1] } };
+        rowStyle: { display: 'grid', gridTemplateColumns: '96px minmax(0,1fr) 190px 160px 64px 112px' + (isPosted ? ' 140px' : ''), gap: 20, alignItems: 'center', padding: '14px 18px', cursor: isPosted ? 'default' : 'pointer', borderTop: i ? '1px solid rgba(255,255,255,.05)' : 'none' },
+ hasThumb: !!m0, isText: !m0, thumbStyle: m0 ? { position: 'absolute', inset: 0, background: this.mediaBg(m0) } : {}, textSnip: this.trunc(p.caption, 80), isVideo: !!(m0 && m0.video), dur: m0 ? m0.dur : '', multi: p.media.length > 1, multiN: p.media.length, caption: this.trunc(p.caption, 150), hasErr: !!p.err, err: p.err, logHref: 'Module%20Logs%20v1.dc.html#acc=' + encodeURIComponent(a ? a.username : ''), stopLink: ev => ev.stopPropagation(), hasCamp: !!cn, campName: cn, hasFc: !!p.fc, avStyle: this.avStyle(per ? per.color : '#6b7189', 32, 10), ini: this.ini(a ? a.username : '?'), username: a ? '@' + a.username : 'Aucun compte', pName: per ? per.name : '—', pDot: this.dot(per ? per.color : '#6b7189', 7), platIcon: this.platIcon(p.plat), typeLabel: t ? t.label : '', time: (p.date || p.created) ? this.hm(p.date || p.created) : '—', stLabel: p.status === 'held' ? 'Suspendu · ' + this.blkAcc(p.acc).label.toLowerCase() : st[0], stStyle: this.badge(st[1]), stDot: { width: 6, height: 6, borderRadius: 99, background: st[1] },
+        hasStats: !!pStats, statsViews: pStats ? this.compact(pStats.views || 0) : '0', statsReach: pStats ? this.compact(pStats.reach || 0) : '0', statsLikes: pStats ? this.compact(pStats.likes || 0) : '0', statsSaves: pStats ? this.compact(pStats.saves || 0) : '0',
+        hasIgLink: !!igUrl, igUrl: igUrl, openIg: ev => { ev.stopPropagation(); if (igUrl) window.open(igUrl, '_blank'); } };
     };
     const pubGroups = [];
     const drafts = shown.filter(p => !p.date && !p.created);
