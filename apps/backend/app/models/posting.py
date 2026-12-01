@@ -27,6 +27,7 @@ class Sound(Base):
     ofm_score: Mapped[float] = mapped_column(Float, default=0.0)      # score OFM (veille)
     ig_rank: Mapped[int | None] = mapped_column(Integer)              # rang trending IG
     is_trending: Mapped[bool] = mapped_column(Boolean, default=False)
+    liked: Mapped[bool] = mapped_column(Boolean, default=False)
     source: Mapped[str] = mapped_column(String(50), default="ig_trending")  # ig_trending, ig_search, veille
     scraped_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)

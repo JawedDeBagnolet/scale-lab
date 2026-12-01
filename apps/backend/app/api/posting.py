@@ -532,17 +532,31 @@ async def publish_now(cid: UUID, db: AsyncSession = Depends(get_db)):
     }
     action = action_map.get(post_type, "ig_post")
 
-    # Resolve sound UUID to title for IG search
+    # Resolve sound to title for IG search
     audio_query = None
     if audio_id:
+        from app.models.posting import Sound
+        from sqlalchemy import select as sa_select
+        sound = None
+        # Try by UUID first
         try:
-            from app.models.posting import Sound
-            sound = await db.get(Sound, UUID(audio_id) if isinstance(audio_id, str) else audio_id)
-            if sound:
-                audio_query = sound.ig_id  # IG audio ID for search
-                logger.info("publish-now: resolved sound %s → ig_id=%s (%s)", audio_id, sound.ig_id, sound.title)
-        except Exception:
+            sound = await db.get(Sound, UUID(audio_id))
+        except (ValueError, AttributeError):
+            pass
+        # Fallback: try by ig_id
+        if not sound:
+            try:
+                stmt = sa_select(Sound).where(Sound.ig_id == str(audio_id)).limit(1)
+                result = await db.execute(stmt)
+                sound = result.scalar_one_or_none()
+            except Exception:
+                pass
+        if sound:
+            audio_query = sound.title  # Use title for IG search
+            logger.info("publish-now: resolved sound → '%s' by %s (ig_id=%s)", sound.title, sound.artist, sound.ig_id)
+        else:
             audio_query = audio_id  # fallback to raw value
+            logger.warning("publish-now: sound %s not found in DB, using raw value", audio_id)
 
     values = {
         "media_urls": media_urls if action == "ig_post" else None,
@@ -849,6 +863,15 @@ async def get_trending_sounds(db: AsyncSession = Depends(get_db)):
     return [_sound_to_dict(s) for s in local_sounds]
 
 
+@router.get("/sounds/liked")
+async def get_liked_sounds(db: AsyncSession = Depends(get_db)):
+    """Return all liked sounds (persisted in DB with R2 URLs)."""
+    from app.models.posting import Sound
+    stmt = select(Sound).where(Sound.liked == True).order_by(Sound.updated_at.desc())
+    result = await db.execute(stmt)
+    return [_sound_to_dict(s) for s in result.scalars().all()]
+
+
 @router.get("/sounds/search")
 async def search_sounds(
     q: str = Query(..., min_length=1),
@@ -952,5 +975,120 @@ def _sound_to_dict(s) -> dict:
         "ofm_score": s.ofm_score or 0,
         "ig_rank": s.ig_rank,
         "is_trending": s.is_trending,
+        "liked": getattr(s, 'liked', False) or False,
         "source": s.source,
     }
+
+
+GATEWAY_URL = "https://api.scalelab.win"
+
+
+async def _persist_sound_to_r2(sound_id, token: str):
+    """Download preview MP3 and cover from IG CDN and re-upload to R2."""
+    import httpx
+    from app.db import async_session
+    from app.models.posting import Sound
+
+    async with async_session() as db:
+        sound = await db.get(Sound, sound_id)
+        if not sound:
+            return
+
+        async with httpx.AsyncClient(timeout=30) as client:
+            changed = False
+            for field, content_type_hint in [("preview_url", "audio/mpeg"), ("cover_url", "image/jpeg")]:
+                ig_url = getattr(sound, field)
+                if not ig_url or "scalelab.win" in ig_url:
+                    continue  # already on R2 or empty
+
+                try:
+                    resp = await client.get(ig_url)
+                    if resp.status_code != 200:
+                        logger.warning("sound R2: failed to download %s (%d)", field, resp.status_code)
+                        continue
+
+                    data = resp.content
+                    ct = resp.headers.get("content-type", content_type_hint)
+                    ext = "mp3" if "audio" in ct else "jpg"
+                    filename = f"sound_{sound.ig_id}_{field.split('_')[0]}.{ext}"
+
+                    files = {"file": (filename, data, ct)}
+                    form_data = {"persona_id": "sounds"}
+                    upload_resp = await client.post(
+                        f"{GATEWAY_URL}/api/upload/media",
+                        files=files,
+                        data=form_data,
+                        headers={"Authorization": f"Bearer {token}"},
+                    )
+                    if upload_resp.status_code == 200:
+                        r2_url = upload_resp.json().get("url")
+                        if r2_url:
+                            setattr(sound, field, r2_url)
+                            changed = True
+                            logger.info("sound R2: %s → %s", field, r2_url)
+                    else:
+                        logger.warning("sound R2: upload failed %s (%d)", field, upload_resp.status_code)
+                except Exception as e:
+                    logger.warning("sound R2: error %s: %s", field, str(e)[:100])
+
+            if changed:
+                await db.commit()
+                logger.info("sound R2: persisted %s (%s)", sound.title, sound.ig_id)
+
+
+@router.post("/sounds/like/{ig_id}")
+async def like_sound(ig_id: str, request: Request, db: AsyncSession = Depends(get_db)):
+    """Like a sound — persists it in DB and downloads preview/cover to R2."""
+    from app.models.posting import Sound
+
+    # Find or create
+    stmt = select(Sound).where(Sound.ig_id == ig_id)
+    result = await db.execute(stmt)
+    sound = result.scalar_one_or_none()
+
+    if not sound:
+        # Sound not in DB yet — need data from request body
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        sound = Sound(
+            ig_id=ig_id,
+            title=body.get("title", ""),
+            artist=body.get("artist", ""),
+            cover_url=body.get("cover_url"),
+            preview_url=body.get("preview_url"),
+            duration_ms=body.get("duration_ms"),
+            use_count=body.get("use_count", 0),
+            source="liked",
+            liked=True,
+        )
+        db.add(sound)
+    else:
+        sound.liked = True
+
+    await db.commit()
+    await db.refresh(sound)
+
+    # Persist to R2 in background (don't block the response)
+    token = request.headers.get("X-Scale-Token", "")
+    import asyncio
+    asyncio.create_task(_persist_sound_to_r2(sound.id, token))
+
+    return _sound_to_dict(sound)
+
+
+@router.delete("/sounds/like/{ig_id}")
+async def unlike_sound(ig_id: str, db: AsyncSession = Depends(get_db)):
+    """Unlike a sound."""
+    from app.models.posting import Sound
+
+    stmt = select(Sound).where(Sound.ig_id == ig_id)
+    result = await db.execute(stmt)
+    sound = result.scalar_one_or_none()
+
+    if sound:
+        sound.liked = False
+        await db.commit()
+
+    return {"ok": True}
