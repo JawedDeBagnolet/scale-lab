@@ -757,6 +757,7 @@ async def _run_publication(pub_id: UUID, compte_id: UUID, plateforme: str,
                 p = await db.get(Publication, pub_id)
                 if p:
                     p.status = "published"
+                # platform_post_id is matched by the scraper cron (no extra API call needed)
                 # Track anti-doublon only on success
                 _mids = values.get("_media_ids", [])
                 _aid = values.get("_account_id")

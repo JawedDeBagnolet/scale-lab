@@ -172,6 +172,48 @@ async def _scraper_tick():
                             )
                         total_updated += 1
 
+                    # ── Match feed posts → publications without platform_post_id ──
+                    try:
+                        from app.models.posting import Publication
+                        # Get published pubs without platform_post_id for this account
+                        unlinked_q = select(Publication).where(
+                            Publication.compte_id == compte.id,
+                            Publication.status == "published",
+                            Publication.platform_post_id.is_(None),
+                        ).order_by(Publication.scheduled_at.desc()).limit(50)
+                        unlinked_r = await db.execute(unlinked_q)
+                        unlinked = unlinked_r.scalars().all()
+
+                        if unlinked:
+                            matched = 0
+                            # Already-linked pks to avoid double-matching
+                            linked_q = select(Publication.platform_post_id).where(
+                                Publication.compte_id == compte.id,
+                                Publication.platform_post_id.isnot(None),
+                            )
+                            linked_r = await db.execute(linked_q)
+                            linked_pks = {str(r) for r in linked_r.scalars().all()}
+
+                            for item in all_items:
+                                ig_pk = str(item.get("pk", ""))
+                                ig_taken = item.get("taken_at", 0)
+                                if not ig_pk or ig_pk in linked_pks:
+                                    continue
+                                # Find closest unlinked pub by time (within 30 min)
+                                for pub in unlinked:
+                                    if pub.platform_post_id:
+                                        continue
+                                    pub_ts = pub.scheduled_at.timestamp() if pub.scheduled_at else 0
+                                    if abs(ig_taken - pub_ts) < 1800:  # 30 min window
+                                        pub.platform_post_id = ig_pk
+                                        linked_pks.add(ig_pk)
+                                        matched += 1
+                                        break
+                            if matched:
+                                logger.info("stats scraper: matched %d publications → IG posts for @%s", matched, compte.handle)
+                    except Exception as e:
+                        logger.warning("stats scraper: match error @%s: %s", compte.handle, str(e)[:80])
+
                 except Exception as e:
                     logger.warning("stats scraper: feed error @%s: %s", compte.handle, str(e)[:80])
 
