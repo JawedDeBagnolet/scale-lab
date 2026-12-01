@@ -845,6 +845,25 @@ if ('serviceWorker' in navigator) {
     };
   }
 
+  function xMediaStat(s) {
+    return {
+      id: s.id,
+      acc: s.compte_id,
+      mediaPk: s.media_pk,
+      date: s.date,
+      views: s.views || 0,
+      likes: s.likes || 0,
+      comments: s.comments || 0,
+      saves: s.saves || 0,
+      reshares: s.reshares || 0,
+      reach: s.reach || 0,
+      impressions: s.impressions || 0,
+      profileVisits: s.profile_visits || 0,
+      follows: s.follows || 0,
+      shares: s.shares || 0,
+    };
+  }
+
   function xWorkspace(w) {
     return {
       name: w.name || 'Scale Lab',
@@ -925,6 +944,7 @@ if ('serviceWorker' in navigator) {
   var snipes        = [];
   var veilleAlbums  = [];
   var dailyStats    = [];
+  var mediaStats    = [];
   var storyTemplates = [];
   var storyCollections = [];
   var storyTypes = [];
@@ -1160,6 +1180,7 @@ if ('serviceWorker' in navigator) {
     snipes: snipes,
     veilleAlbums: veilleAlbums,
     dailyStats: dailyStats,
+    mediaStats: mediaStats,
     storyTemplates: storyTemplates,
     storyCollections: storyCollections,
     storyTypes: storyTypes,
@@ -1219,7 +1240,7 @@ if ('serviceWorker' in navigator) {
       fan: xFan, transaction: xTransaction, script: xScript,
       veilleSource: xVeilleSource, inspiration: xInspiration,
       favorite: xFavorite, snipe: xSnipe, album: xAlbum,
-      dailyStat: xDailyStat, workspace: xWorkspace
+      dailyStat: xDailyStat, mediaStat: xMediaStat, workspace: xWorkspace
     },
 
     // ── Module loader (lazy) ──
@@ -1335,9 +1356,10 @@ if ('serviceWorker' in navigator) {
 
         case 'stats':
           populate(dailyStats, safe(apiFetchSync('/stats')).map(xDailyStat));
+          populate(mediaStats, safe(apiFetchSync('/stats/media')).map(xMediaStat));
           D.statsOverview = apiFetchSync('/stats/overview');
           if (!D.statsOverview || Array.isArray(D.statsOverview)) D.statsOverview = { total_followers: 0, avg_engagement_rate: 0, total_reach_30d: 0, best_day: null };
-          console.log('[Scale Lab] Module stats :', dailyStats.length, 'daily stats');
+          console.log('[Scale Lab] Module stats :', dailyStats.length, 'daily stats,', mediaStats.length, 'media stats');
           break;
 
         case 'veille':
