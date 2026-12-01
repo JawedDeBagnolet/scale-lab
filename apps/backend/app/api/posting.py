@@ -460,7 +460,14 @@ async def publish_now(cid: UUID, db: AsyncSession = Depends(get_db)):
     account_id = random.choice(accounts)
 
     # Build anti-doublon from Media records
-    already_posted = await get_posted_media_for_account(db, coll.media_ids or [], account_id)
+    # For assembled collections, gather all media IDs from items
+    all_media_ids = coll.media_ids or []
+    if not all_media_ids and (coll.items or []):
+        all_media_ids = []
+        for item in coll.items:
+            all_media_ids.extend(item.get("media") or [])
+        all_media_ids = list(set(all_media_ids))
+    already_posted = await get_posted_media_for_account(db, all_media_ids, account_id)
 
     # Pick content
     media_ids, caption, audio_id = pick_content(coll, camp, account_id, already_posted)

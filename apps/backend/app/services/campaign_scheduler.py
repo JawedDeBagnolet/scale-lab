@@ -102,12 +102,36 @@ def pick_content(
     planning = campaign.planning or {}
     no_dup = planning.get("no_duplicate_media", True)
 
-    media_ids = collection.media_ids or []
-    captions = collection.captions or []
-    audio = collection.audio or []
+    items = collection.items or []
+    is_assembled = (collection.collection_type == "assembled") and len(items) > 0
 
     # Get already-published media for this account
     published = already_posted if already_posted is not None else (campaign.published_media or {}).get(account_id, [])
+
+    if is_assembled:
+        # Assembled collection: each item has its own media[], caption, sound
+        # Filter items whose media has NOT been fully posted by this account
+        if no_dup and published:
+            available_items = [it for it in items if not all(m in published for m in (it.get("media") or []))]
+            if not available_items:
+                return [], "", None
+        else:
+            available_items = items
+
+        if not available_items:
+            return [], "", None
+
+        # Pick a random item
+        item = random.choice(available_items)
+        selected_media = item.get("media") or []
+        caption_text = item.get("caption") or ""
+        audio_id = item.get("sound") or None
+        return selected_media, caption_text, audio_id
+
+    # Standard collection: media_ids + captions lists
+    media_ids = collection.media_ids or []
+    captions = collection.captions or []
+    audio = collection.audio or []
 
     # Filter out already-published media if no_duplicate_media is on
     # NEVER reset — IG restricts duplicate content on the same account
