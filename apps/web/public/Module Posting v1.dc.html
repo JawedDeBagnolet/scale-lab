@@ -3078,7 +3078,7 @@ class Component extends DCLogic {
   }
   seedPosts() { if (this._isLive()) { if (window.SCALE_DATA && window.SCALE_DATA.loadModule) window.SCALE_DATA.loadModule('posting'); const SD = window.SCALE_DATA || {}; const T = this.today0(); const lib = this.mediaLib(); const posts = SD.publications.map(p => { const a = SD.account(p.acc) || {}; const pers = a.persona ? SD.persona(a.persona) : null; const at = p.date ? new Date(p.date).getTime() : (p.created ? new Date(p.created).getTime() : T); const typeMap = { reel: 'reel', story: 'story', carousel: 'car', post: a.plat === 'ig' ? 'car' : a.plat === 'th' ? 'th_media' : 'tw_img' }; const type = typeMap[p.postType] || (a.plat === 'ig' ? 'car' : a.plat === 'th' ? 'th_text' : 'tw'); const mediaIds = (p.mediaUrls || []).map(url => { const m = lib.find(x => x.url === url || x.r2 === url); return m ? m.id : null; }).filter(Boolean); const stMap = { published: 'published', failed: 'error', planned: 'scheduled', scheduled: 'scheduled', draft: 'draft', publishing: 'scheduled' }; const post = { id: p.id, persona: a.persona || '', plat: a.plat || 'ig', type, acc: p.acc, camp: p.camp, lang: pers ? (pers.market === 'US' ? 'en' : pers.market === 'ES' ? 'es' : 'fr') : 'fr', caption: p.caption, media: mediaIds, fc: p.firstComment || '', sound: '', date: at, status: stMap[p.status] || 'ok', origin: p.camp ? 'camp' : 'hc', batch: null, batchLabel: '', pubAt: p.status === 'published' ? at : null, run: null };
       // Enrich with real stats from media_stats
-      const ms = SD.pubStats ? SD.pubStats(p) : null;
+      const ms = (SD.x && SD.x.pubStats) ? SD.x.pubStats(p) : null;
       if (ms) { post.impr = ms.impressions || ms.views || 0; post.views = ms.views || 0; post.reach = ms.reach || 0; post.eng = ms.reach ? ((ms.likes + ms.comments + ms.saves + ms.shares) / ms.reach * 100) : 0; post.likes = ms.likes || 0; post.comments = ms.comments || 0; post.saves = ms.saves || 0; }
       return post; }); const DAY_MS = 864e5; posts.forEach(p => { if (p.camp) { const dayK = Math.floor(p.date / DAY_MS); p.batch = p.camp + '_' + dayK; } }); return posts; }
     const T = this.today0(); const now = Date.now(); const caps = this.caps();
@@ -3495,7 +3495,7 @@ class Component extends DCLogic {
       const a = this.acc(p.acc); const per = this.P(p.persona); const t = this.typeOf(p.type); const c = p.camp && s.camps.find(x => x.id === p.camp); const cn = c ? c.name : ''; const st = stMeta[p.status] || stMeta.draft; const m0 = p.media && p.media[0] ? this.med(p.media[0]) : null;
       const isPosted = p.status === 'published' || p.status === 'error';
       // Stats + IG link for published posts
-      const pStats = isPosted && p.postId ? (window.SCALE_DATA && window.SCALE_DATA.pubStats ? window.SCALE_DATA.pubStats(p) : null) : null;
+      const pStats = isPosted && p.postId ? (window.SCALE_DATA && window.SCALE_DATA.x && window.SCALE_DATA.x.pubStats ? window.SCALE_DATA.x.pubStats(p) : null) : null;
       const igCode = p.postId ? this.pkToCode(String(p.postId)) : null;
       const igUrl = igCode ? 'https://www.instagram.com/reel/' + igCode + '/' : null;
       return { isSingle: true, isBatch: false, click: isPosted ? null : () => this.openEd('post', p),
