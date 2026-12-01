@@ -2428,7 +2428,7 @@ Tri <span style="color:#f2f3fa;font-weight:600">{{ tplSortLabel }}</span><i clas
 <sc-for list="{{ cdLegend }}" as="lg"><span style="display:flex;align-items:center;gap:6px"><span style="{{ lg.dot }}"></span>{{ lg.label }}</span></sc-for>
 </div>
 </div>
-<div style="position:relative;height:150px;margin:6px 4px 0" innerHTML="{{ cdFriseSvg }}"></div>
+<div ref="{{ cdFriseRef }}" style="position:relative;height:150px;margin:6px 4px 0"></div>
 <div style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:11px;color:#5b6175"><i class="ph ph-chart-bar"></i>Une barre par quart d'heure. Survolez pour le détail.</div>
 </div>
 <!-- KPI cards -->
@@ -2685,6 +2685,23 @@ Tri <span style="color:#f2f3fa;font-weight:600">{{ tplSortLabel }}</span><i clas
 <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px">
 <div onClick="{{ cfCancel }}" style="height:38px;padding:0 16px;border-radius:10px;border:1px solid rgba(255,255,255,.1);display:flex;align-items:center;color:#c5c9d8;font-size:13px;font-weight:500;cursor:pointer" style-hover="background:rgba(255,255,255,.05)">Annuler</div>
 <div onClick="{{ cfOk }}" style="height:38px;padding:0 16px;border-radius:10px;background:linear-gradient(135deg,#ffffff,#dde8ff 55%,#c9d8ff);border:1px solid rgba(255,255,255,.9);color:#0b0d16;box-shadow:0 0 0 1px rgba(214,228,255,.35), 0 0 22px rgba(205,222,255,.5);display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;cursor:pointer" style-hover="box-shadow:0 0 0 1px rgba(214,228,255,.5), 0 0 30px rgba(205,222,255,.7)"><i class="ph ph-skull" style="font-size:14px"></i>Supprimer</div>
+</div>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ tcpOpen }}">
+<div onClick="{{ tcpBgClose }}" style="{{ tcpOuter }}">
+<div onClick="{{ stopProp }}" style="{{ tcpInner }}">
+<div style="display:flex;align-items:center;justify-content:space-between"><div style="font-size:17px;font-weight:600;color:#f2f3fa">{{ tcpTitle }}</div><div onClick="{{ tcpClose }}" style="width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#8a91a8;cursor:pointer" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa"><i class="ph ph-x" style="font-size:14px"></i></div></div>
+<div style="font-size:12.5px;color:#8a91a8">{{ tcpSub }}</div>
+<div style="display:flex;flex-direction:column;gap:8px;max-height:300px;overflow-y:auto">
+<sc-for list="{{ tcpItems }}" as="tc" hint-placeholder-count="2">
+<div onClick="{{ tc.pick }}" style="{{ tc.style }}" style-hover="{{ tc.hoverStyle }}">
+<span style="width:10px;height:10px;border-radius:99px;flex:none;background:{{ tc.dotColor }}"></span>
+<div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600;color:#f2f3fa">{{ tc.name }}</div><div style="font-size:11.5px;color:#8a91a8;margin-top:2px">{{ tc.sub }}</div></div>
+<i class="ph ph-caret-right" style="font-size:14px;color:#5b6175"></i>
+</div>
+</sc-for>
 </div>
 </div>
 </div>
@@ -3594,7 +3611,7 @@ class Component extends DCLogic {
         pubTitle: t.ready ? 'Publier maintenant' : 'Termine le template pour pouvoir le publier',
         pubClick: e => { e.stopPropagation(); if (t.ready) { this.openEd('post', { id: null, plat: t.plat, persona: t.persona, acc: null, type: t.type, media: (t.media || []).slice(), caption: t.caption || '', lang: t.lang || 'FR', fc: t.fc || '', sound: t.sound || null, status: 'draft', date: null }); } else this.toastMsg('Termine le template pour pouvoir le publier'); },
         dupClick: e => { e.stopPropagation(); const cp = { ...t, id: 'tpl_' + Date.now(), name: t.name + ' (copie)', uses: 0, stats: null, ready: false, created: Date.now(), updated: Date.now() }; this.setState(x => ({ tpls: [...x.tpls, cp] })); this.toastMsg('Template dupliqué'); const SD = window.SCALE_DATA; if (SD && SD._live) { const res = SD.apiPost('/posting/templates', { name: cp.name, persona_id: t.persona, plateforme: t.plat, template_type: t.type, media_ids: t.media || [], caption: t.caption || '', first_comment: t.fc || '', sound: t.sound || null, ready: false }); if (res && res.id) this.setState(x => ({ tpls: x.tpls.map(tp => tp.id === cp.id ? { ...tp, id: res.id } : tp) })); } },
-        collClick: e => { e.stopPropagation(); this.toastMsg('Ajout à une collection'); },
+        collClick: e => { e.stopPropagation(); const compat = (this.state.colls || []).filter(co => co.persona === t.persona && co.plat === t.plat && (co.ptype === t.type || (co.ptype === 'car' && t.type === 'car'))); if (!compat.length) { this.toastMsg('Aucune collection compatible'); return; } if (compat.length === 1) { this._addTplToColl(t, compat[0].id); return; } this.setState({ tplCollPick: { tplId: t.id, tpl: t, colls: compat } }); },
         open: () => kill ? this.setState(x => ({ sel: { ...x.sel, [t.id]: !x.sel[t.id] } })) : this.openEd('tpl', t)
       };
     });
@@ -3983,6 +4000,13 @@ class Component extends DCLogic {
   migrateTplVars() {
     if (this.state.tpls.some(t => t.mVars)) return;
     this.setState(x => ({ tpls: x.tpls.map(t => { if (t.id === 't4') { const p = this.lib('maya', 'th', 'th_media'); return { ...t, mVars: [{ id: 'mv1', media: p.slice(3, 5) }, { id: 'mv2', media: p.slice(5, 6) }] }; } if (t.id === 't2' && t.media.length > 2) { const m = t.media; return { ...t, mVars: [{ id: 'mv1', media: [m[2], m[0], m[1]].concat(m.slice(3)) }] }; } return { ...t, mVars: t.mVars || [] }; }) }));
+  }
+  _addTplToColl(t, collId) {
+    const item = { id: 'i' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), tplId: t.id, caption: t.caption || '', firstComment: t.fc || '', media: (t.media || []).slice(), sound: t.sound || null, added: Date.now(), stats: { posted: 0, impr: 0, eng: 0 } };
+    this.updColl(collId, c => ({ ...c, items: [item].concat(c.items) }));
+    const co = (this.state.colls || []).find(c => c.id === collId);
+    this.toastMsg('Ajouté à ' + (co ? co.name : 'la collection'));
+    this.setState({ tplCollPick: null });
   }
   fmtHM(m) { m = ((m % 1440) + 1440) % 1440; return this.pad(Math.floor(m / 60)) + ':' + this.pad(m % 60); }
   feedNorm(c) { c = c || {}; const mn = c.min != null ? c.min : Math.max(1, (c.dur || 6) - 1); const mx = c.max != null ? c.max : (c.dur || 6) + 1; return { min: mn, max: mx, beh: c.beh || 'b1' }; }
@@ -5424,7 +5448,7 @@ class Component extends DCLogic {
         cdPause: () => setSt('paused'), cdResume: () => setSt('active'), cdKill: () => { this.setState({ cdMenuOpen: false }); this.setState({ confirm: { ids: [c.id] } }); },
         cdMenuOpen: !!s.cdMenuOpen, cdMenuToggle: () => this.setState({ cdMenuOpen: !s.cdMenuOpen }),
         cdHasAlert: hasAlert, cdAlertText: alertText, cdAlertHasChk: chkAccs.length > 0, cdGoAccTab: () => this.setState({ cdTab: 'acc' }),
-        cdFriseLabel: this.DJ[new Date().getDay()] + ' ' + new Date().getDate() + ' ' + this.MO[new Date().getMonth()].toLowerCase() + ' · ' + friseEntries.length + ' publications prévues', cdLegend: legend, cdFriseSvg: friseSvg,
+        cdFriseLabel: this.DJ[new Date().getDay()] + ' ' + new Date().getDate() + ' ' + this.MO[new Date().getMonth()].toLowerCase() + ' · ' + friseEntries.length + ' publications prévues', cdLegend: legend, cdFriseRef: (() => { if (!this._cdFriseRef) this._cdFriseRef = this.createRef(); setTimeout(() => { if (this._cdFriseRef.current) this._cdFriseRef.current.innerHTML = friseSvg; }, 0); return this._cdFriseRef; })(),
         cdKpis: [{ label: 'Publications', value: pubCount, sub: 'sur ' + campPosts.length + ' prévues', hasDelta: false }, { label: 'Impressions', value: this.compact(totalImpr), sub: 'cumulées', hasDelta: false }, { label: 'Reach', value: this.compact(totalReach), sub: 'comptes uniques', hasDelta: false }, { label: 'Engagement', value: avgEng.toFixed(1).replace('.', ',') + ' %', sub: 'moyen par post', hasDelta: false }],
         cdTabs: tabDefs.map(t => ({ label: t[1], icon: t[2], hasCount: !!t[3], count: t[3], countStyle: { fontSize: 10.5, fontWeight: 600, padding: '0 5px', borderRadius: 4, background: t[4] ? 'rgba(244,114,140,.25)' : cdTab === t[0] ? 'rgba(255,255,255,.2)' : 'rgba(255,255,255,.08)', color: t[4] ? '#fda4af' : 'inherit' }, go: () => this.setState({ cdTab: t[0] }), style: { position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: 7, height: 32, padding: '0 14px', borderRadius: 8, fontSize: 12.5, fontWeight: cdTab === t[0] ? 600 : 500, color: cdTab === t[0] ? '#fff' : '#8a91a8', cursor: 'pointer', ...(cdTab === t[0] ? tabOn : {}) } })),
         cdTabIsPub: cdTab === 'pub', cdTabIsAcc: cdTab === 'acc', cdTabIsCon: cdTab === 'con',
@@ -5556,6 +5580,32 @@ class Component extends DCLogic {
           if (kind === 'media') { if (SD && SD._live) ids.forEach(i => SD.apiDelete('/posting/medias/' + i)); this.setState(x => { const d = { ...x.delMedia }; ids.forEach(i => { d[i] = true; }); return { delMedia: d, confirm: null, kill: false, sel: {} }; }); this.toastMsg('Supprimé · ' + noun); return; }
           if (kind !== 'camp') { if (SD && SD._live && kind !== 'story') { const ep = kind === 'tpl' ? '/posting/templates/' : '/posting/collections/'; ids.forEach(i => SD.apiDelete(ep + i)); } this.setState(x => ({ [K[5]]: x[K[5]].filter(c => ids.indexOf(c.id) < 0), confirm: null, collView: ids.indexOf(x.collView) >= 0 ? null : x.collView, ...(kind === 'tpl' ? { kill: false, sel: {} } : {}) })); this.toastMsg('Supprimé · ' + noun); return; }
           if (SD && SD._live) ids.forEach(i => SD.apiDelete('/posting/campagnes/' + i)); this.setState(x => ({ camps: x.camps.filter(c => ids.indexOf(c.id) < 0), confirm: null, kill: false, sel: {}, campOpen: ids.indexOf(x.campOpen) >= 0 ? null : x.campOpen })); this.toastMsg(ids.length + ' campagne' + (ids.length > 1 ? 's' : '') + ' supprimée' + (ids.length > 1 ? 's' : '')); }
+      });
+    }
+    // Template → Collection picker popup
+    const tcp = s.tplCollPick;
+    if (tcp) {
+      const tcpClose = () => this.setState({ tplCollPick: null });
+      Object.assign(out, {
+        tcpOpen: true,
+        tcpBgClose: e => { if (e.target === e.currentTarget) tcpClose(); },
+        tcpOuter: this.ovStyle(90, .5),
+        tcpInner: { width: 'min(420px,100%)', borderRadius: 18, padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 14, ...this.glassPanel() },
+        tcpTitle: 'Ajouter à une collection',
+        tcpSub: 'Collections compatibles avec ce template',
+        tcpClose: tcpClose,
+        tcpItems: tcp.colls.map(co => {
+          const per = this.P(co.persona) || { name: '—', color: '#6b7189' };
+          const ty = this.typeOf(co.ptype) || { label: '' };
+          const ni = co.type === 'assembled' ? (co.items || []).length : (co.media || []).length;
+          return {
+            name: co.name, sub: per.name + ' · ' + ty.label + ' · ' + ni + ' items',
+            dotColor: per.color,
+            pick: () => this._addTplToColl(tcp.tpl, co.id),
+            style: { display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 12, border: '1px solid rgba(255,255,255,.08)', cursor: 'pointer', transition: 'border-color .15s, background .15s' },
+            hoverStyle: 'border-color:rgba(124,108,246,.5);background:rgba(124,108,246,.05)'
+          };
+        })
       });
     }
     return out;
