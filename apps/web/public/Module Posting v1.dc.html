@@ -5306,7 +5306,7 @@ class Component extends DCLogic {
       const tpkClose = () => { const n = tpk.added || 0; this.setState({ tplPicker: null }); if (n) this.toastMsg(n + ' template' + (n > 1 ? 's' : '') + ' ajouté' + (n > 1 ? 's' : '')); };
       const tpkAddTpl = id => {
         const t = (s.tpls || []).find(x => x.id === id); if (!t) return;
-        const item = { id: 'i' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), tplId: id, caption: t.caption || (t.layers || []).map(l => l.text || '').filter(Boolean).join(' · ') || t.name, media: (t.media || []).slice(), sound: t.sound || null, added: Date.now(), stats: { posted: 0, impr: 0, eng: 0 } };
+        const item = { id: 'i' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), tplId: id, caption: t.caption || '', firstComment: t.fc || '', media: (t.media || []).slice(), sound: t.sound || null, added: Date.now(), stats: { posted: 0, impr: 0, eng: 0 } };
         this.updColl(tpk.collId, c => ({ ...c, items: [item].concat(c.items) }));
         this.setState(x => ({ tplPicker: { ...x.tplPicker, added: (x.tplPicker.added || 0) + 1 } }));
       };

@@ -1,5 +1,5 @@
 // Scale Lab Service Worker — cache JS/CSS/font assets only
-const CACHE_NAME = 'sl-v12';
+const CACHE_NAME = 'sl-v13';
 
 // Assets to precache on install
 const PRECACHE = [
