@@ -867,7 +867,8 @@ async def get_trending_sounds(db: AsyncSession = Depends(get_db)):
 async def get_liked_sounds(db: AsyncSession = Depends(get_db)):
     """Return all liked sounds (persisted in DB with R2 URLs)."""
     from app.models.posting import Sound
-    stmt = select(Sound).where(Sound.liked == True).order_by(Sound.updated_at.desc())
+    from sqlalchemy import select as sa_select
+    stmt = sa_select(Sound).where(Sound.liked == True).order_by(Sound.updated_at.desc())
     result = await db.execute(stmt)
     return [_sound_to_dict(s) for s in result.scalars().all()]
 
@@ -1040,9 +1041,10 @@ async def _persist_sound_to_r2(sound_id, token: str):
 async def like_sound(ig_id: str, request: Request, db: AsyncSession = Depends(get_db)):
     """Like a sound — persists it in DB and downloads preview/cover to R2."""
     from app.models.posting import Sound
+    from sqlalchemy import select as sa_select
 
     # Find or create
-    stmt = select(Sound).where(Sound.ig_id == ig_id)
+    stmt = sa_select(Sound).where(Sound.ig_id == ig_id)
     result = await db.execute(stmt)
     sound = result.scalar_one_or_none()
 
@@ -1082,8 +1084,9 @@ async def like_sound(ig_id: str, request: Request, db: AsyncSession = Depends(ge
 async def unlike_sound(ig_id: str, db: AsyncSession = Depends(get_db)):
     """Unlike a sound."""
     from app.models.posting import Sound
+    from sqlalchemy import select as sa_select
 
-    stmt = select(Sound).where(Sound.ig_id == ig_id)
+    stmt = sa_select(Sound).where(Sound.ig_id == ig_id)
     result = await db.execute(stmt)
     sound = result.scalar_one_or_none()
 
