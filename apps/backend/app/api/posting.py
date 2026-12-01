@@ -542,6 +542,14 @@ async def publish_now(cid: UUID, db: AsyncSession = Depends(get_db)):
         "phone_id": str(compte.id),
         "username": compte.handle,
     }
+    # Feed session post-publication
+    planning = camp.planning or {}
+    feed_cfg = planning.get("feed")
+    if feed_cfg and isinstance(feed_cfg, dict):
+        values["feed_session"] = True
+        values["feed_duration_min"] = feed_cfg.get("min", 4)
+        values["feed_duration_max"] = feed_cfg.get("max", 6)
+        values["feed_preset_id"] = feed_cfg.get("beh")
     values = {k: v for k, v in values.items() if v is not None}
 
     pub.status = "publishing"
