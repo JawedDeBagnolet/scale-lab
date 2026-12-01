@@ -228,6 +228,94 @@ def _fmt(stats: dict, label: str, keys: list[str] | None = None) -> tuple[bool, 
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+#  POST-PUBLICATION SESSION (shared by ig_post and ig_reel_post)
+# ══════════════════════════════════════════════════════════════════════════════
+
+async def _run_post_pub_session(drv, nav, values, log):
+    """Run a feed/reels session after a successful publication, using full preset config."""
+    import random
+    try:
+        feed_min = values.get("feed_duration_min", 1)
+        feed_max = values.get("feed_duration_max", 3)
+        preset_id = values.get("feed_preset_id")
+        preset_type = "feed"
+        preset_cfg = {}
+        preset_name = "default"
+        if preset_id:
+            from app.db import AsyncSessionLocal
+            from app.models.comportement import Preset
+            async with AsyncSessionLocal() as db:
+                preset = await db.get(Preset, preset_id)
+                if preset:
+                    preset_type = preset.session_type or "feed"
+                    preset_cfg = preset.config or {}
+                    preset_name = preset.name
+
+        # Build session config from full preset
+        p = preset_cfg.get("p", {})
+        session_cfg = {
+            "duration_min": feed_min,
+            "duration_max": feed_max,
+            "_preset_name": preset_name,
+            "_preset_id": preset_id or "",
+            # Probabilites
+            "like_pct": p.get("like", 5) / 100.0,
+            "comment_read_pct": p.get("comment_read", p.get("comment", 3)) / 100.0,
+            "comment_write_pct": p.get("comment_write", 0) / 100.0,
+            "save_pct": p.get("save", 2) / 100.0,
+            "follow_pct": p.get("follow", 0) / 100.0,
+            "visit_profile_pct": p.get("visit_profile", p.get("profile", 3)) / 100.0,
+            "scroll_back_pct": p.get("scroll_back", 5) / 100.0,
+            "pause_long_pct": p.get("pause_long", 8) / 100.0,
+        }
+        # Reels-specific keys
+        if preset_type == "reels":
+            session_cfg["watch_full_pct"] = p.get("watch_full", 30) / 100.0
+            session_cfg["skip_fast_pct"] = p.get("skip_fast", 15) / 100.0
+            session_cfg["go_back_pct"] = p.get("go_back", p.get("scroll_back", 3)) / 100.0
+            session_cfg["not_interested_pct"] = p.get("not_interested", 3) / 100.0
+            session_cfg["repost_pct"] = p.get("repost", 1) / 100.0
+        else:
+            session_cfg["double_tap_like_pct"] = p.get("double_tap", 40) / 100.0
+            session_cfg["hesitate_like_pct"] = p.get("hesitate", 30) / 100.0
+            session_cfg["video_watch_pct"] = p.get("video_watch", 60) / 100.0
+
+        # Pauses from preset
+        pauses = preset_cfg.get("pauses", [])
+        if pauses:
+            pa = pauses[0]
+            session_cfg["pause_long_min"] = pa.get("min", pa[1] if isinstance(pa, list) else 5)
+            session_cfg["pause_long_max"] = pa.get("max", pa[2] if isinstance(pa, list) else 15)
+            pa_prob = pa.get("prob", pa[3] if isinstance(pa, list) else 0.08)
+            session_cfg["pause_long_pct"] = pa_prob if pa_prob <= 1 else pa_prob / 100.0
+
+        # Durations from preset (weighted random pick overrides wizard min/max)
+        durations = preset_cfg.get("durations", [])
+        if durations:
+            weights = [d.get("weight", d[2] if isinstance(d, list) else 1) for d in durations]
+            total_w = sum(weights) or 1
+            r = random.random() * total_w
+            cumul = 0
+            for d, w in zip(durations, weights):
+                cumul += w
+                if r <= cumul:
+                    session_cfg["duration_min"] = d.get("min", d[0] if isinstance(d, list) else feed_min)
+                    session_cfg["duration_max"] = d.get("max", d[1] if isinstance(d, list) else feed_max)
+                    break
+
+        if preset_type == "reels":
+            from app.services.automation.ig_iphone.interact.reels_session import run_reels_session
+            log("\n--- Session reels post-pub (%d-%d min, preset=%s) ---" % (session_cfg["duration_min"], session_cfg["duration_max"], preset_name))
+            await run_reels_session(drv, nav, config=session_cfg, log=log)
+        else:
+            from app.services.automation.ig_iphone.interact.feed_session import run_feed_session
+            log("\n--- Session feed post-pub (%d-%d min, preset=%s) ---" % (session_cfg["duration_min"], session_cfg["duration_max"], preset_name))
+            await run_feed_session(drv, nav, config=session_cfg, log=log)
+    except Exception as e:
+        log("   ⚠ session post-pub echouee: %s" % str(e)[:100])
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 #  INTERACTION SESSIONS
 # ══════════════════════════════════════════════════════════════════════════════
 
@@ -390,39 +478,9 @@ async def _publish_post(drv, nav, sess, values, log):
         except Exception:
             pass
 
-    # Session post-publication (desactive par defaut, active via feed_session=true)
+    # Session post-publication
     if published and values.get("feed_session", False):
-        try:
-            feed_min = values.get("feed_duration_min", 1)
-            feed_max = values.get("feed_duration_max", 3)
-            preset_id = values.get("feed_preset_id")
-
-            # Charger le preset depuis la DB pour connaitre son type et sa config
-            preset_type = "feed"
-            preset_cfg = {}
-            preset_name = "default"
-            if preset_id:
-                from app.db import async_session
-                from app.models.comportement import Preset
-                async with async_session() as db:
-                    preset = await db.get(Preset, preset_id)
-                    if preset:
-                        preset_type = preset.session_type or "feed"
-                        preset_cfg = preset.config or {}
-                        preset_name = preset.name
-
-            like_pct = (preset_cfg.get("p", {}).get("like", 5)) / 100.0
-
-            if preset_type == "reels":
-                from app.services.automation.ig_iphone.interact.reels_session import run_reels_session
-                log("\n--- Session reels post-publication (%d-%d min, preset=%s) ---" % (feed_min, feed_max, preset_name))
-                await run_reels_session(drv, nav, config={"duration_min": feed_min, "duration_max": feed_max, "like_pct": like_pct, "_preset_name": preset_name, "_preset_id": preset_id or ""}, log=log)
-            else:
-                from app.services.automation.ig_iphone.interact.feed_session import run_feed_session
-                log("\n--- Session feed post-publication (%d-%d min, preset=%s) ---" % (feed_min, feed_max, preset_name))
-                await run_feed_session(drv, nav, config={"duration_min": feed_min, "duration_max": feed_max, "like_pct": like_pct, "_preset_name": preset_name, "_preset_id": preset_id or ""}, log=log)
-        except Exception as e:
-            log("   ⚠ session post-pub echouee: %s" % str(e)[:100])
+        await _run_post_pub_session(drv, nav, values, log)
 
     msg = f"Post {'publié' if published else 'échoué'}"
     if caption:
@@ -509,35 +567,9 @@ async def _publish_reel(drv, nav, sess, values, log):
         except Exception:
             pass
 
-    # Session post-publication (desactive par defaut)
+    # Session post-publication
     if published and values.get("feed_session", False):
-        try:
-            feed_min = values.get("feed_duration_min", 1)
-            feed_max = values.get("feed_duration_max", 3)
-            preset_id = values.get("feed_preset_id")
-            preset_type = "feed"
-            preset_cfg = {}
-            preset_name = "default"
-            if preset_id:
-                from app.db import async_session
-                from app.models.comportement import Preset
-                async with async_session() as db:
-                    preset = await db.get(Preset, preset_id)
-                    if preset:
-                        preset_type = preset.session_type or "feed"
-                        preset_cfg = preset.config or {}
-                        preset_name = preset.name
-            like_pct = (preset_cfg.get("p", {}).get("like", 5)) / 100.0
-            if preset_type == "reels":
-                from app.services.automation.ig_iphone.interact.reels_session import run_reels_session
-                log("\n--- Session reels post-reel (%d-%d min, preset=%s) ---" % (feed_min, feed_max, preset_name))
-                await run_reels_session(drv, nav, config={"duration_min": feed_min, "duration_max": feed_max, "like_pct": like_pct, "_preset_name": preset_name}, log=log)
-            else:
-                from app.services.automation.ig_iphone.interact.feed_session import run_feed_session
-                log("\n--- Session feed post-reel (%d-%d min, preset=%s) ---" % (feed_min, feed_max, preset_name))
-                await run_feed_session(drv, nav, config={"duration_min": feed_min, "duration_max": feed_max, "like_pct": like_pct, "_preset_name": preset_name}, log=log)
-        except Exception as e:
-            log("   ⚠ session post-pub echouee: %s" % str(e)[:100])
+        await _run_post_pub_session(drv, nav, values, log)
 
     msg = "Reel publié" if published else "Reel : échec publication"
     if caption and published:
