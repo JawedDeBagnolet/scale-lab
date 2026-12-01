@@ -496,8 +496,9 @@ async def _publish_reel(drv, nav, sess, values, log):
 
     caption = values.get("caption", "")
     audio_query = values.get("audio_query")
+    first_comment = values.get("first_comment")
     username = values.get("username", "")
-    stats = await publish_reel(drv, nav, caption=caption, audio_query=audio_query, username=username, log=log)
+    stats = await publish_reel(drv, nav, caption=caption, audio_query=audio_query, first_comment=first_comment, username=username, log=log)
 
     published = stats.get("published", False)
     if published and pushed:

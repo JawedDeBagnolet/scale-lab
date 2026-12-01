@@ -470,16 +470,19 @@ async def publish_now(cid: UUID, db: AsyncSession = Depends(get_db)):
     already_posted = await get_posted_media_for_account(db, all_media_ids, account_id)
 
     # Pick content
-    media_ids, caption, audio_id = pick_content(coll, camp, account_id, already_posted)
+    media_ids, caption, audio_id, first_comment = pick_content(coll, camp, account_id, already_posted)
     if not media_ids and not caption:
         raise HTTPException(400, "aucun contenu dans la collection")
 
     # Interpolate caption variables
-    if caption and camp.persona_id:
+    if (caption or first_comment) and camp.persona_id:
         from app.models.persona import Persona
         persona = await db.get(Persona, camp.persona_id)
         if persona:
-            caption = interpolate_caption(caption, persona)
+            if caption:
+                caption = interpolate_caption(caption, persona)
+            if first_comment:
+                first_comment = interpolate_caption(first_comment, persona)
 
     # Resolve media URLs
     media_urls = []
@@ -533,6 +536,7 @@ async def publish_now(cid: UUID, db: AsyncSession = Depends(get_db)):
         "media_urls": media_urls if action == "ig_post" else None,
         "media_url": media_urls[0] if action != "ig_post" else None,
         "caption": caption,
+        "first_comment": first_comment or None,
         "market": "FR",
         "phone_id": str(compte.id),
         "username": compte.handle,

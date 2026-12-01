@@ -781,6 +781,7 @@ async def publish_story(driver, navigator, photo_index=0, caption=None,
 
 async def publish_reel(driver, navigator, caption="", video_index=0,
                        audio_query: str | None = None,
+                       first_comment=None,
                        username: str = "",
                        log: Callable = print) -> dict:
     """Publie un reel. Flow complet basé sur le dump de l'arbre UI."""
@@ -880,6 +881,9 @@ async def publish_reel(driver, navigator, caption="", video_index=0,
                 log("   skip Meta One dismiss (elements too far apart: meta_y=%d, fermer_y=%d)" % (meta_y, fermer_y))
         stats["published"] = True
         log("   ✓ reel publie!")
+
+        if first_comment:
+            await _post_first_comment(driver, log, first_comment, username=username)
 
     stats["duration_s"] = round(time.time() - start)
     return stats

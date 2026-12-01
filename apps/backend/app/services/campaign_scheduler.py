@@ -89,15 +89,15 @@ def pick_content(
     campaign: Campagne,
     account_id: str,
     already_posted: list[str] | None = None,
-) -> tuple[list[str], str, str | None]:
-    """Pick random media + caption + audio, avoiding duplicates per account.
+) -> tuple[list[str], str, str | None, str]:
+    """Pick random media + caption + audio + first_comment, avoiding duplicates per account.
 
     Args:
         already_posted: media IDs already posted by this account (from Media.posted_by).
                         Falls back to campaign.published_media if not provided.
 
     Returns:
-        (media_ids, caption_text, audio_id)
+        (media_ids, caption_text, audio_id, first_comment)
     """
     planning = campaign.planning or {}
     no_dup = planning.get("no_duplicate_media", True)
@@ -114,19 +114,20 @@ def pick_content(
         if no_dup and published:
             available_items = [it for it in items if not all(m in published for m in (it.get("media") or []))]
             if not available_items:
-                return [], "", None
+                return [], "", None, ""
         else:
             available_items = items
 
         if not available_items:
-            return [], "", None
+            return [], "", None, ""
 
         # Pick a random item
         item = random.choice(available_items)
         selected_media = item.get("media") or []
         caption_text = item.get("caption") or ""
         audio_id = item.get("sound") or None
-        return selected_media, caption_text, audio_id
+        first_comment = item.get("firstComment") or ""
+        return selected_media, caption_text, audio_id, first_comment
 
     # Standard collection: media_ids + captions lists
     media_ids = collection.media_ids or []
@@ -140,7 +141,7 @@ def pick_content(
         available_media = [m for m in media_ids if m not in published]
         if not available_media:
             # All media exhausted for this account — return empty (caller must skip)
-            return [], "", None
+            return [], "", None, ""
 
     # Random media selection
     post_type = campaign.post_type or collection.post_type or "post"
@@ -163,7 +164,7 @@ def pick_content(
     # Random audio
     audio_id = random.choice(audio) if audio else None
 
-    return selected_media, caption_text, audio_id
+    return selected_media, caption_text, audio_id, ""
 
 
 def track_published_media(campaign: Campagne, account_id: str, media_ids: list[str]):
@@ -423,7 +424,7 @@ async def _tick():
                     already_posted = await get_posted_media_for_account(db, coll.media_ids or [], account_id)
 
                     # Pick content (random, no duplicates)
-                    media_ids, caption, audio_id = pick_content(coll, camp, account_id, already_posted)
+                    media_ids, caption, audio_id, first_comment = pick_content(coll, camp, account_id, already_posted)
 
                     # Interpolate caption variables
                     if caption:
@@ -508,6 +509,7 @@ async def _tick():
                         "media_urls": media_urls if action == "ig_post" else None,
                         "media_url": media_urls[0] if action != "ig_post" else None,
                         "caption": caption,
+                        "first_comment": first_comment or None,
                         "market": "FR",
                         "phone_id": str(compte.id),
                         "username": compte.handle,
