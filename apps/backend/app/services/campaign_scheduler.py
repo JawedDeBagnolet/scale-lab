@@ -510,6 +510,7 @@ async def _tick():
                         "media_url": media_urls[0] if action != "ig_post" else None,
                         "caption": caption,
                         "first_comment": first_comment or None,
+                        "audio_query": audio_id or None,
                         "market": "FR",
                         "phone_id": str(compte.id),
                         "username": compte.handle,
