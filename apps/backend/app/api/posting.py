@@ -532,12 +532,24 @@ async def publish_now(cid: UUID, db: AsyncSession = Depends(get_db)):
     }
     action = action_map.get(post_type, "ig_post")
 
+    # Resolve sound UUID to title for IG search
+    audio_query = None
+    if audio_id:
+        try:
+            from app.models.posting import Sound
+            sound = await db.get(Sound, UUID(audio_id) if isinstance(audio_id, str) else audio_id)
+            if sound:
+                audio_query = sound.ig_id  # IG audio ID for search
+                logger.info("publish-now: resolved sound %s → ig_id=%s (%s)", audio_id, sound.ig_id, sound.title)
+        except Exception:
+            audio_query = audio_id  # fallback to raw value
+
     values = {
         "media_urls": media_urls if action == "ig_post" else None,
         "media_url": media_urls[0] if action != "ig_post" else None,
         "caption": caption,
         "first_comment": first_comment or None,
-        "audio_query": audio_id or None,
+        "audio_query": audio_query,
         "market": "FR",
         "phone_id": str(compte.id),
         "username": compte.handle,
