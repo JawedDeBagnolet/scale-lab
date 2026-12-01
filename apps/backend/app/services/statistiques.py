@@ -1,6 +1,6 @@
 import logging
 from collections.abc import Sequence
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from uuid import UUID
 
 from sqlalchemy import delete, func, select
@@ -400,7 +400,7 @@ async def fetch_account_insights(db: AsyncSession) -> dict:
             pub_q = select(func.count()).where(
                 Publication.compte_id == compte.id,
                 Publication.status == "published",
-                Publication.scheduled_at >= today.isoformat(),
+                Publication.scheduled_at >= datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc),
             )
             pub_result = await db.execute(pub_q)
             parsed["posts_published"] = pub_result.scalar() or 0
