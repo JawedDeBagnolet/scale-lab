@@ -899,6 +899,7 @@ if ('serviceWorker' in navigator) {
   var campaigns   = [];
   var collections = [];
   var proxies     = [];
+  var likedSounds = [];
   var licenses    = [];
   var ocAccounts  = [];
   var alloc       = { on: true, mode: 'fill', at: 80 };
@@ -1133,6 +1134,7 @@ if ('serviceWorker' in navigator) {
     campaigns: campaigns,
     collections: collections,
     proxies: proxies,
+    likedSounds: likedSounds,
     licenses: licenses,
     ocAccounts: ocAccounts,
     api: api,
@@ -1272,6 +1274,18 @@ if ('serviceWorker' in navigator) {
       populate(collections, safe(rawCollections).map(xCollection));
       populate(campaigns,   safe(rawCampagnes).map(xCampaign));
       populate(proxies,     safe(rawProxies).map(xProxy));
+
+      // Liked sounds
+      var rawLikedSounds = apiFetchSync('/posting/sounds/liked');
+      populate(likedSounds, safe(rawLikedSounds).map(function (t) {
+        return {
+          id: t.id, title: t.title, artist: t.artist || '',
+          rank: null, score: t.ofm_score || 0, uses: t.use_count || 0,
+          dur: t.duration_ms ? Math.floor(t.duration_ms / 60000) + ':' + String(Math.floor((t.duration_ms % 60000) / 1000)).padStart(2, '0') : '0:30',
+          cover: t.cover_url || '', preview: t.preview_url || '', added: 0,
+          source: 'liked', liked: true
+        };
+      }));
 
       // Calculer les regles d'attribution iPhone ↔ comptes
       computeDeviceRules();

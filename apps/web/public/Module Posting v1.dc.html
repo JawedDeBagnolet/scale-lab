@@ -2869,10 +2869,10 @@ class Component extends DCLogic {
   _saveLiked(liked) { try { localStorage.setItem('sl_liked_sounds', JSON.stringify(liked)); } catch(e) {} }
   _loadLiked() { try { const raw = localStorage.getItem('sl_liked_sounds'); if (raw) return JSON.parse(raw); } catch(e) {} return null; }
   _saveLikedSounds(sounds) { try { localStorage.setItem('sl_liked_sounds_data', JSON.stringify(sounds)); } catch(e) {} }
-  _loadLikedSounds() { try { const raw = localStorage.getItem('sl_liked_sounds_data'); if (raw) return JSON.parse(raw); } catch(e) {} return []; }
+  _loadLikedSounds() { const SD = window.SCALE_DATA; if (SD && SD._live && SD.likedSounds && SD.likedSounds.length) return SD.likedSounds; try { const raw = localStorage.getItem('sl_liked_sounds_data'); if (raw) return JSON.parse(raw); } catch(e) {} return []; }
   _persistLikedSound(snd, isLiked) {
-    // Quand on like un son (recherche ou trending), sauvegarder ses données pour l'onglet Likés
-    const existing = this._loadLikedSounds();
+    // Quand on like un son: sauvegarder via API (R2 persist) + localStorage cache
+    const existing = this._loadLikedSounds().slice();
     if (isLiked) {
       if (!existing.some(x => x.id === snd.id)) existing.push(snd);
     } else {
@@ -2880,6 +2880,20 @@ class Component extends DCLogic {
       if (idx >= 0) existing.splice(idx, 1);
     }
     this._saveLikedSounds(existing);
+    // API call for persistence + R2 download
+    const SD = window.SCALE_DATA;
+    if (SD && SD._live) {
+      if (isLiked) {
+        const durParts = (snd.dur || '0:0').split(':'); const durMs = (parseInt(durParts[0] || 0) * 60 + parseInt(durParts[1] || 0)) * 1000;
+        SD.apiPost('/posting/sounds/like/' + snd.id, { title: snd.title, artist: snd.artist, cover_url: snd.cover, preview_url: snd.preview, duration_ms: durMs, use_count: snd.uses || 0 });
+        // Update SCALE_DATA.likedSounds
+        if (!SD.likedSounds.some(x => x.id === snd.id)) SD.likedSounds.push(snd);
+      } else {
+        SD.apiDelete('/posting/sounds/like/' + snd.id);
+        const li = SD.likedSounds.findIndex(x => x.id === snd.id);
+        if (li >= 0) SD.likedSounds.splice(li, 1);
+      }
+    }
   }
   migratePost() {
     const s = this.state; const T = t => t === 'post' ? 'car' : t; const M = id => typeof id === 'string' ? id.replace(/-post-/, '-car-') : id;
@@ -2897,9 +2911,12 @@ class Component extends DCLogic {
     }
     if (this.state.groups) { if (!this.state.groups.some(g => g.plat === 'ig')) this.setState(x => ({ groups: x.groups.concat(this.seedIgGroups()) })); return; } this.setState(x => ({ groups: this.seedGroups(), grouping: null, hoverGroup: null, genIds: {}, mPath: x.mPath.slice(0, 2), colls: (x.colls || []).map(c => c.id === 'col3' && !c.media.some(id => String(id).indexOf('grp_') === 0) ? { ...c, media: c.media.concat(['grp_maya1', 'grp_maya2']) } : c) })); }
   migrateLikes() {
-    const saved = this._loadLiked();
-    if (saved) this.setState({ liked: saved });
-    else if (this._isLive()) this.setState({ liked: {} });
+    const saved = this._loadLiked() || {};
+    // Merge liked sounds from API
+    const SD = window.SCALE_DATA;
+    if (SD && SD.likedSounds) SD.likedSounds.forEach(s => { saved[s.id] = true; });
+    this.setState({ liked: saved });
+    if (Object.keys(saved).length) this._saveLiked(saved);
   }
   lib(p, pl, t) { return this.mediaLib().filter(m => m.persona === p && m.plat === pl && m.type === t).map(m => m.id); }
   sounds() {
@@ -2926,7 +2943,14 @@ class Component extends DCLogic {
           }).catch(e => console.warn('[sounds]', e));
         }
       }
-      return this._sLive || [];
+      // Merge liked sounds from API into the list
+      const base = this._sLive || [];
+      const SD = window.SCALE_DATA;
+      if (SD && SD.likedSounds && SD.likedSounds.length) {
+        const ids = new Set(base.map(x => x.id));
+        SD.likedSounds.forEach(x => { if (!ids.has(x.id)) base.push(x); });
+      }
+      return base;
     }
     return this._s || (this._s = [
       ['s1', 'Midnight Drive', 'Nova Lane', 1, 94, 48200, '0:30'], ['s2', 'Soft Focus', 'Aurel', 2, 88, 41900, '0:24'],
