@@ -5256,7 +5256,7 @@ class Component extends DCLogic {
         wzNoDupIcon: { width: 36, height: 36, flex: 'none', borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', color: w.noDup ? '#6ee7c5' : '#cbd5e1', background: w.noDup ? 'rgba(45,212,168,.12)' : 'rgba(148,163,184,.1)', border: '1px solid ' + (w.noDup ? 'rgba(45,212,168,.35)' : 'rgba(148,163,184,.22)') },
         wzNoDupSw: { position: 'relative', width: 38, height: 22, flex: 'none', borderRadius: 99, background: w.noDup ? '#2dd4a8' : 'rgba(255,255,255,.1)', transition: 'background .2s' },
         wzNoDupKnob: { position: 'absolute', top: 3, left: w.noDup ? 19 : 3, width: 16, height: 16, borderRadius: 99, background: '#ffffff', transition: 'left .2s', boxShadow: '0 1px 4px rgba(0,0,0,.4)' },
-        wzF: this.feedUI(w.feedCfg, p => this.setState(x => ({ wiz: { ...x.wiz, feedCfg: { ...this.feedNorm(x.wiz.feedCfg), ...x.wiz.feedCfg, ...p } } }))),
+        wzF: this.feedUI(w.feedCfg, p => this.setState(x => ({ wiz: { ...x.wiz, feedCfg: { ...this.feedNorm(x.wiz.feedCfg), ...x.wiz.feedCfg, ...p } } })), true),
         wzFeedOn: !!w.feed, wzToggleFeed: () => this.wupd({ feed: !w.feed }),
         wzFeedCard: { borderRadius: 16, border: '1px solid ' + (w.feed ? 'rgba(148,163,184,.35)' : 'rgba(255,255,255,.07)'), background: w.feed ? 'rgba(148,163,184,.05)' : 'rgba(255,255,255,.022)', transition: 'border-color .2s, background .2s' },
         wzSw: { position: 'relative', width: 38, height: 22, flex: 'none', borderRadius: 99, background: w.feed ? 'linear-gradient(135deg,#6d5ef0,#4b7bf5)' : 'rgba(255,255,255,.1)', transition: 'background .2s' },
