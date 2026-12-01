@@ -527,7 +527,7 @@ Tri <span style="color:#f2f3fa;font-weight:600">{{ tplSortLabel }}</span><i clas
 <span style="{{ c.stStyle }}"><i class="{{ c.stIcon }}" style="font-size:11px"></i>{{ c.stLabel }}</span>
 <span style="flex:1"></span>
 <sc-if value="{{ c.showActions }}">
-<span onClick="{{ c.pubClick }}" style="{{ c.pubBtnStyle }}" title="{{ c.pubTitle }}"><i class="ph ph-paper-plane-tilt" style="font-size:15px"></i></span>
+<span onClick="{{ c.pubClick }}" style="{{ c.pubBtnStyle }}" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa" title="{{ c.pubTitle }}"><i class="ph ph-paper-plane-tilt" style="font-size:15px"></i></span>
 <span onClick="{{ c.dupClick }}" style="width:32px;height:32px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#aab0c5;border:1px solid rgba(255,255,255,.1);font-size:15px;cursor:pointer" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa" title="Dupliquer"><i class="ph ph-copy"></i></span>
 <span onClick="{{ c.collClick }}" style="width:32px;height:32px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#aab0c5;border:1px solid rgba(255,255,255,.1);font-size:15px;cursor:pointer" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa" title="Ajouter à une collection"><i class="ph ph-stack-plus"></i></span>
 </sc-if>
