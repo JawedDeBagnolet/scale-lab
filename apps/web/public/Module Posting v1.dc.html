@@ -480,7 +480,8 @@ Tri <span style="color:#f2f3fa;font-weight:600">{{ tplSortLabel }}</span><i clas
 </div>
 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(226px,1fr));gap:18px">
 <sc-for list="{{ tplCards }}" as="c" hint-placeholder-count="6">
-<div onClick="{{ c.open }}" style="{{ c.wrap }}" style-hover="border-color:rgba(124,108,246,.4);box-shadow:0 14px 34px rgba(0,0,0,.3)">
+<div style="{{ c.wrap }}" style-hover="border-color:rgba(124,108,246,.4);box-shadow:0 14px 34px rgba(0,0,0,.3)">
+<div onClick="{{ c.open }}" style="cursor:pointer">
 <sc-if value="{{ kill }}"><span style="{{ c.check }}"><sc-if value="{{ c.on }}"><i class="ph ph-check" style="font-size:12px"></i></sc-if></span></sc-if>
 <div style="{{ c.previewWrap }}">
 <sc-if value="{{ c.isReel }}">
@@ -522,6 +523,7 @@ Tri <span style="color:#f2f3fa;font-weight:600">{{ tplSortLabel }}</span><i clas
 <div style="padding:0 4px;display:flex;flex-direction:column;gap:5px;margin-top:-4px">
 <div style="display:flex;align-items:baseline;justify-content:space-between;font-size:11px;color:#8a91a8"><span>Impr. moy.</span><span style="{{ c.gaugeValStyle }}">{{ c.gaugeVal }}</span></div>
 <div style="position:relative;height:6px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,.35)" title="{{ c.gaugeTitle }}"><div style="{{ c.gaugeBar }}"></div></div>
+</div>
 </div>
 <div style="display:flex;align-items:center;gap:6px;padding:10px 4px 0;border-top:1px solid rgba(255,255,255,.06);position:relative">
 <span style="{{ c.stStyle }}"><i class="{{ c.stIcon }}" style="font-size:11px"></i>{{ c.stLabel }}</span>
