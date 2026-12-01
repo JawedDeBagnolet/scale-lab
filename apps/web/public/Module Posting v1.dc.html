@@ -372,6 +372,7 @@ select option { background: #151827; color: #e8eaf3; }
 <span style="font-size:11.5px;color:#8a91a8">{{ k.variant }}</span>
 <span style="font-size:12.5px;font-weight:600;color:#c5c9d8;font-variant-numeric:tabular-nums">{{ k.time }}</span>
 <div><span style="{{ k.stStyle }}"><span style="{{ k.stDot }}"></span>{{ k.stLabel }}</span></div>
+<sc-if value="{{ k.hasStats }}"><div style="display:flex;align-items:center;gap:6px;font-size:11px;font-variant-numeric:tabular-nums;color:#8a91a8"><sc-if value="{{ k.statsViews }}"><span title="Vues"><i class="ph ph-play" style="font-size:10px"></i> {{ k.statsViews }}</span></sc-if><sc-if value="{{ k.statsReach }}"><span title="Comptes uniques"><i class="ph ph-users" style="font-size:10px"></i> {{ k.statsReach }}</span></sc-if><sc-if value="{{ k.statsLikes }}"><span title="Likes"><i class="ph ph-heart" style="font-size:10px"></i> {{ k.statsLikes }}</span></sc-if></div></sc-if>
 </div>
 </sc-for>
 </sc-if>
@@ -3545,8 +3546,9 @@ class Component extends DCLogic {
         kids: kids.map(p => { const a = this.acc(p.acc); const m0 = p.media[0] && this.med(p.media[0]); const sk = stMetaK[p.status]; return {
           click: () => this.openEd('post', p), caption: p.caption, hasErr: !!p.err, err: p.err, logHref: 'Module%20Logs%20v1.dc.html#acc=' + encodeURIComponent(a ? a.username : ''), stopLink: ev => ev.stopPropagation(), username: a.username, ini: this.ini(a.username), avStyle: this.avStyle(per.color, 24, 7),
           variant: p.pick || '', time: this.hm(p.date || p.created), stLabel: sk[0], stStyle: this.badge(sk[1]), stDot: { width: 6, height: 6, borderRadius: 99, background: sk[1] },
+          hasStats: !!(p.views || p.reach), statsViews: p.views ? this.compact(p.views) : '', statsReach: p.reach ? this.compact(p.reach) : '', statsLikes: p.likes ? this.compact(p.likes) : '',
           thumb: { width: 40, height: 50, flex: 'none', borderRadius: 7, background: m0 ? this.mediaBg(m0) : 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.08)' },
-          rowStyle: { display: 'grid', gridTemplateColumns: cols, gap: 20, alignItems: 'center', padding: '9px 18px', cursor: 'pointer', borderTop: '1px solid rgba(255,255,255,.04)', background: 'rgba(8,9,16,.22)' } }; })
+          rowStyle: { display: 'grid', gridTemplateColumns: cols + ' 100px', gap: 20, alignItems: 'center', padding: '9px 18px', cursor: 'pointer', borderTop: '1px solid rgba(255,255,255,.04)', background: 'rgba(8,9,16,.22)' } }; })
       };
     };
     Object.keys(byDay).map(Number).sort((a, b) => b - a).forEach(k => {
