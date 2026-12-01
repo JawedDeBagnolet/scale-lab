@@ -1141,7 +1141,7 @@ class Component extends DCLogic {
         env[activeEnv] = 'active';
         ['web', 'phone'].forEach(k => { if (rnd() < .15) env[k] = 'configured'; });
         const market = rnd() < .08 ? 'UK' : p.market;
-        out.push({ id: 'a' + i, n: i, username: h, platform, market, persona: pid, niche: p.niche, workflow, status, sessions, follows, env, activeEnv });
+        out.push({ id: sa.id || ('a' + i), n: i, username: h, handle: sa.handle || h, platform, market, persona: pid, niche: p.niche, workflow, status, sessions, follows, env, activeEnv });
         i++;
       });
     });
