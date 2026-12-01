@@ -154,6 +154,7 @@ async def _scraper_tick():
                         pk = str(item.get("pk", ""))
                         if not pk:
                             continue
+                        integrity = item.get("integrity_review_decision", "")
                         await _upsert_media_stat(
                             db, compte.id, pk, today,
                             views=item.get("play_count", 0) or 0,
@@ -161,7 +162,14 @@ async def _scraper_tick():
                             comments=item.get("comment_count", 0) or 0,
                             saves=item.get("save_count", 0) or 0,
                             reshares=item.get("reshare_count", 0) or 0,
+                            integrity=integrity or None,
                         )
+                        # Alert on content removal/restriction
+                        if integrity in ("removed", "restricted", "violation"):
+                            logger.warning(
+                                "⚠️ INTEGRITY ALERT: @%s post %s → %s",
+                                compte.handle, pk, integrity,
+                            )
                         total_updated += 1
 
                 except Exception as e:

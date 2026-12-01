@@ -63,4 +63,7 @@ class MediaStat(Base):
     follows: Mapped[int] = mapped_column(Integer, default=0)
     shares: Mapped[int] = mapped_column(Integer, default=0)
 
+    # Content integrity (from feed scraper)
+    integrity: Mapped[str | None] = mapped_column(String(30))  # pending, approved, removed, restricted
+
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))

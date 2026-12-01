@@ -141,6 +141,7 @@ async def list_media_stats(
             "profile_visits": r.profile_visits,
             "follows": r.follows,
             "shares": r.shares,
+            "integrity": r.integrity,
         }
         for r in rows
     ]
