@@ -3,6 +3,7 @@ from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
@@ -36,12 +37,45 @@ async def list_stats(
     return [DailyStatOut.from_model(r) for r in rows]
 
 
-@router.get("/overview", response_model=StatsOverview)
+@router.get("/overview")
 async def get_overview(
-    compte_id: UUID = Query(...),
+    compte_id: UUID | None = Query(None),
     db: AsyncSession = Depends(get_db),
 ):
-    return await service.get_overview(db, compte_id)
+    """Get stats overview. If no compte_id, aggregate from media_stats."""
+    if compte_id:
+        return await service.get_overview(db, compte_id)
+    # Aggregate overview from media_stats (all accounts)
+    from sqlalchemy import func as sqfunc
+    from app.models.statistique import MediaStat, DailyStat
+    from datetime import timedelta
+    today = date.today()
+    thirty_days_ago = today - timedelta(days=30)
+
+    # Latest followers from daily_stats
+    fq = select(sqfunc.sum(DailyStat.followers)).where(
+        DailyStat.date == select(sqfunc.max(DailyStat.date)).scalar_subquery()
+    )
+    fr = await db.execute(fq)
+    total_followers = fr.scalar() or 0
+
+    # Totals from media_stats last 30 days
+    mq = select(
+        sqfunc.sum(MediaStat.reach),
+        sqfunc.sum(MediaStat.likes + MediaStat.comments + MediaStat.saves + MediaStat.shares),
+    ).where(MediaStat.date >= thirty_days_ago)
+    mr = await db.execute(mq)
+    row = mr.one()
+    total_reach = row[0] or 0
+    total_eng = row[1] or 0
+    avg_er = round((total_eng / total_reach * 100) if total_reach else 0, 2)
+
+    return {
+        "total_followers": total_followers,
+        "avg_engagement_rate": avg_er,
+        "total_reach_30d": total_reach,
+        "best_day": None,
+    }
 
 
 @router.post("/bulk", response_model=list[DailyStatOut], status_code=201)

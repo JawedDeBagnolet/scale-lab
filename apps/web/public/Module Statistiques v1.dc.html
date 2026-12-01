@@ -548,9 +548,9 @@ class Component extends DCLogic {
     out.detExtras = DM[4](cA, pA).map(x => ({ label: x[0], v: x[1] }));
     const cur = Array.from({ length: P }, (_, i) => V(this.agg(L0, from + i, from + i + 1)));
     const prv = cmp ? Array.from({ length: P }, (_, i) => V(this.agg(L0, pf + i, pf + i + 1))) : [];
-    const vals = cur.concat(prv); let mx = Math.max(...vals), mn = Math.min(...vals);
+    const vals = cur.concat(prv).filter(v => isFinite(v)); let mx = vals.length ? Math.max(...vals) : 1, mn = vals.length ? Math.min(...vals) : 0;
     if (s.det !== 'followers' && s.det !== 'up' && kind !== 'p') mn = Math.min(0, mn); if (mx === mn) mx = mn + 1; const pad = (mx - mn) * .08; mx += pad; if (mn !== 0) mn -= pad;
-    const H = 180; const X = i => P === 1 ? 500 : i / (P - 1) * 1000, Y = v => H - (v - mn) / (mx - mn) * H;
+    const H = 180; const X = i => P === 1 ? 500 : i / (P - 1) * 1000, Y = v => { const r = H - (v - mn) / (mx - mn) * H; return isFinite(r) ? r : H / 2; };
     out.detD = this.smoothD(cur.map((v, i) => [X(i), Y(v)])); out.detArea = out.detD + 'L1000,' + H + 'L0,' + H + 'Z'; out.detPrevD = prv.length ? this.smoothD(prv.map((v, i) => [X(i), Y(v)])) : ''; out.detHasPrev = !!prv.length;
     out.detY = [0, 1, 2].map(i => { const v = mn + (mx - mn) * (2 - i) / 2; const top = i * 50 + '%'; return { label: kind === 'p' ? this.fP(v, 1) : kind === 'd' ? dec(v) : this.fC(v), labelStyle: { position: 'absolute', right: 0, top, transform: 'translateY(-50%)', fontSize: 11, color: '#6b7289', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }, lineStyle: { position: 'absolute', left: 0, right: 0, top, height: 1, background: i === 2 ? 'rgba(255,255,255,.08)' : 'rgba(255,255,255,.04)' } }; });
     out.detFrom = this.dd(from); out.detTo = this.dd(to - 1);
@@ -643,11 +643,11 @@ class Component extends DCLogic {
     groups.forEach(g => { g.v = Array.from({ length: P }, (_, i) => this.dayVal(g.list, from + i, M)); });
     if (s.split === 'total' && cmp) groups.push({ name: 'Période précédente', color: '#6b7289', dash: true, list: sel, v: Array.from({ length: P }, (_, i) => this.dayVal(sel, pf + i, M)) });
     const hid = s.hidden || {}; const allG = groups; groups = groups.filter(g => !hid[s.split + ':' + g.name]);
-    const all = [].concat(...groups.map(g => g.v)); let mx = all.length ? Math.max(...all) : 1, mn = all.length ? Math.min(...all) : 0;
+    const all = [].concat(...groups.map(g => g.v)).filter(v => isFinite(v)); let mx = all.length ? Math.max(...all) : 1, mn = all.length ? Math.min(...all) : 0;
     const isRate = M === 'er' || M === 'conv'; if (M !== 'followers' && !isRate) mn = Math.min(0, mn); if (isRate) mn = Math.max(0, mn * .85);
     if (mx === mn) mx = mn + 1; const pad = (mx - mn) * .08; mx += pad; if (M === 'followers') mn -= pad;
     const CS = this.props.chartStyle || 'area'; const bars = CS === 'bars'; const XP = i => bars ? (i + .5) / P * 100 : P === 1 ? 50 : i / (P - 1) * 100;
-    const X = i => XP(i) * 10, Y = v => 260 - (v - mn) / (mx - mn) * 260;
+    const X = i => XP(i) * 10, Y = v => { const r = 260 - (v - mn) / (mx - mn) * 260; return isFinite(r) ? r : 130; };
     const fmtV = v => isRate ? this.fP(v, 2) : M === 'net' ? this.sg(v) + this.fN(v) : this.fN(v);
     const solid = groups.filter(g => !g.dash); const bw = 1000 / P * .74 / Math.max(1, solid.length); const base = mn < 0 ? Y(0) : 260;
     out.series = groups.map(g => { const P2 = g.v.map((v, i) => [X(i), Y(v)]); let d;
