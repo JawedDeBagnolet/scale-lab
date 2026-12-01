@@ -286,26 +286,27 @@ async def _add_audio(driver, log, song_query: str) -> bool:
         await _dump_screen(driver, log, "audio_no_confirm_%d" % attempt)
         await asyncio.sleep(1)
 
-    # 6. Page config audio → tap "C'est fait" (reels uniquement)
-    #    Pour les carousels/posts, apres le confirmer on revient directement
-    #    a l'editeur (pas de page config audio). Detecter l'editeur via
-    #    "Suivant" ou "Modifier" pour eviter de taper "Abandonner l'aperçu".
-    for attempt in range(3):
+    # 6. Page config audio → tap "C'est fait" (reels uniquement, en haut a droite)
+    #    Attendre que la page de config audio charge (apres la preview du son)
+    await asyncio.sleep(2.0)
+    for attempt in range(5):
         # Verifier si on est deja revenu sur l'editeur
         suivant_el = await driver.find_element(text="Suivant", clickable=True, refresh=True)
         modifier_el = await driver.find_element(text="Modifier", clickable=True)
         if suivant_el or modifier_el:
             log("   [audio] ✓ son ajoute (retour editeur direct)")
             return True
-        # Sinon chercher "C'est fait" (page config reel) — doit etre y > 100 pour eviter bouton retour
-        fait_els = await driver.find_elements(clickable=True, refresh=True)
-        fait_el = None
-        for e in fait_els:
-            txt = (e.get('text', '') or '').lower()
-            ey = e.get('tap', {}).get('y', 0)
-            if 'est fait' in txt and ey > 100:
-                fait_el = e
-                break
+        # Chercher "C'est fait" exactement (texte exact, pas contains)
+        fait_el = await driver.find_element(text="C'est fait", clickable=True)
+        if not fait_el:
+            # Fallback: chercher avec contains mais exclure les resultats de recherche
+            fait_els = await driver.find_elements(clickable=True)
+            for e in fait_els:
+                txt = (e.get('text', '') or '')
+                # Match exact "C'est fait" seulement, pas "Artiste" ou "Enregistrer"
+                if txt.strip() == "C'est fait":
+                    fait_el = e
+                    break
         if fait_el:
             tap = fait_el.get('tap', {})
             log("   [audio] tap 'C'est fait' (y=%d)" % tap.get('y', 0))
