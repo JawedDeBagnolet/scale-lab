@@ -43,7 +43,7 @@ async def _upsert_media_stat(db, compte_id, media_pk: str, today: date, **kwargs
     update_cols = {k: v for k, v in kwargs.items() if v is not None}
     if update_cols:
         stmt = stmt.on_conflict_do_update(
-            constraint="uq_media_stats_compte_media_date",
+            constraint="media_stats_compte_id_media_pk_date_key",
             set_=update_cols,
         )
     else:
