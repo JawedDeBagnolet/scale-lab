@@ -504,9 +504,17 @@ async def publish_now(cid: UUID, db: AsyncSession = Depends(get_db)):
         post_type = "post"
 
     now = datetime.now(UTC)
+    # Resolve first media UUID for linking publication → collection item
+    first_media_id = None
+    if media_ids:
+        try:
+            first_media_id = UUID(media_ids[0]) if isinstance(media_ids[0], str) else media_ids[0]
+        except Exception:
+            pass
     pub = Publication(
         compte_id=UUID(account_id) if isinstance(account_id, str) else account_id,
         campagne_id=camp.id,
+        media_id=first_media_id,
         caption=caption,
         post_type=post_type,
         media_urls=media_urls,
