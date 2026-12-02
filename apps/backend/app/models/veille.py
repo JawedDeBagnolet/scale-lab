@@ -1,8 +1,8 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, Integer, String, Text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import BigInteger, Boolean, Date, DateTime, Float, Integer, String, Text
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -18,6 +18,13 @@ class VeilleSource(Base):
     plateforme: Mapped[str] = mapped_column(String(10))  # ig, th, x
     niche_id: Mapped[int | None] = mapped_column(Integer)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    user_pk: Mapped[str | None] = mapped_column(String(30))
+    full_name: Mapped[str | None] = mapped_column(String(200))
+    profile_pic_url: Mapped[str | None] = mapped_column(Text)
+    follower_count: Mapped[int | None] = mapped_column(Integer)
+    following_count: Mapped[int | None] = mapped_column(Integer)
+    is_verified: Mapped[bool | None] = mapped_column(Boolean)
+    biography: Mapped[str | None] = mapped_column(Text)
     last_checked: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
@@ -36,10 +43,24 @@ class Inspiration(Base):
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     source_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), index=True)
-    url: Mapped[str] = mapped_column(Text)
-    media_type: Mapped[str] = mapped_column(String(20))  # image, video, reel
+    url: Mapped[str] = mapped_column(Text)  # IG post URL
+    media_type: Mapped[str] = mapped_column(String(20))  # photo, video, reel, carousel
     caption: Mapped[str | None] = mapped_column(Text)
-    engagement: Mapped[int] = mapped_column(Integer, default=0)
+    # IG identifiers
+    media_pk: Mapped[str | None] = mapped_column(String(30), unique=True)
+    shortcode: Mapped[str | None] = mapped_column(String(30))
+    # Stats
+    views: Mapped[int] = mapped_column(Integer, default=0)
+    likes: Mapped[int] = mapped_column(Integer, default=0)
+    comments: Mapped[int] = mapped_column(Integer, default=0)
+    shares: Mapped[int] = mapped_column(Integer, default=0)
+    engagement: Mapped[int] = mapped_column(Integer, default=0)  # kept for compat
+    # Media
+    thumbnail_url: Mapped[str | None] = mapped_column(Text)
+    video_url: Mapped[str | None] = mapped_column(Text)
+    carousel_urls: Mapped[list | None] = mapped_column(JSONB)
+    # Timing
+    taken_at: Mapped[int | None] = mapped_column(BigInteger)  # unix timestamp
     saved_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )

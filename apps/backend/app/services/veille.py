@@ -201,6 +201,227 @@ async def delete_album(db: AsyncSession, album: Album) -> None:
     await db.commit()
 
 
+# --- Scan (IG) --------------------------------------------------------------
+
+async def run_scan(
+    db: AsyncSession,
+    seeds: list[str],
+    period: int = 7,
+    per_source: int = 12,
+) -> dict:
+    """Scan IG accounts: resolve usernames, fetch feeds, upsert sources + inspirations."""
+    import asyncio
+    import logging
+    import time
+    from datetime import datetime, timezone
+
+    from app.services.ig_api_scraper import IGScraperClient
+
+    logger = logging.getLogger("veille.scan")
+
+    client = await IGScraperClient.from_db(db)
+    if not client:
+        return {"sources_created": 0, "sources_updated": 0, "posts_found": 0, "posts_new": 0, "errors": ["Aucun compte scraper disponible"]}
+
+    cutoff = int(time.time()) - period * 86400
+    sources_created = 0
+    sources_updated = 0
+    posts_found = 0
+    posts_new = 0
+    errors = []
+
+    for username in seeds:
+        username = username.strip().lower().replace("@", "")
+        if not username:
+            continue
+
+        try:
+            # 1. Resolve username → pk via search
+            results = await client.search_users(username, count=1)
+            user = None
+            for r in results:
+                if r.get("username", "").lower() == username:
+                    user = r
+                    break
+            if not user and results:
+                user = results[0]
+            if not user:
+                errors.append(f"@{username}: compte introuvable")
+                continue
+
+            user_pk = str(user.get("pk", user.get("id", "")))
+            if not user_pk:
+                errors.append(f"@{username}: pas de pk")
+                continue
+
+            # 2. Upsert VeilleSource
+            q = select(VeilleSource).where(
+                VeilleSource.handle == username,
+                VeilleSource.plateforme == "ig",
+            )
+            existing = (await db.execute(q)).scalar_one_or_none()
+
+            if existing:
+                existing.user_pk = user_pk
+                existing.full_name = user.get("full_name", "")
+                existing.profile_pic_url = user.get("profile_pic_url", "")
+                existing.follower_count = user.get("follower_count", 0)
+                existing.following_count = user.get("following_count", 0)
+                existing.is_verified = user.get("is_verified", False)
+                existing.last_checked = datetime.now(timezone.utc)
+                existing.active = True
+                source = existing
+                sources_updated += 1
+            else:
+                source = VeilleSource(
+                    handle=username,
+                    plateforme="ig",
+                    user_pk=user_pk,
+                    full_name=user.get("full_name", ""),
+                    profile_pic_url=user.get("profile_pic_url", ""),
+                    follower_count=user.get("follower_count", 0),
+                    following_count=user.get("following_count", 0),
+                    is_verified=user.get("is_verified", False),
+                    last_checked=datetime.now(timezone.utc),
+                    active=True,
+                )
+                db.add(source)
+                sources_created += 1
+
+            await db.flush()  # get source.id
+
+            # 3. Fetch feed
+            from app.services.ig_api import IGApiClient
+            # Build an IGApiClient using the scraper's session for feed fetching
+            feed_client = IGApiClient(
+                authorization=client.authorization,
+                mid=client.mid,
+                ig_did=client.ig_did,
+                ds_user_id=client.ds_user_id,
+                user_agent=client.user_agent,
+                www_claim=client.www_claim,
+                extra_headers=client.extra_headers,
+                proxy_url=client.proxy_url,
+            )
+
+            all_items = []
+            max_id = None
+            pages = max(1, per_source // 12)
+            for page in range(pages):
+                params = {"count": 12}
+                if max_id:
+                    params["max_id"] = max_id
+                try:
+                    raw = await feed_client._get(f"/api/v1/feed/user/{user_pk}/", params)
+                except Exception as e:
+                    logger.warning("veille scan: feed error @%s page %d: %s", username, page, str(e)[:80])
+                    break
+                items = raw.get("items", [])
+                all_items.extend(items)
+                if not raw.get("more_available") or not items:
+                    break
+                max_id = raw.get("next_max_id")
+                await asyncio.sleep(1)
+
+            # 4. Create Inspirations for posts within period
+            # Get existing media_pks for this source to avoid duplicates
+            existing_pks_q = select(Inspiration.media_pk).where(
+                Inspiration.source_id == source.id
+            )
+            existing_pks_r = await db.execute(existing_pks_q)
+            existing_pks = {str(r) for r in existing_pks_r.scalars().all() if r}
+
+            media_type_map = {1: "photo", 2: "video", 8: "carousel"}
+
+            for item in all_items:
+                pk = str(item.get("pk", ""))
+                taken_at = item.get("taken_at", 0)
+                if not pk or taken_at < cutoff:
+                    continue
+
+                posts_found += 1
+
+                if pk in existing_pks:
+                    # Update stats on existing inspiration
+                    upd_q = select(Inspiration).where(Inspiration.media_pk == pk)
+                    upd_r = await db.execute(upd_q)
+                    existing_insp = upd_r.scalar_one_or_none()
+                    if existing_insp:
+                        existing_insp.views = item.get("play_count", 0) or 0
+                        existing_insp.likes = item.get("like_count", 0) or 0
+                        existing_insp.comments = item.get("comment_count", 0) or 0
+                        existing_insp.shares = item.get("reshare_count", 0) or 0
+                    continue
+
+                # Build media data
+                code = item.get("code", "")
+                caption_obj = item.get("caption") or {}
+                caption_text = caption_obj.get("text", "") if isinstance(caption_obj, dict) else ""
+                mt = media_type_map.get(item.get("media_type"), "photo")
+                # Reel detection
+                if item.get("play_count") is not None and mt == "video":
+                    mt = "reel"
+
+                # Thumbnail
+                thumb = ""
+                candidates = item.get("image_versions2", {}).get("candidates", [])
+                if candidates:
+                    thumb = candidates[0].get("url", "")
+
+                # Video URL
+                vid_url = None
+                if item.get("video_versions"):
+                    vid_url = item["video_versions"][0].get("url")
+
+                # Carousel
+                carousel = None
+                if item.get("carousel_media"):
+                    carousel = []
+                    for c in item["carousel_media"]:
+                        c_cand = c.get("image_versions2", {}).get("candidates", [])
+                        if c_cand:
+                            carousel.append(c_cand[0].get("url", ""))
+
+                url = f"https://www.instagram.com/reel/{code}/" if mt in ("reel", "video") else f"https://www.instagram.com/p/{code}/"
+
+                insp = Inspiration(
+                    source_id=source.id,
+                    url=url,
+                    media_type=mt,
+                    caption=caption_text,
+                    media_pk=pk,
+                    shortcode=code,
+                    views=item.get("play_count", 0) or 0,
+                    likes=item.get("like_count", 0) or 0,
+                    comments=item.get("comment_count", 0) or 0,
+                    shares=item.get("reshare_count", 0) or 0,
+                    engagement=item.get("like_count", 0) or 0,
+                    thumbnail_url=thumb,
+                    video_url=vid_url,
+                    carousel_urls=carousel,
+                    taken_at=taken_at,
+                    status="new",
+                )
+                db.add(insp)
+                posts_new += 1
+
+            logger.info("veille scan: @%s → %d posts found, %d new", username, posts_found, posts_new)
+            await asyncio.sleep(2)  # delay between accounts
+
+        except Exception as e:
+            logger.error("veille scan: @%s error: %s", username, str(e)[:120])
+            errors.append(f"@{username}: {str(e)[:80]}")
+
+    await db.commit()
+    return {
+        "sources_created": sources_created,
+        "sources_updated": sources_updated,
+        "posts_found": posts_found,
+        "posts_new": posts_new,
+        "errors": errors,
+    }
+
+
 # --- Overview ---------------------------------------------------------------
 
 async def get_overview(db: AsyncSession) -> VeilleOverview:

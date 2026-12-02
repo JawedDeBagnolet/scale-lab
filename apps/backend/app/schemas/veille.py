@@ -26,6 +26,13 @@ class VeilleSourceUpdate(BaseModel):
 
 class VeilleSourceOut(VeilleSourceBase):
     id: UUID
+    user_pk: str | None = None
+    full_name: str | None = None
+    profile_pic_url: str | None = None
+    follower_count: int | None = None
+    following_count: int | None = None
+    is_verified: bool | None = None
+    biography: str | None = None
     last_checked: datetime | None = None
     created_at: datetime
     updated_at: datetime
@@ -39,7 +46,17 @@ class InspirationBase(BaseModel):
     url: str
     media_type: str
     caption: str | None = None
+    media_pk: str | None = None
+    shortcode: str | None = None
+    views: int = 0
+    likes: int = 0
+    comments: int = 0
+    shares: int = 0
     engagement: int = 0
+    thumbnail_url: str | None = None
+    video_url: str | None = None
+    carousel_urls: list[str] | None = None
+    taken_at: int | None = None
     status: str = "new"
 
 
@@ -47,6 +64,10 @@ class InspirationUpdate(BaseModel):
     status: str | None = None
     caption: str | None = None
     engagement: int | None = None
+    views: int | None = None
+    likes: int | None = None
+    comments: int | None = None
+    shares: int | None = None
 
 
 class InspirationOut(InspirationBase):
@@ -125,6 +146,22 @@ class AlbumOut(AlbumBase):
     created_at: datetime
     updated_at: datetime
     model_config = {"from_attributes": True}
+
+
+# --- Scan -------------------------------------------------------------------
+
+class ScanRequest(BaseModel):
+    seeds: list[str]  # IG usernames
+    period: int = 7  # days — only fetch posts from the last N days
+    per_source: int = 12  # max posts per source
+
+
+class ScanResult(BaseModel):
+    sources_created: int
+    sources_updated: int
+    posts_found: int
+    posts_new: int
+    errors: list[str] = []
 
 
 # --- Overview ---------------------------------------------------------------

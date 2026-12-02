@@ -12,6 +12,8 @@ from app.schemas.veille import (
     FavoriteOut,
     InspirationOut,
     InspirationUpdate,
+    ScanRequest,
+    ScanResult,
     SnipeCreate,
     SnipeOut,
     SnipeUpdate,
@@ -23,6 +25,20 @@ from app.schemas.veille import (
 from app.services import veille as service
 
 router = APIRouter()
+
+
+# --- Scan -------------------------------------------------------------------
+
+@router.post("/scan", response_model=ScanResult)
+async def scan(data: ScanRequest, db: AsyncSession = Depends(get_db)):
+    """Launch a veille scan: fetch IG feeds for the given usernames."""
+    result = await service.run_scan(
+        db,
+        seeds=data.seeds,
+        period=data.period,
+        per_source=data.per_source,
+    )
+    return ScanResult(**result)
 
 
 # --- Overview ---------------------------------------------------------------
