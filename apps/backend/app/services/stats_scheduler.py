@@ -27,6 +27,26 @@ INSIGHTS_INTERVAL = 24 * 60 * 60  # 24 hours
 INSIGHTS_INITIAL_DELAY = 60  # 1 min after startup
 
 
+async def _attach_proxy(client: IGApiClient, account_id: str, country: str = "FR"):
+    """Attach Scrapigo proxy to an IGApiClient instance."""
+    try:
+        from app.services.scrapigo import get_scrapigo_client
+        scrapigo = await get_scrapigo_client()
+        if scrapigo:
+            proxy = await scrapigo.get_proxy_for_account(
+                account_id=account_id,
+                country=country,
+                ttl_minutes=120,
+            )
+            if proxy:
+                client.proxy_url = proxy.url
+                return True
+        logger.warning("stats scheduler: Scrapigo non configuré, requêtes sans proxy")
+    except Exception as e:
+        logger.warning("stats scheduler: proxy error: %s", str(e)[:80])
+    return False
+
+
 # ---------------------------------------------------------------------------
 #  Helpers
 # ---------------------------------------------------------------------------
@@ -92,12 +112,15 @@ async def _scraper_tick():
             logger.info("stats scraper: no posting accounts to monitor")
             return
 
-        # Round-robin: assign posting accounts to scrapers
+        # Round-robin: assign posting accounts to scrapers (with Scrapigo proxy)
         scraper_clients = []
         for s in scrapers:
             sd = s.session_data or {}
             if sd.get("authorization") or sd.get("sessionid"):
-                scraper_clients.append((s, IGApiClient._from_session(sd)))
+                client = IGApiClient._from_session(sd)
+                env = s.env or {}
+                await _attach_proxy(client, str(s.id), env.get("proxy_country", "FR"))
+                scraper_clients.append((s, client))
 
         if not scraper_clients:
             logger.warning("stats scraper: no scraper with valid session")
@@ -210,6 +233,7 @@ async def _scraper_tick():
                                         matched += 1
                                         break
                             if matched:
+                                await db.flush()  # ensure platform_post_id changes hit DB
                                 logger.info("stats scraper: matched %d publications → IG posts for @%s", matched, compte.handle)
                     except Exception as e:
                         logger.warning("stats scraper: match error @%s: %s", compte.handle, str(e)[:80])
@@ -273,6 +297,8 @@ async def _insights_tick():
                 continue
 
             client = IGApiClient._from_session(sd)
+            env = compte.env or {}
+            await _attach_proxy(client, str(compte.id), env.get("proxy_country", "FR"))
 
             try:
                 # ── Account-level insights ──
