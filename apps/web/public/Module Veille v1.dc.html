@@ -1145,7 +1145,7 @@ class Component extends DCLogic {
       mosaic: md ? { position: 'relative', aspectRatio: '4/5', background: tileBg(md, 0), borderRadius: '16px 16px 0 0', overflow: 'hidden' } : {},
       quote: { display: 'flex', flexDirection: 'column', gap: 14, padding: '16px 16px 18px', minHeight: 190, justifyContent: 'space-between', borderRadius: '16px 16px 0 0', background: 'radial-gradient(120% 90% at 0% 0%,hsl(' + a.hue + ' 50% 40% / .22),transparent 60%)' },
       score: sc, scoreStyle: this.scoreStyle(sc), perf: '×' + p.perf.toFixed(1).replace('.', ',') + ' vs moy.', perfStyle: this.perfStyle(p.perf),
-      coefLabel: s.coef === 'eng' ? 'Engagement ' + this.pct(m.eng) : 'Replies / ' + this.repBase(p) + ' ' + this.pct(m.rep), isNew: p.isNew, link: this.PL[pl][2] + a.u, ...ig,
+      coefLabel: s.coef === 'eng' ? 'Engagement ' + this.pct(m.eng) : 'Replies / ' + this.repBase(p) + ' ' + this.pct(m.rep), isNew: p.isNew, link: p.url || (this.PL[pl][2] + a.u), profileLink: this.PL[pl][2] + a.u, ...ig,
       starIcon: p.fav ? 'ph-fill ph-star' : 'ph ph-star', favTitle: p.fav ? 'Retirer des favoris' : 'Ajouter aux favoris',
       starStyle: { width: 30, height: 30, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: p.fav ? '#f5c77e' : '#8a91a8', background: p.fav ? 'rgba(245,176,76,.12)' : 'transparent', border: '1px solid ' + (p.fav ? 'rgba(245,176,76,.4)' : 'transparent') },
       toggleFav: e => { if (e) e.stopPropagation(); this.toggleFav(p.id); }, stop: e => e.stopPropagation(), open: () => this.setState({ postView: p.id, menu: null, pvMedia: 0 }),

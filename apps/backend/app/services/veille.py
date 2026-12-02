@@ -254,6 +254,14 @@ async def run_scan(
                 errors.append(f"@{username}: pas de pk")
                 continue
 
+            # Fetch full user info (profile pic, followers, bio, etc.)
+            try:
+                full_info = await client.get_user_info(user_pk)
+                if full_info:
+                    user = {**user, **full_info}  # merge: full_info overrides search data
+            except Exception as e:
+                logger.warning("veille scan: get_user_info failed for @%s: %s", username, str(e)[:80])
+
             # 2. Upsert VeilleSource
             q = select(VeilleSource).where(
                 VeilleSource.handle == username,
@@ -261,13 +269,16 @@ async def run_scan(
             )
             existing = (await db.execute(q)).scalar_one_or_none()
 
+            profile_pic = user.get("hd_profile_pic_url") or user.get("profile_pic_url", "")
+
             if existing:
                 existing.user_pk = user_pk
                 existing.full_name = user.get("full_name", "")
-                existing.profile_pic_url = user.get("profile_pic_url", "")
+                existing.profile_pic_url = profile_pic
                 existing.follower_count = user.get("follower_count", 0)
                 existing.following_count = user.get("following_count", 0)
                 existing.is_verified = user.get("is_verified", False)
+                existing.biography = user.get("biography", "")
                 existing.last_checked = datetime.now(timezone.utc)
                 existing.active = True
                 source = existing
@@ -278,10 +289,11 @@ async def run_scan(
                     plateforme="ig",
                     user_pk=user_pk,
                     full_name=user.get("full_name", ""),
-                    profile_pic_url=user.get("profile_pic_url", ""),
+                    profile_pic_url=profile_pic,
                     follower_count=user.get("follower_count", 0),
                     following_count=user.get("following_count", 0),
                     is_verified=user.get("is_verified", False),
+                    biography=user.get("biography", ""),
                     last_checked=datetime.now(timezone.utc),
                     active=True,
                 )
