@@ -396,6 +396,15 @@ async def run_scan(
 
                 url = f"https://www.instagram.com/reel/{code}/" if mt in ("reel", "video") else f"https://www.instagram.com/p/{code}/"
 
+                # Extract audio_cluster_id (non-original sounds only)
+                _cm = item.get("clips_metadata") or {}
+                _mi = _cm.get("music_info") or {}
+                _ma = _mi.get("music_asset_info") or {}
+                _oc = _cm.get("original_sound_info") or {}
+                _audio_id = str(_ma.get("audio_cluster_id", "")) if _ma.get("audio_cluster_id") else None
+                if _oc.get("original_audio_title"):
+                    _audio_id = None  # skip original sounds
+
                 insp = Inspiration(
                     source_id=source.id,
                     url=url,
@@ -412,10 +421,48 @@ async def run_scan(
                     video_url=vid_url,
                     carousel_urls=carousel,
                     taken_at=taken_at,
+                    audio_cluster_id=_audio_id,
                     status="new",
                 )
                 db.add(insp)
                 posts_new += 1
+
+                # 5. Extract audio → upsert into sounds table (OFM trending)
+                try:
+                    cm = item.get("clips_metadata") or {}
+                    mi = cm.get("music_info") or {}
+                    ma = mi.get("music_asset_info") or {}
+                    oc = cm.get("original_sound_info") or {}
+                    audio_id = str(ma.get("audio_cluster_id", ""))
+                    is_original = bool(oc.get("original_audio_title"))
+
+                    if audio_id and not is_original:
+                        from app.models.posting import Sound
+                        existing_sound_q = select(Sound).where(Sound.ig_id == audio_id)
+                        existing_sound_r = await db.execute(existing_sound_q)
+                        existing_sound = existing_sound_r.scalar_one_or_none()
+
+                        if existing_sound:
+                            # Increment OFM score (each new post using this sound = +1)
+                            existing_sound.ofm_score = (existing_sound.ofm_score or 0) + 1
+                            # Update use_count if we have better data
+                            if ma.get("formatted_clips_media_count"):
+                                pass  # don't override — we'd need a separate API call
+                        else:
+                            sound = Sound(
+                                ig_id=audio_id,
+                                title=ma.get("title", ""),
+                                artist=ma.get("display_artist", ""),
+                                cover_url=ma.get("cover_artwork_uri") or ma.get("cover_artwork_thumbnail_uri", ""),
+                                preview_url=ma.get("fast_start_progressive_download_url") or ma.get("progressive_download_url", ""),
+                                duration_ms=ma.get("duration_in_ms", 0),
+                                use_count=0,  # will be fetched separately
+                                ofm_score=1,
+                                source="veille",
+                            )
+                            db.add(sound)
+                except Exception as e:
+                    pass  # don't fail the scan for audio extraction errors
 
             logger.info("veille scan: @%s → %d posts found, %d new", username, posts_found, posts_new)
             await asyncio.sleep(2)  # delay between accounts

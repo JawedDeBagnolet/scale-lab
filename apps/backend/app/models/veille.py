@@ -55,6 +55,8 @@ class Inspiration(Base):
     comments: Mapped[int] = mapped_column(Integer, default=0)
     shares: Mapped[int] = mapped_column(Integer, default=0)
     engagement: Mapped[int] = mapped_column(Integer, default=0)  # kept for compat
+    # Audio
+    audio_cluster_id: Mapped[str | None] = mapped_column(String(30))
     # Media
     thumbnail_url: Mapped[str | None] = mapped_column(Text)
     video_url: Mapped[str | None] = mapped_column(Text)
