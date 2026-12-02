@@ -353,6 +353,39 @@ async def run_scan(
 
                 posts_found += 1
 
+                # Extract audio for OFM trending (runs for all posts, new or existing)
+                try:
+                    _cm = item.get("clips_metadata") or {}
+                    _mi = _cm.get("music_info") or {}
+                    _ma = _mi.get("music_asset_info") or {}
+                    _oc = _cm.get("original_sound_info") or {}
+                    _audio_id = str(_ma.get("audio_cluster_id", "")) if _ma.get("audio_cluster_id") else None
+                    _is_original = bool(_oc.get("original_audio_title"))
+
+                    if _audio_id and not _is_original:
+                        from app.models.posting import Sound
+                        existing_sound_q = select(Sound).where(Sound.ig_id == _audio_id)
+                        existing_sound_r = await db.execute(existing_sound_q)
+                        existing_sound = existing_sound_r.scalar_one_or_none()
+
+                        if existing_sound:
+                            existing_sound.ofm_score = (existing_sound.ofm_score or 0) + 1
+                        else:
+                            sound = Sound(
+                                ig_id=_audio_id,
+                                title=_ma.get("title", ""),
+                                artist=_ma.get("display_artist", ""),
+                                cover_url=_ma.get("cover_artwork_uri") or _ma.get("cover_artwork_thumbnail_uri", ""),
+                                preview_url=_ma.get("fast_start_progressive_download_url") or _ma.get("progressive_download_url", ""),
+                                duration_ms=_ma.get("duration_in_ms", 0),
+                                use_count=0,
+                                ofm_score=1,
+                                source="veille",
+                            )
+                            db.add(sound)
+                except Exception:
+                    pass  # don't fail scan for audio errors
+
                 if pk in existing_pks:
                     # Update stats on existing inspiration
                     upd_q = select(Inspiration).where(Inspiration.media_pk == pk)
@@ -426,43 +459,6 @@ async def run_scan(
                 )
                 db.add(insp)
                 posts_new += 1
-
-                # 5. Extract audio → upsert into sounds table (OFM trending)
-                try:
-                    cm = item.get("clips_metadata") or {}
-                    mi = cm.get("music_info") or {}
-                    ma = mi.get("music_asset_info") or {}
-                    oc = cm.get("original_sound_info") or {}
-                    audio_id = str(ma.get("audio_cluster_id", ""))
-                    is_original = bool(oc.get("original_audio_title"))
-
-                    if audio_id and not is_original:
-                        from app.models.posting import Sound
-                        existing_sound_q = select(Sound).where(Sound.ig_id == audio_id)
-                        existing_sound_r = await db.execute(existing_sound_q)
-                        existing_sound = existing_sound_r.scalar_one_or_none()
-
-                        if existing_sound:
-                            # Increment OFM score (each new post using this sound = +1)
-                            existing_sound.ofm_score = (existing_sound.ofm_score or 0) + 1
-                            # Update use_count if we have better data
-                            if ma.get("formatted_clips_media_count"):
-                                pass  # don't override — we'd need a separate API call
-                        else:
-                            sound = Sound(
-                                ig_id=audio_id,
-                                title=ma.get("title", ""),
-                                artist=ma.get("display_artist", ""),
-                                cover_url=ma.get("cover_artwork_uri") or ma.get("cover_artwork_thumbnail_uri", ""),
-                                preview_url=ma.get("fast_start_progressive_download_url") or ma.get("progressive_download_url", ""),
-                                duration_ms=ma.get("duration_in_ms", 0),
-                                use_count=0,  # will be fetched separately
-                                ofm_score=1,
-                                source="veille",
-                            )
-                            db.add(sound)
-                except Exception as e:
-                    pass  # don't fail the scan for audio extraction errors
 
             logger.info("veille scan: @%s → %d posts found, %d new", username, posts_found, posts_new)
             await asyncio.sleep(2)  # delay between accounts
