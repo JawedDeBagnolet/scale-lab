@@ -3,6 +3,7 @@ import logging
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
@@ -598,6 +599,38 @@ async def publish_now(cid: UUID, db: AsyncSession = Depends(get_db)):
 
     logger.info("publish-now campaign %s: pub %s for @%s", camp.name, pub.id, compte.handle)
     return {"ok": True, "pub_id": str(pub.id), "account": compte.handle}
+
+
+# --- Backfill media_id on existing publications ------------------------------
+
+@router.post("/publications/backfill-media-id")
+async def backfill_media_id(db: AsyncSession = Depends(get_db)):
+    """One-time backfill: set media_id on publications that have media_urls but no media_id."""
+    from app.models.posting import Publication, Media
+
+    # Find publications with media_urls but no media_id
+    q = select(Publication).where(
+        Publication.media_id.is_(None),
+        Publication.media_urls.isnot(None),
+    )
+    result = await db.execute(q)
+    pubs = result.scalars().all()
+
+    updated = 0
+    for pub in pubs:
+        urls = pub.media_urls or []
+        if not urls:
+            continue
+        # Find Media record matching the first URL
+        mq = select(Media).where(Media.url == urls[0]).limit(1)
+        mr = await db.execute(mq)
+        media = mr.scalar_one_or_none()
+        if media:
+            pub.media_id = media.id
+            updated += 1
+
+    await db.commit()
+    return {"ok": True, "total": len(pubs), "updated": updated}
 
 
 # --- Publications -------------------------------------------------------------
