@@ -435,7 +435,9 @@ select option { background: #151827; color: #e8eaf3; }
 </div>
 </sc-if>
 
-<sc-if value="{{ hasToast }}"><div style="position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:120;display:flex;align-items:center;gap:9px;padding:11px 16px;border-radius:12px;background:rgba(20,23,38,.92);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.12);box-shadow:0 14px 36px rgba(0,0,0,.45);font-size:12.5px;color:#e8eaf3"><i class="ph ph-check-circle" style="font-size:16px;color:#2dd4a8"></i>{{ toast }}</div></sc-if>
+<!-- end main flex container for modals to escape overflow:hidden -->
+</div>
+<sc-if value="{{ hasToast }}"><div style="position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:9120;display:flex;align-items:center;gap:9px;padding:11px 16px;border-radius:12px;background:rgba(20,23,38,.92);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.12);box-shadow:0 14px 36px rgba(0,0,0,.45);font-size:12.5px;color:#e8eaf3"><i class="ph ph-check-circle" style="font-size:16px;color:#2dd4a8"></i>{{ toast }}</div></sc-if>
 
 <sc-if value="{{ pvOpen }}">
 <div onClick="{{ pvClose }}" style="{{ ov60 }}">
@@ -864,7 +866,6 @@ select option { background: #151827; color: #e8eaf3; }
 </sc-if></div>
 
 </div>
-</div>
 <div onClick="{{ scrollTop }}" title="Revenir en haut" style="{{ topBtnStyle }}" style-hover="background:rgba(124,108,246,.28);color:#ffffff;border-color:rgba(124,108,246,.6)"><i class="ph ph-arrow-up" style="font-size:17px"></i></div>
 </div>
 </x-dc>
@@ -1113,7 +1114,7 @@ class Component extends DCLogic {
       onMainScroll: e => { const up = e.currentTarget.scrollTop > 280; if (up !== !!this.state.showTop) this.setState({ showTop: up }); },
       scrollTop: () => { const el = this._mainRef && this._mainRef.current; if (el) el.scrollTo({ top: 0, behavior: 'smooth' }); },
       topBtnStyle: { position: 'absolute', right: 28, bottom: 28, zIndex: 30, width: 42, height: 42, borderRadius: 99, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#cfd3ff', background: 'rgba(20,23,38,.72)', backdropFilter: 'blur(10px)', border: '1px solid rgba(255,255,255,.1)', boxShadow: '0 8px 24px rgba(0,0,0,.4)', transition: 'opacity .2s, transform .2s', opacity: s.showTop ? 1 : 0, transform: s.showTop ? 'none' : 'translateY(10px)', pointerEvents: s.showTop ? 'auto' : 'none' },
-      navStyle: { position: 'relative', zIndex: 1, width: s.navCollapsed ? 64 : 210, flex: 'none', display: 'flex', flexDirection: 'column', padding: '18px 12px 12px', background: 'rgba(255,255,255,.015)', borderRight: '1px solid rgba(255,255,255,.06)', transition: 'width .2s ease', overflow: 'hidden', isolation: 'isolate' },
+      navStyle: { position: 'relative', width: s.navCollapsed ? 64 : 210, flex: 'none', display: 'flex', flexDirection: 'column', padding: '18px 12px 12px', background: 'rgba(255,255,255,.015)', borderRight: '1px solid rgba(255,255,255,.06)', transition: 'width .2s ease', overflow: 'hidden' },
       brandRow: { flex: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10, padding: '0 6px', marginBottom: 22 },
       navItem: { display: 'flex', alignItems: 'center', justifyContent: s.navCollapsed ? 'center' : 'flex-start', gap: 10, height: 34, padding: s.navCollapsed ? 0 : '0 10px', borderRadius: 10, color: '#8a91a8', cursor: 'pointer' },
       navItemActive: { display: 'flex', alignItems: 'center', justifyContent: s.navCollapsed ? 'center' : 'flex-start', gap: 10, height: 34, padding: s.navCollapsed ? 0 : '0 10px', borderRadius: 10, cursor: 'pointer', background: 'linear-gradient(135deg,#6d5ef0,#4b7bf5)', color: '#ffffff', boxShadow: '0 4px 18px rgba(99,102,241,.35)' },
