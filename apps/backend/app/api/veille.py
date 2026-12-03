@@ -27,6 +27,32 @@ from app.services import veille as service
 router = APIRouter()
 
 
+# --- IG Search (autocomplete) -----------------------------------------------
+
+@router.get("/ig-search")
+async def ig_search(q: str = Query(..., min_length=2), db: AsyncSession = Depends(get_db)):
+    """Search IG users for autocomplete (via private API + proxy)."""
+    from app.services.ig_api_scraper import IGScraperClient
+    client = await IGScraperClient.from_db(db)
+    if not client:
+        return []
+    try:
+        results = await client.search_users(q.strip(), count=8)
+        return [
+            {
+                "username": u.get("username", ""),
+                "full_name": u.get("full_name", ""),
+                "pic": u.get("profile_pic_url", ""),
+                "followers": u.get("follower_count", 0),
+                "verified": u.get("is_verified", False),
+                "private": u.get("is_private", False),
+            }
+            for u in results[:8]
+        ]
+    except Exception:
+        return []
+
+
 # --- Auto Config ------------------------------------------------------------
 
 @router.get("/auto-config")
