@@ -27,6 +27,32 @@ from app.services import veille as service
 router = APIRouter()
 
 
+# --- Auto Config ------------------------------------------------------------
+
+@router.get("/auto-config")
+async def get_auto_config(db: AsyncSession = Depends(get_db)):
+    """Get veille auto-scan configuration."""
+    from app.models.settings import WorkspaceSettings
+    ws = await db.get(WorkspaceSettings, 1)
+    return ws.veille_auto if ws and ws.veille_auto else {}
+
+
+@router.put("/auto-config")
+async def set_auto_config(data: dict, db: AsyncSession = Depends(get_db)):
+    """Save veille auto-scan configuration."""
+    from app.models.settings import WorkspaceSettings
+    from sqlalchemy.orm.attributes import flag_modified
+    ws = await db.get(WorkspaceSettings, 1)
+    if not ws:
+        ws = WorkspaceSettings(id=1, veille_auto=data)
+        db.add(ws)
+    else:
+        ws.veille_auto = data
+        flag_modified(ws, "veille_auto")
+    await db.commit()
+    return ws.veille_auto
+
+
 # --- Qualification ----------------------------------------------------------
 
 @router.post("/qualify")

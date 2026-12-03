@@ -1,0 +1,205 @@
+"""Veille auto-scan scheduler — runs daily, checks config and triggers scans."""
+import asyncio
+import logging
+from datetime import datetime, timezone
+
+from sqlalchemy import select
+
+from app.db import AsyncSessionLocal
+from app.models.settings import WorkspaceSettings
+from app.models.veille import VeilleSource
+
+logger = logging.getLogger("veille.scheduler")
+
+
+async def _get_auto_config() -> dict:
+    """Read veille_auto config from workspace settings."""
+    async with AsyncSessionLocal() as db:
+        ws = await db.get(WorkspaceSettings, 1)
+        return (ws.veille_auto if ws and ws.veille_auto else {})
+
+
+async def _get_qualified_handles(plat: str) -> list[str]:
+    """Get handles of all qualified model accounts for a platform."""
+    async with AsyncSessionLocal() as db:
+        q = (
+            select(VeilleSource.handle)
+            .where(
+                VeilleSource.plateforme == plat,
+                VeilleSource.qualification_status == "qualified",
+                VeilleSource.is_model == True,
+                VeilleSource.active == True,
+            )
+        )
+        result = await db.execute(q)
+        return [h for h in result.scalars().all() if h]
+
+
+async def _run_refresh(plat: str, period: int):
+    """Refresh scan: re-scan all qualified accounts for new publications."""
+    handles = await _get_qualified_handles(plat)
+    if not handles:
+        logger.info("auto refresh %s: no qualified accounts, skipping", plat)
+        return
+
+    logger.info("auto refresh %s: scanning %d qualified accounts (period=%dd)", plat, len(handles), period)
+
+    from app.services.veille import run_scan
+
+    async with AsyncSessionLocal() as db:
+        result = await run_scan(
+            db,
+            seeds=handles,
+            period=period,
+            per_source=12,
+            explorer_following=0,
+            expansion=0,
+        )
+
+    logger.info(
+        "auto refresh %s done: %d posts found, %d new, %d errors",
+        plat, result["posts_found"], result["posts_new"], len(result.get("errors", [])),
+    )
+
+    # Log the event
+    async with AsyncSessionLocal() as db:
+        from app.models.logs import LogEvent
+        try:
+            db.add(LogEvent(
+                module="veille",
+                event_type="veille.scan",
+                level="info",
+                message=f"Auto refresh {plat}: {result['posts_found']} posts, {result['posts_new']} new",
+                meta={
+                    "kind": "refresh",
+                    "plat": plat,
+                    "seeds": [],
+                    "waves": 0,
+                    "analysed": len(handles),
+                    "qualified": result["sources_updated"],
+                    "posts": result["posts_found"],
+                    "dur": "-",
+                },
+            ))
+            await db.commit()
+        except Exception:
+            pass
+
+
+async def _run_discover(plat: str, period: int):
+    """Discovery scan: explore following of qualified accounts to find new models."""
+    handles = await _get_qualified_handles(plat)
+    if not handles:
+        logger.info("auto discover %s: no qualified accounts, skipping", plat)
+        return
+
+    # Use a subset as seeds (max 10 to avoid overloading proxy)
+    seeds = handles[:10]
+    logger.info("auto discover %s: exploring following of %d accounts (period=%dd)", plat, len(seeds), period)
+
+    from app.services.veille import run_scan
+
+    async with AsyncSessionLocal() as db:
+        result = await run_scan(
+            db,
+            seeds=seeds,
+            period=period,
+            per_source=12,
+            explorer_following=20,
+            expansion=1,
+            sources_per_wave=10,
+            comptes_per_source=5,
+        )
+
+    logger.info(
+        "auto discover %s done: %d sources created, %d posts new, %d waves",
+        plat, result["sources_created"], result["posts_new"], result.get("waves_completed", 0),
+    )
+
+    # Qualify newly discovered accounts
+    from app.services.qualify import qualify_pending
+
+    async with AsyncSessionLocal() as db:
+        qualified = await qualify_pending(db, limit=20)
+        logger.info("auto discover %s: qualified %d pending accounts", plat, len(qualified))
+
+    # Log the event
+    async with AsyncSessionLocal() as db:
+        from app.models.logs import LogEvent
+        try:
+            db.add(LogEvent(
+                module="veille",
+                event_type="veille.scan",
+                level="info",
+                message=f"Auto discover {plat}: {result['sources_created']} new sources, {result['posts_new']} new posts",
+                meta={
+                    "kind": "discover",
+                    "plat": plat,
+                    "seeds": seeds,
+                    "waves": result.get("waves_completed", 0),
+                    "analysed": len(seeds),
+                    "qualified": result["sources_created"],
+                    "posts": result["posts_found"],
+                    "dur": "-",
+                },
+            ))
+            await db.commit()
+        except Exception:
+            pass
+
+
+async def check_and_run():
+    """Check today's day of week against config and run appropriate scans."""
+    now = datetime.now(timezone.utc)
+    # 0=Monday, 6=Sunday (Python weekday)
+    today = now.weekday()
+
+    config = await _get_auto_config()
+    if not config:
+        return
+
+    for plat in ("ig", "th", "x"):
+        plat_cfg = config.get(plat)
+        if not plat_cfg or not plat_cfg.get("on"):
+            continue
+
+        period = plat_cfg.get("period", 7)
+        refresh_days = plat_cfg.get("refresh", [])
+        discover_days = plat_cfg.get("discover", [])
+
+        if today in refresh_days:
+            logger.info("auto: today is refresh day for %s (day %d)", plat, today)
+            try:
+                await _run_refresh(plat, period)
+            except Exception as e:
+                logger.error("auto refresh %s failed: %s", plat, str(e)[:200])
+
+        if today in discover_days:
+            logger.info("auto: today is discover day for %s (day %d)", plat, today)
+            try:
+                await _run_discover(plat, period)
+            except Exception as e:
+                logger.error("auto discover %s failed: %s", plat, str(e)[:200])
+
+
+async def scheduler_loop():
+    """Background task: check once per day at 4am UTC."""
+    logger.info("veille scheduler started")
+    while True:
+        now = datetime.now(timezone.utc)
+        # Next run at 4:00 UTC
+        target_hour = 4
+        if now.hour >= target_hour:
+            # Already past 4am today, schedule for tomorrow
+            wait_hours = 24 - now.hour + target_hour
+        else:
+            wait_hours = target_hour - now.hour
+        wait_seconds = wait_hours * 3600 - now.minute * 60 - now.second
+
+        logger.info("veille scheduler: next check in %.1f hours", wait_seconds / 3600)
+        await asyncio.sleep(wait_seconds)
+
+        try:
+            await check_and_run()
+        except Exception as e:
+            logger.error("veille scheduler error: %s", str(e)[:200])

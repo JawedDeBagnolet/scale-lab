@@ -45,6 +45,9 @@ class WorkspaceSettings(Base):
     # Notifications preferences
     notifications: Mapped[dict | None] = mapped_column(JSONB, default=dict)
 
+    # Veille auto config per platform: {"ig": {"on": true, "refresh": [0,2,4], "discover": [6], "period": 7}, ...}
+    veille_auto: Mapped[dict | None] = mapped_column(JSONB, default=dict)
+
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(UTC),
