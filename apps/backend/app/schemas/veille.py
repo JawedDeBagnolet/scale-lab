@@ -158,6 +158,10 @@ class ScanRequest(BaseModel):
     seeds: list[str]  # IG usernames
     period: int = 7  # days — only fetch posts from the last N days
     per_source: int = 12  # max posts per source
+    explorer_following: int = 0  # number of new accounts to discover from following lists (wave 0)
+    expansion: int = 0  # number of waves after wave 0
+    sources_per_wave: int = 20  # accounts to scan per wave (from discovered pool)
+    comptes_per_source: int = 10  # new following to pick per source in waves 1+
 
 
 class ScanResult(BaseModel):
@@ -165,6 +169,7 @@ class ScanResult(BaseModel):
     sources_updated: int
     posts_found: int
     posts_new: int
+    waves_completed: int = 0
     errors: list[str] = []
 
 

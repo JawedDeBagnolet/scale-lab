@@ -252,6 +252,32 @@ class IGApiClient:
         }
 
     # ------------------------------------------------------------------
+    # Following list
+    # ------------------------------------------------------------------
+
+    async def get_following(self, user_pk: int | str, count: int = 50, max_id: str | None = None) -> dict:
+        """Get a user's following list. Returns {users: [...], next_max_id: str|None}."""
+        params = {"count": count}
+        if max_id:
+            params["max_id"] = max_id
+        data = await self._get(f"/api/v1/friendships/{user_pk}/following/", params)
+        users = []
+        for u in data.get("users", []):
+            users.append({
+                "pk": str(u.get("pk", "")),
+                "username": u.get("username", ""),
+                "full_name": u.get("full_name", ""),
+                "profile_pic_url": u.get("profile_pic_url", ""),
+                "is_verified": u.get("is_verified", False),
+                "is_private": u.get("is_private", False),
+            })
+        return {
+            "users": users,
+            "next_max_id": data.get("next_max_id"),
+            "has_more": bool(data.get("next_max_id")),
+        }
+
+    # ------------------------------------------------------------------
     # Timeline (feed)
     # ------------------------------------------------------------------
 

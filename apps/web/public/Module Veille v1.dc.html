@@ -1530,14 +1530,18 @@ class Component extends DCLogic {
     const seeds = L.seeds || [];
     const period = L.period || 7;
     const perSource = L.perSource || 12;
+    const explorerFollowing = L.followingMax ? 400 : (L.following || 0);
+    const expansionWaves = L.waves || 0;
+    const sourcesPerWave = L.sourcesMax ? 200 : (L.sources || 20);
+    const comptesPerSource = L.perSourceMax ? 400 : (L.perSource || 10);
     clearInterval(this._run);
     let fakePct = 0;
     this._run = setInterval(() => {
       const cur = this.state.launch; if (!cur || cur.phase !== 'run') { clearInterval(this._run); return; }
-      fakePct = Math.min(90, fakePct + 0.5 + Math.random() * 1.5);
+      fakePct = Math.min(90, fakePct + 0.3 + Math.random() * (expansionWaves > 0 ? 0.5 : 1.5));
       this.setState(x => ({ launch: { ...x.launch, pct: fakePct } }));
     }, 300);
-    SD.apiAsync('POST', '/veille/scan', { seeds, period, per_source: perSource }).then(res => {
+    SD.apiAsync('POST', '/veille/scan', { seeds, period, per_source: perSource, explorer_following: explorerFollowing, expansion: expansionWaves, sources_per_wave: sourcesPerWave, comptes_per_source: comptesPerSource }).then(res => {
       clearInterval(this._run);
       if (!res || res.error) {
         this.setState(x => ({ launch: { ...x.launch, phase: 'done', pct: 100, result: { posts: 0, accs: 0, qualified: 0 } } }));
@@ -1549,7 +1553,7 @@ class Component extends DCLogic {
       const accs = SD.veilleSources.map(s => ({ id: s.id, u: s.u, name: s.name || s.u, plat: s.plat || 'ig', niche: s.niche || null, followers: s.followers || 0, impr: 0, score: 50, bio: s.bio || '', pic: s.pic || '', verified: s.verified || false, hidden: !s.active, hue: hue(s.id) }));
       const mtMap = { reel: 'reel', video: 'reel', photo: 'image', carousel: 'carousel' };
       const posts = SD.inspirations.map(ins => { const src = SD.veilleSources.find(s => s.id === ins.source) || {}; const kind = mtMap[ins.mediaType] || 'image'; const isVid = kind === 'reel' || ins.mediaType === 'video'; const isCar = ins.mediaType === 'carousel'; const nMedia = isCar && ins.carouselUrls ? ins.carouselUrls.length : 1; const avgLikes = src.followers ? Math.max(1, Math.round(src.followers * 0.03)) : Math.max(1, ins.likes || 1); const perf = Math.min(9.9, Math.max(0.1, (ins.likes || 0) / avgLikes)); const hoursAgo = ins.takenAt ? Math.max(1, Math.round((Date.now() / 1000 - ins.takenAt) / 3600)) : 24; return { id: ins.id, plat: src.plat || 'ig', acc: ins.source, text: ins.caption || '', url: ins.url || '', media: { n: nMedia, video: isVid, kind: kind, hue: hue(ins.id), dur: '0:15', thumb: ins.thumbnailUrl || '', videoUrl: ins.videoUrl || '', carousel: ins.carouselUrls || null }, views: ins.views || 0, likes: ins.likes || 0, replies: ins.comments || 0, reposts: ins.shares || 0, hours: hoursAgo, perf: perf, fav: SD.vFavorites.some(f => f.inspiration === ins.id), isNew: ins.status === 'new', audio: ins.audioTitle ? { id: ins.audioClusterId, title: ins.audioTitle, artist: ins.audioArtist || '', orig: ins.isOriginalAudio || false } : null }; });
-      const h = { id: 'h' + Date.now(), plat: 'ig', ago: 0, kind: 'manual', seeds: seeds, waves: 0, analysed: seeds.length, qualified: res.sources_created + res.sources_updated, posts: res.posts_found, dur: '-' };
+      const h = { id: 'h' + Date.now(), plat: 'ig', ago: 0, kind: 'manual', seeds: seeds, waves: res.waves_completed || 0, analysed: seeds.length, qualified: res.sources_created + res.sources_updated, posts: res.posts_found, dur: '-' };
       try { SD.apiPost('/logs/events', { module: 'veille', event_type: 'veille.scan', level: 'info', message: 'Scan manual: ' + seeds.length + ' seeds, ' + res.posts_found + ' posts found, ' + res.posts_new + ' new', meta: { kind: 'manual', seeds: seeds, waves: 0, analysed: seeds.length, qualified: res.sources_created + res.sources_updated, posts: res.posts_found, dur: '-', plat: 'ig' } }); } catch(e) {}
       this.setState(x => ({ accs, posts, history: [h].concat(x.history), launch: { ...x.launch, phase: 'done', pct: 100, result: { posts: res.posts_new, accs: res.sources_created, qualified: res.sources_updated } } }));
       if (this.state.launchHidden) this.toastMsg('Veille terminée · ' + res.posts_new + ' nouvelles inspirations');

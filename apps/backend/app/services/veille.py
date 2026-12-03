@@ -203,322 +203,413 @@ async def delete_album(db: AsyncSession, album: Album) -> None:
 
 # --- Scan (IG) --------------------------------------------------------------
 
+import asyncio
+import logging
+import time
+from datetime import datetime, timezone
+
+_scan_logger = logging.getLogger("veille.scan")
+
+
+async def _build_feed_client(client):
+    """Build an IGApiClient from the scraper client's session."""
+    from app.services.ig_api import IGApiClient
+    return IGApiClient(
+        authorization=client.authorization,
+        mid=client.mid,
+        ig_did=client.ig_did,
+        ds_user_id=client.ds_user_id,
+        user_agent=client.user_agent,
+        www_claim=client.www_claim,
+        extra_headers=client.extra_headers,
+        proxy_url=client.proxy_url,
+    )
+
+
+async def _resolve_user(client, username: str) -> dict | None:
+    """Resolve username → user dict with pk, or None."""
+    results = await client.search_users(username, count=1)
+    user = None
+    for r in results:
+        if r.get("username", "").lower() == username:
+            user = r
+            break
+    if not user and results:
+        user = results[0]
+    if not user:
+        return None
+    user_pk = str(user.get("pk", user.get("id", "")))
+    if not user_pk:
+        return None
+    try:
+        full_info = await client.get_user_info(user_pk)
+        if full_info:
+            user = {**user, **full_info}
+    except Exception as e:
+        _scan_logger.warning("get_user_info failed for @%s: %s", username, str(e)[:80])
+    user["_pk"] = user_pk
+    return user
+
+
+async def _upsert_source(db, username: str, user: dict, stats: dict) -> VeilleSource:
+    """Upsert a VeilleSource, return the source object. Updates stats counters."""
+    q = select(VeilleSource).where(VeilleSource.handle == username, VeilleSource.plateforme == "ig")
+    existing = (await db.execute(q)).scalar_one_or_none()
+    profile_pic = user.get("hd_profile_pic_url") or user.get("profile_pic_url", "")
+    user_pk = user["_pk"]
+
+    if existing:
+        existing.user_pk = user_pk
+        existing.full_name = user.get("full_name", "")
+        existing.profile_pic_url = profile_pic
+        existing.follower_count = user.get("follower_count", 0)
+        existing.following_count = user.get("following_count", 0)
+        existing.is_verified = user.get("is_verified", False)
+        existing.biography = user.get("biography", "")
+        existing.last_checked = datetime.now(timezone.utc)
+        existing.active = True
+        stats["sources_updated"] += 1
+        return existing
+    else:
+        source = VeilleSource(
+            handle=username, plateforme="ig", user_pk=user_pk,
+            full_name=user.get("full_name", ""),
+            profile_pic_url=profile_pic,
+            follower_count=user.get("follower_count", 0),
+            following_count=user.get("following_count", 0),
+            is_verified=user.get("is_verified", False),
+            biography=user.get("biography", ""),
+            last_checked=datetime.now(timezone.utc), active=True,
+        )
+        db.add(source)
+        stats["sources_created"] += 1
+        return source
+
+
+async def _fetch_feed_items(feed_client, user_pk: str, per_source: int) -> list[dict]:
+    """Fetch regular feed + reels feed, deduped by pk."""
+    all_items = []
+    seen_pks = set()
+
+    # Regular feed
+    max_id = None
+    pages = max(1, per_source // 12)
+    for page in range(pages):
+        params = {"count": 12}
+        if max_id:
+            params["max_id"] = max_id
+        try:
+            raw = await feed_client._get(f"/api/v1/feed/user/{user_pk}/", params)
+        except Exception as e:
+            _scan_logger.warning("feed error pk=%s page %d: %s", user_pk, page, str(e)[:80])
+            break
+        items = raw.get("items", [])
+        for item in items:
+            ipk = str(item.get("pk", ""))
+            if ipk and ipk not in seen_pks:
+                seen_pks.add(ipk)
+                all_items.append(item)
+        if not raw.get("more_available") or not items:
+            break
+        max_id = raw.get("next_max_id")
+        await asyncio.sleep(1)
+
+    # Reels feed
+    try:
+        reels_raw = await feed_client._post(
+            "/api/v1/clips/user/",
+            data={"target_user_id": user_pk, "page_size": per_source},
+        )
+        for ri in reels_raw.get("items", []):
+            media = ri.get("media", ri)
+            rpk = str(media.get("pk", ""))
+            if rpk and rpk not in seen_pks:
+                seen_pks.add(rpk)
+                all_items.append(media)
+    except Exception as e:
+        _scan_logger.warning("reels feed error pk=%s: %s", user_pk, str(e)[:80])
+
+    return all_items
+
+
+async def _process_items(db, source, all_items: list[dict], cutoff: int, stats: dict):
+    """Process feed items: upsert inspirations + extract audio."""
+    from app.models.posting import Sound
+    media_type_map = {1: "photo", 2: "video", 8: "carousel"}
+
+    existing_pks_q = select(Inspiration.media_pk).where(Inspiration.source_id == source.id)
+    existing_pks_r = await db.execute(existing_pks_q)
+    existing_pks = {str(r) for r in existing_pks_r.scalars().all() if r}
+
+    for item in all_items:
+        pk = str(item.get("pk", ""))
+        taken_at = item.get("taken_at", 0)
+        if not pk or taken_at < cutoff:
+            continue
+        stats["posts_found"] += 1
+
+        # Extract audio for OFM
+        try:
+            _cm = item.get("clips_metadata") or {}
+            _mi = _cm.get("music_info") or {}
+            _ma = _mi.get("music_asset_info") or {}
+            _oc = _cm.get("original_sound_info") or {}
+            _audio_id = str(_ma.get("audio_cluster_id", "")) if _ma.get("audio_cluster_id") else None
+            _is_original = bool(_oc.get("original_audio_title"))
+            if _audio_id and not _is_original:
+                eq = select(Sound).where(Sound.ig_id == _audio_id)
+                er = await db.execute(eq)
+                es = er.scalar_one_or_none()
+                if es:
+                    es.ofm_score = (es.ofm_score or 0) + 1
+                else:
+                    db.add(Sound(
+                        ig_id=_audio_id, title=_ma.get("title", ""),
+                        artist=_ma.get("display_artist", ""),
+                        cover_url=_ma.get("cover_artwork_uri") or _ma.get("cover_artwork_thumbnail_uri", ""),
+                        preview_url=_ma.get("fast_start_progressive_download_url") or _ma.get("progressive_download_url", ""),
+                        duration_ms=_ma.get("duration_in_ms", 0),
+                        use_count=0, ofm_score=1, source="veille",
+                    ))
+        except Exception:
+            pass
+
+        if pk in existing_pks:
+            upd_q = select(Inspiration).where(Inspiration.media_pk == pk)
+            upd_r = await db.execute(upd_q)
+            existing_insp = upd_r.scalar_one_or_none()
+            if existing_insp:
+                existing_insp.views = item.get("play_count", 0) or 0
+                existing_insp.likes = item.get("like_count", 0) or 0
+                existing_insp.comments = item.get("comment_count", 0) or 0
+                existing_insp.shares = item.get("reshare_count", 0) or 0
+                if not existing_insp.audio_title:
+                    _ecm = item.get("clips_metadata") or {}
+                    _emi = _ecm.get("music_info") or {}
+                    _ema = _emi.get("music_asset_info") or {}
+                    _eoc = _ecm.get("original_sound_info") or {}
+                    _e_is_orig = bool(_eoc.get("original_audio_title"))
+                    _e_aid = str(_ema.get("audio_cluster_id", "")) if _ema.get("audio_cluster_id") else None
+                    _e_title = _ema.get("title", "") if not _e_is_orig else (_eoc.get("original_audio_title") or "Son original")
+                    _e_artist = _ema.get("display_artist", "") if not _e_is_orig else ""
+                    if _e_is_orig:
+                        _e_aid = None
+                    existing_insp.audio_cluster_id = _e_aid
+                    existing_insp.audio_title = _e_title or None
+                    existing_insp.audio_artist = _e_artist or None
+                    existing_insp.is_original_audio = _e_is_orig
+            continue
+
+        code = item.get("code", "")
+        caption_obj = item.get("caption") or {}
+        caption_text = caption_obj.get("text", "") if isinstance(caption_obj, dict) else ""
+        mt = media_type_map.get(item.get("media_type"), "photo")
+        if item.get("play_count") is not None and mt == "video":
+            mt = "reel"
+        thumb = ""
+        candidates = item.get("image_versions2", {}).get("candidates", [])
+        if candidates:
+            thumb = candidates[0].get("url", "")
+        vid_url = None
+        if item.get("video_versions"):
+            vid_url = item["video_versions"][0].get("url")
+        carousel = None
+        if item.get("carousel_media"):
+            carousel = [c.get("image_versions2", {}).get("candidates", [{}])[0].get("url", "") for c in item["carousel_media"] if c.get("image_versions2", {}).get("candidates")]
+        url = f"https://www.instagram.com/reel/{code}/" if mt in ("reel", "video") else f"https://www.instagram.com/p/{code}/"
+        _cm = item.get("clips_metadata") or {}
+        _mi = _cm.get("music_info") or {}
+        _ma = _mi.get("music_asset_info") or {}
+        _oc = _cm.get("original_sound_info") or {}
+        _audio_id = str(_ma.get("audio_cluster_id", "")) if _ma.get("audio_cluster_id") else None
+        _is_original = bool(_oc.get("original_audio_title"))
+        _audio_title = _ma.get("title", "") if not _is_original else (_oc.get("original_audio_title") or "Son original")
+        _audio_artist = _ma.get("display_artist", "") if not _is_original else ""
+        if _is_original:
+            _audio_id = None
+        db.add(Inspiration(
+            source_id=source.id, url=url, media_type=mt, caption=caption_text,
+            media_pk=pk, shortcode=code,
+            views=item.get("play_count", 0) or 0, likes=item.get("like_count", 0) or 0,
+            comments=item.get("comment_count", 0) or 0, shares=item.get("reshare_count", 0) or 0,
+            engagement=item.get("like_count", 0) or 0,
+            thumbnail_url=thumb, video_url=vid_url, carousel_urls=carousel, taken_at=taken_at,
+            audio_cluster_id=_audio_id, audio_title=_audio_title or None,
+            audio_artist=_audio_artist or None, is_original_audio=_is_original, status="new",
+        ))
+        stats["posts_new"] += 1
+
+
+async def _fetch_new_following(feed_client, user_pk: str, count: int, known_handles: set) -> list[dict]:
+    """Fetch following list, return up to `count` NEW users (not in known_handles)."""
+    new_users = []
+    max_id = None
+    while len(new_users) < count:
+        try:
+            result = await feed_client.get_following(user_pk, count=50, max_id=max_id)
+        except Exception as e:
+            _scan_logger.warning("get_following failed pk=%s: %s", user_pk, str(e)[:80])
+            break
+        users = result.get("users", [])
+        if not users:
+            break
+        for u in users:
+            uname = u.get("username", "").lower()
+            if uname and uname not in known_handles and not u.get("is_private", False):
+                new_users.append(u)
+                known_handles.add(uname)
+                if len(new_users) >= count:
+                    break
+        if not result.get("has_more"):
+            break
+        max_id = result.get("next_max_id")
+        await asyncio.sleep(1)
+    return new_users
+
+
 async def run_scan(
     db: AsyncSession,
     seeds: list[str],
     period: int = 7,
     per_source: int = 12,
+    explorer_following: int = 0,
+    expansion: int = 0,
+    sources_per_wave: int = 20,
+    comptes_per_source: int = 10,
 ) -> dict:
-    """Scan IG accounts: resolve usernames, fetch feeds, upsert sources + inspirations."""
-    import asyncio
-    import logging
-    import time
-    from datetime import datetime, timezone
-
+    """Multi-wave scan: seeds → publications + following → waves of expansion."""
     from app.services.ig_api_scraper import IGScraperClient
-
-    logger = logging.getLogger("veille.scan")
 
     client = await IGScraperClient.from_db(db)
     if not client:
-        return {"sources_created": 0, "sources_updated": 0, "posts_found": 0, "posts_new": 0, "errors": ["Aucun compte scraper disponible"]}
+        return {"sources_created": 0, "sources_updated": 0, "posts_found": 0, "posts_new": 0, "waves_completed": 0, "errors": ["Aucun compte scraper disponible"]}
 
+    feed_client = await _build_feed_client(client)
     cutoff = int(time.time()) - period * 86400
-    sources_created = 0
-    sources_updated = 0
-    posts_found = 0
-    posts_new = 0
+    stats = {"sources_created": 0, "sources_updated": 0, "posts_found": 0, "posts_new": 0}
     errors = []
 
-    for username in seeds:
-        username = username.strip().lower().replace("@", "")
+    # Build set of all known handles (to filter "new" following)
+    known_q = select(VeilleSource.handle).where(VeilleSource.plateforme == "ig")
+    known_r = await db.execute(known_q)
+    known_handles = {h for h in known_r.scalars().all() if h}
+
+    # Also add seeds to known
+    for s in seeds:
+        known_handles.add(s.strip().lower().replace("@", ""))
+
+    # --- Wave 0: scan seeds ---
+    next_wave_pool = []  # list of {username, user_pk} for next wave
+
+    for raw_username in seeds:
+        username = raw_username.strip().lower().replace("@", "")
         if not username:
             continue
-
         try:
-            # 1. Resolve username → pk via search
-            results = await client.search_users(username, count=1)
-            user = None
-            for r in results:
-                if r.get("username", "").lower() == username:
-                    user = r
-                    break
-            if not user and results:
-                user = results[0]
+            user = await _resolve_user(client, username)
             if not user:
                 errors.append(f"@{username}: compte introuvable")
                 continue
+            user_pk = user["_pk"]
+            source = await _upsert_source(db, username, user, stats)
+            await db.flush()
 
-            user_pk = str(user.get("pk", user.get("id", "")))
-            if not user_pk:
-                errors.append(f"@{username}: pas de pk")
-                continue
+            items = await _fetch_feed_items(feed_client, user_pk, per_source)
+            await _process_items(db, source, items, cutoff, stats)
+            _scan_logger.info("wave 0: @%s → %d items", username, len(items))
 
-            # Fetch full user info (profile pic, followers, bio, etc.)
-            try:
-                full_info = await client.get_user_info(user_pk)
-                if full_info:
-                    user = {**user, **full_info}  # merge: full_info overrides search data
-            except Exception as e:
-                logger.warning("veille scan: get_user_info failed for @%s: %s", username, str(e)[:80])
+            # Fetch following for discovery
+            if explorer_following > 0:
+                new_following = await _fetch_new_following(feed_client, user_pk, explorer_following, known_handles)
+                for fu in new_following:
+                    fu_name = fu.get("username", "").lower()
+                    fu_pk = str(fu.get("pk", ""))
+                    # Upsert as source (light — no full info yet)
+                    fq = select(VeilleSource).where(VeilleSource.handle == fu_name, VeilleSource.plateforme == "ig")
+                    fe = (await db.execute(fq)).scalar_one_or_none()
+                    if not fe:
+                        db.add(VeilleSource(
+                            handle=fu_name, plateforme="ig", user_pk=fu_pk,
+                            full_name=fu.get("full_name", ""),
+                            profile_pic_url=fu.get("profile_pic_url", ""),
+                            is_verified=fu.get("is_verified", False),
+                            last_checked=datetime.now(timezone.utc), active=True,
+                        ))
+                        stats["sources_created"] += 1
+                    next_wave_pool.append({"username": fu_name, "user_pk": fu_pk})
+                _scan_logger.info("wave 0: @%s → %d new following discovered", username, len(new_following))
 
-            # 2. Upsert VeilleSource
-            q = select(VeilleSource).where(
-                VeilleSource.handle == username,
-                VeilleSource.plateforme == "ig",
-            )
-            existing = (await db.execute(q)).scalar_one_or_none()
-
-            profile_pic = user.get("hd_profile_pic_url") or user.get("profile_pic_url", "")
-
-            if existing:
-                existing.user_pk = user_pk
-                existing.full_name = user.get("full_name", "")
-                existing.profile_pic_url = profile_pic
-                existing.follower_count = user.get("follower_count", 0)
-                existing.following_count = user.get("following_count", 0)
-                existing.is_verified = user.get("is_verified", False)
-                existing.biography = user.get("biography", "")
-                existing.last_checked = datetime.now(timezone.utc)
-                existing.active = True
-                source = existing
-                sources_updated += 1
-            else:
-                source = VeilleSource(
-                    handle=username,
-                    plateforme="ig",
-                    user_pk=user_pk,
-                    full_name=user.get("full_name", ""),
-                    profile_pic_url=profile_pic,
-                    follower_count=user.get("follower_count", 0),
-                    following_count=user.get("following_count", 0),
-                    is_verified=user.get("is_verified", False),
-                    biography=user.get("biography", ""),
-                    last_checked=datetime.now(timezone.utc),
-                    active=True,
-                )
-                db.add(source)
-                sources_created += 1
-
-            await db.flush()  # get source.id
-
-            # 3. Fetch feed
-            from app.services.ig_api import IGApiClient
-            # Build an IGApiClient using the scraper's session for feed fetching
-            feed_client = IGApiClient(
-                authorization=client.authorization,
-                mid=client.mid,
-                ig_did=client.ig_did,
-                ds_user_id=client.ds_user_id,
-                user_agent=client.user_agent,
-                www_claim=client.www_claim,
-                extra_headers=client.extra_headers,
-                proxy_url=client.proxy_url,
-            )
-
-            all_items = []
-            seen_pks = set()
-
-            # 3a. Regular feed
-            max_id = None
-            pages = max(1, per_source // 12)
-            for page in range(pages):
-                params = {"count": 12}
-                if max_id:
-                    params["max_id"] = max_id
-                try:
-                    raw = await feed_client._get(f"/api/v1/feed/user/{user_pk}/", params)
-                except Exception as e:
-                    logger.warning("veille scan: feed error @%s page %d: %s", username, page, str(e)[:80])
-                    break
-                items = raw.get("items", [])
-                for item in items:
-                    ipk = str(item.get("pk", ""))
-                    if ipk and ipk not in seen_pks:
-                        seen_pks.add(ipk)
-                        all_items.append(item)
-                if not raw.get("more_available") or not items:
-                    break
-                max_id = raw.get("next_max_id")
-                await asyncio.sleep(1)
-
-            # 3b. Reels feed (clips/user)
-            try:
-                reels_raw = await feed_client._post(
-                    "/api/v1/clips/user/",
-                    data={"target_user_id": user_pk, "page_size": per_source},
-                )
-                reels_items = reels_raw.get("items", [])
-                for ri in reels_items:
-                    media = ri.get("media", ri)
-                    rpk = str(media.get("pk", ""))
-                    if rpk and rpk not in seen_pks:
-                        seen_pks.add(rpk)
-                        all_items.append(media)
-                logger.info("veille scan: @%s reels feed → %d items (%d new)", username, len(reels_items), len(reels_items) - len([ri for ri in reels_items if str((ri.get("media", ri)).get("pk", "")) in seen_pks]))
-            except Exception as e:
-                logger.warning("veille scan: reels feed error @%s: %s", username, str(e)[:80])
-
-            # 4. Create Inspirations for posts within period
-            # Get existing media_pks for this source to avoid duplicates
-            existing_pks_q = select(Inspiration.media_pk).where(
-                Inspiration.source_id == source.id
-            )
-            existing_pks_r = await db.execute(existing_pks_q)
-            existing_pks = {str(r) for r in existing_pks_r.scalars().all() if r}
-
-            media_type_map = {1: "photo", 2: "video", 8: "carousel"}
-
-            for item in all_items:
-                pk = str(item.get("pk", ""))
-                taken_at = item.get("taken_at", 0)
-                if not pk or taken_at < cutoff:
-                    continue
-
-                posts_found += 1
-
-                # Extract audio for OFM trending (runs for all posts, new or existing)
-                try:
-                    _cm = item.get("clips_metadata") or {}
-                    _mi = _cm.get("music_info") or {}
-                    _ma = _mi.get("music_asset_info") or {}
-                    _oc = _cm.get("original_sound_info") or {}
-                    _audio_id = str(_ma.get("audio_cluster_id", "")) if _ma.get("audio_cluster_id") else None
-                    _is_original = bool(_oc.get("original_audio_title"))
-
-                    if _audio_id and not _is_original:
-                        from app.models.posting import Sound
-                        existing_sound_q = select(Sound).where(Sound.ig_id == _audio_id)
-                        existing_sound_r = await db.execute(existing_sound_q)
-                        existing_sound = existing_sound_r.scalar_one_or_none()
-
-                        if existing_sound:
-                            existing_sound.ofm_score = (existing_sound.ofm_score or 0) + 1
-                        else:
-                            sound = Sound(
-                                ig_id=_audio_id,
-                                title=_ma.get("title", ""),
-                                artist=_ma.get("display_artist", ""),
-                                cover_url=_ma.get("cover_artwork_uri") or _ma.get("cover_artwork_thumbnail_uri", ""),
-                                preview_url=_ma.get("fast_start_progressive_download_url") or _ma.get("progressive_download_url", ""),
-                                duration_ms=_ma.get("duration_in_ms", 0),
-                                use_count=0,
-                                ofm_score=1,
-                                source="veille",
-                            )
-                            db.add(sound)
-                except Exception:
-                    pass  # don't fail scan for audio errors
-
-                if pk in existing_pks:
-                    # Update stats + audio on existing inspiration
-                    upd_q = select(Inspiration).where(Inspiration.media_pk == pk)
-                    upd_r = await db.execute(upd_q)
-                    existing_insp = upd_r.scalar_one_or_none()
-                    if existing_insp:
-                        existing_insp.views = item.get("play_count", 0) or 0
-                        existing_insp.likes = item.get("like_count", 0) or 0
-                        existing_insp.comments = item.get("comment_count", 0) or 0
-                        existing_insp.shares = item.get("reshare_count", 0) or 0
-                        # Backfill audio if missing
-                        if not existing_insp.audio_title:
-                            _ecm = item.get("clips_metadata") or {}
-                            _emi = _ecm.get("music_info") or {}
-                            _ema = _emi.get("music_asset_info") or {}
-                            _eoc = _ecm.get("original_sound_info") or {}
-                            _e_is_orig = bool(_eoc.get("original_audio_title"))
-                            _e_aid = str(_ema.get("audio_cluster_id", "")) if _ema.get("audio_cluster_id") else None
-                            _e_title = _ema.get("title", "") if not _e_is_orig else (_eoc.get("original_audio_title") or "Son original")
-                            _e_artist = _ema.get("display_artist", "") if not _e_is_orig else ""
-                            if _e_is_orig:
-                                _e_aid = None
-                            existing_insp.audio_cluster_id = _e_aid
-                            existing_insp.audio_title = _e_title or None
-                            existing_insp.audio_artist = _e_artist or None
-                            existing_insp.is_original_audio = _e_is_orig
-                    continue
-
-                # Build media data
-                code = item.get("code", "")
-                caption_obj = item.get("caption") or {}
-                caption_text = caption_obj.get("text", "") if isinstance(caption_obj, dict) else ""
-                mt = media_type_map.get(item.get("media_type"), "photo")
-                # Reel detection
-                if item.get("play_count") is not None and mt == "video":
-                    mt = "reel"
-
-                # Thumbnail
-                thumb = ""
-                candidates = item.get("image_versions2", {}).get("candidates", [])
-                if candidates:
-                    thumb = candidates[0].get("url", "")
-
-                # Video URL
-                vid_url = None
-                if item.get("video_versions"):
-                    vid_url = item["video_versions"][0].get("url")
-
-                # Carousel
-                carousel = None
-                if item.get("carousel_media"):
-                    carousel = []
-                    for c in item["carousel_media"]:
-                        c_cand = c.get("image_versions2", {}).get("candidates", [])
-                        if c_cand:
-                            carousel.append(c_cand[0].get("url", ""))
-
-                url = f"https://www.instagram.com/reel/{code}/" if mt in ("reel", "video") else f"https://www.instagram.com/p/{code}/"
-
-                # Extract audio info
-                _cm = item.get("clips_metadata") or {}
-                _mi = _cm.get("music_info") or {}
-                _ma = _mi.get("music_asset_info") or {}
-                _oc = _cm.get("original_sound_info") or {}
-                _audio_id = str(_ma.get("audio_cluster_id", "")) if _ma.get("audio_cluster_id") else None
-                _is_original = bool(_oc.get("original_audio_title"))
-                _audio_title = _ma.get("title", "") if not _is_original else (_oc.get("original_audio_title") or "Son original")
-                _audio_artist = _ma.get("display_artist", "") if not _is_original else ""
-                if _is_original:
-                    _audio_id = None
-
-                insp = Inspiration(
-                    source_id=source.id,
-                    url=url,
-                    media_type=mt,
-                    caption=caption_text,
-                    media_pk=pk,
-                    shortcode=code,
-                    views=item.get("play_count", 0) or 0,
-                    likes=item.get("like_count", 0) or 0,
-                    comments=item.get("comment_count", 0) or 0,
-                    shares=item.get("reshare_count", 0) or 0,
-                    engagement=item.get("like_count", 0) or 0,
-                    thumbnail_url=thumb,
-                    video_url=vid_url,
-                    carousel_urls=carousel,
-                    taken_at=taken_at,
-                    audio_cluster_id=_audio_id,
-                    audio_title=_audio_title or None,
-                    audio_artist=_audio_artist or None,
-                    is_original_audio=_is_original,
-                    status="new",
-                )
-                db.add(insp)
-                posts_new += 1
-
-            logger.info("veille scan: @%s → %d posts found, %d new", username, posts_found, posts_new)
-            await asyncio.sleep(2)  # delay between accounts
-
+            await asyncio.sleep(2)
         except Exception as e:
-            logger.error("veille scan: @%s error: %s", username, str(e)[:120])
+            _scan_logger.error("wave 0: @%s error: %s", username, str(e)[:120])
             errors.append(f"@{username}: {str(e)[:80]}")
+
+    await db.flush()
+
+    # --- Waves 1 to N (expansion) ---
+    waves_completed = 0
+    for wave in range(1, expansion + 1):
+        if not next_wave_pool:
+            _scan_logger.info("wave %d: no candidates, stopping", wave)
+            break
+
+        # Pick sources_per_wave from pool for this wave
+        wave_seeds = next_wave_pool[:sources_per_wave]
+        remaining = next_wave_pool[sources_per_wave:]
+        # Remaining accounts are already added as sources, they'll be scanned later
+        next_wave_pool = []
+
+        _scan_logger.info("wave %d: scanning %d accounts (%d remaining for later)", wave, len(wave_seeds), len(remaining))
+
+        for ws in wave_seeds:
+            username = ws["username"]
+            try:
+                user = await _resolve_user(client, username)
+                if not user:
+                    errors.append(f"wave {wave} @{username}: introuvable")
+                    continue
+                user_pk = user["_pk"]
+                source = await _upsert_source(db, username, user, stats)
+                await db.flush()
+
+                items = await _fetch_feed_items(feed_client, user_pk, per_source)
+                await _process_items(db, source, items, cutoff, stats)
+                _scan_logger.info("wave %d: @%s → %d items", wave, username, len(items))
+
+                # Fetch following for next wave
+                if wave < expansion and comptes_per_source > 0:
+                    new_following = await _fetch_new_following(feed_client, user_pk, comptes_per_source, known_handles)
+                    for fu in new_following:
+                        fu_name = fu.get("username", "").lower()
+                        fu_pk = str(fu.get("pk", ""))
+                        fq = select(VeilleSource).where(VeilleSource.handle == fu_name, VeilleSource.plateforme == "ig")
+                        fe = (await db.execute(fq)).scalar_one_or_none()
+                        if not fe:
+                            db.add(VeilleSource(
+                                handle=fu_name, plateforme="ig", user_pk=fu_pk,
+                                full_name=fu.get("full_name", ""),
+                                profile_pic_url=fu.get("profile_pic_url", ""),
+                                is_verified=fu.get("is_verified", False),
+                                last_checked=datetime.now(timezone.utc), active=True,
+                            ))
+                            stats["sources_created"] += 1
+                        next_wave_pool.append({"username": fu_name, "user_pk": fu_pk})
+
+                await asyncio.sleep(2)
+            except Exception as e:
+                _scan_logger.error("wave %d: @%s error: %s", wave, username, str(e)[:120])
+                errors.append(f"wave {wave} @{username}: {str(e)[:80]}")
+
+        waves_completed = wave
+        await db.flush()
 
     await db.commit()
     return {
-        "sources_created": sources_created,
-        "sources_updated": sources_updated,
-        "posts_found": posts_found,
-        "posts_new": posts_new,
+        "sources_created": stats["sources_created"],
+        "sources_updated": stats["sources_updated"],
+        "posts_found": stats["posts_found"],
+        "posts_new": stats["posts_new"],
+        "waves_completed": waves_completed,
         "errors": errors,
     }
 

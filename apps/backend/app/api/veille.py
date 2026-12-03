@@ -37,6 +37,10 @@ async def scan(data: ScanRequest, db: AsyncSession = Depends(get_db)):
         seeds=data.seeds,
         period=data.period,
         per_source=data.per_source,
+        explorer_following=data.explorer_following,
+        expansion=data.expansion,
+        sources_per_wave=data.sources_per_wave,
+        comptes_per_source=data.comptes_per_source,
     )
     return ScanResult(**result)
 
