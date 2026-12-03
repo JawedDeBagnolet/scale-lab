@@ -4406,7 +4406,7 @@ class Component extends DCLogic {
           likeIcon: lk ? 'ph-fill ph-heart' : 'ph ph-heart', likeStyle: { width: 32, height: 32, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: lk ? '#fb7185' : '#5b6175' },
           like: () => { this._persistLikedSound(x, !lk); this.setState(y => { const nw = { ...y.liked, [x.id]: !lk }; this._saveLiked(nw); return { liked: nw }; }); },
           isVeille: x.source === 'veille',
-          goVeille: () => { window.location.hash = 'veille'; setTimeout(() => { try { const comp = document.querySelector('[data-dc]'); if (comp && comp.__comp) comp.__comp.setState({ audioFilter: x.id, sub: 'insp', plat: 'ig' }); } catch(e) {} }, 500); },
+          goVeille: () => { window.location.href = 'Module%20Veille%20v1.dc.html?audioFilter=' + encodeURIComponent(x.id); },
           menuOpen: s.sndMenu === x.id, openMenu: () => this.setState({ sndMenu: s.sndMenu === x.id ? null : x.id }) }; }),
         closeSndMenu: () => this.setState({ sndMenu: null }),
         sndTplOpts: reels.map(c => { const on = !!s.sndMenu && c.audio.indexOf(s.sndMenu) >= 0; return { name: c.name, dot: this.dot(this.P(c.persona).color, 7), on, pick: () => { const sid = s.sndMenu; this.updColl(c.id, z => ({ ...z, audio: on ? z.audio.filter(k => k !== sid) : z.audio.concat([sid]) })); this.setState({ sndMenu: null }); this.toastMsg(on ? 'Retiré de ' + c.name : 'Ajouté aux sons de ' + c.name); } }; }),
