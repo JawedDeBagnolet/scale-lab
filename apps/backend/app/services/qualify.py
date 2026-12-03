@@ -103,17 +103,20 @@ Dernières captions :
     try:
         result_data = data.get("result", {})
         ai_text = result_data.get("response", "")
-        # Extract JSON from response (may have markdown fences)
-        json_str = ai_text.strip()
-        if "```" in json_str:
-            json_str = json_str.split("```")[1]
-            if json_str.startswith("json"):
-                json_str = json_str[4:]
-            json_str = json_str.strip()
-        parsed = json.loads(json_str)
-    except (json.JSONDecodeError, IndexError, KeyError) as e:
-        logger.warning("Failed to parse AI response for @%s: %s — raw: %s", handle, e, ai_text[:200])
-        return {"error": f"Parse failed: {ai_text[:100]}"}
+        # response can be a dict (already parsed) or a string
+        if isinstance(ai_text, dict):
+            parsed = ai_text
+        else:
+            json_str = str(ai_text).strip()
+            if "```" in json_str:
+                json_str = json_str.split("```")[1]
+                if json_str.startswith("json"):
+                    json_str = json_str[4:]
+                json_str = json_str.strip()
+            parsed = json.loads(json_str)
+    except (json.JSONDecodeError, IndexError, KeyError, TypeError) as e:
+        logger.warning("Failed to parse AI response for @%s: %s — raw: %s", handle, e, str(ai_text)[:200])
+        return {"error": f"Parse failed: {str(ai_text)[:100]}"}
 
     is_model = parsed.get("is_model", False)
     niches = parsed.get("niches", [])
