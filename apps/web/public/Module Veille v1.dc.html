@@ -886,7 +886,7 @@ select option { background: #151827; color: #e8eaf3; }
 <div onClick="{{ acpBgClose }}" style="{{ acpOuter }}">
 <div onClick="{{ stopProp }}" style="{{ acpInner }}">
 <div style="display:flex;align-items:center;justify-content:space-between"><div style="font-size:17px;font-weight:600;color:#f2f3fa">Ajouter à une collection</div><div onClick="{{ acpClose }}" style="width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#8a91a8;cursor:pointer" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa"><i class="ph ph-x" style="font-size:14px"></i></div></div>
-<div style="font-size:12.5px;color:#8a91a8">Collections compatibles (reels)</div>
+<div style="font-size:12.5px;color:#8a91a8">Collections variables Instagram</div>
 <div style="display:flex;flex-direction:column;gap:8px;max-height:300px;overflow-y:auto">
 <sc-for list="{{ acpItems }}" as="ac" hint-placeholder-count="2">
 <div onClick="{{ ac.pick }}" style="display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.08);cursor:pointer" style-hover="border-color:rgba(124,108,246,.5);background:rgba(124,108,246,.05)">
@@ -895,7 +895,7 @@ select option { background: #151827; color: #e8eaf3; }
 <i class="ph ph-caret-right" style="font-size:14px;color:#5b6175"></i>
 </div>
 </sc-for>
-<sc-if value="{{ acpEmpty }}"><div style="padding:16px;border-radius:12px;border:1px dashed rgba(255,255,255,.1);font-size:12.5px;color:#8a91a8;text-align:center">Aucune collection de reels</div></sc-if>
+<sc-if value="{{ acpEmpty }}"><div style="padding:16px;border-radius:12px;border:1px dashed rgba(255,255,255,.1);font-size:12.5px;color:#8a91a8;text-align:center">Aucune collection variable Instagram</div></sc-if>
 </div>
 </div>
 </div>
@@ -1102,8 +1102,8 @@ class Component extends DCLogic {
     if (!audio || !audio.id) return;
     const SD = window.SCALE_DATA; if (!SD || !SD._live) return;
     SD.loadModule('posting');
-    const colls = (SD.collections || []).filter(c => (c.post_type || c.ptype) === 'reel');
-    if (!colls.length) { this.toastMsg('Aucune collection de reels'); return; }
+    const colls = (SD.collections || []).filter(c => (c.collection_type || c.type) === 'variable' && (c.plateforme || c.plat) === 'ig');
+    if (!colls.length) { this.toastMsg('Aucune collection variable IG'); return; }
     this.setState({ _audioCollPick: audio });
   }
   _pickAudioColl(collId) {
@@ -1749,7 +1749,7 @@ class Component extends DCLogic {
       const acpClose = () => this.setState({ _audioCollPick: null });
       const SD = window.SCALE_DATA || {};
       SD.loadModule('posting');
-      const colls = (SD.collections || []).filter(c => (c.post_type || c.ptype) === 'reel');
+      const colls = (SD.collections || []).filter(c => (c.collection_type || c.type) === 'variable' && (c.plateforme || c.plat) === 'ig');
       const personas = SD.personas || [];
       Object.assign(out, {
         acpOpen: true,
