@@ -1,5 +1,5 @@
 // Scale Lab Service Worker — cache JS/CSS/font assets only
-const CACHE_NAME = 'sl-v40';
+const CACHE_NAME = 'sl-v41';
 
 // Assets to precache on install
 const PRECACHE = [
@@ -47,6 +47,9 @@ self.addEventListener('fetch', (e) => {
   if (e.request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('.dc')) {
     return;
   }
+
+  // Skip Instagram CDN (profile pics, thumbnails) — CORS prevents caching
+  if (url.hostname.includes('cdninstagram.com') || url.hostname.includes('instagram.com')) return;
 
   // Only cache known static asset types + CDN resources
   const isCDN = url.hostname !== location.hostname;
