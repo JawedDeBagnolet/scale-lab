@@ -2971,15 +2971,39 @@ class Component extends DCLogic {
               this._sLive = tracks.map((t, i) => ({
                 id: t.id, title: t.title, artist: t.artist,
                 rank: i + 1,
-                score: 0,
+                score: t.ofm_score || 0,
                 uses: t.use_count || 0,
                 dur: t.duration_ms ? Math.floor(t.duration_ms / 60000) + ':' + String(Math.floor((t.duration_ms % 60000) / 1000)).padStart(2, '0') : '0:30',
                 cover: t.cover_url || '', preview: t.preview_url || '', added: i,
-                source: 'ig_trending'
+                source: t.source || 'ig_trending'
               }));
-              this.setState({ _soundsReady: true }); // force re-render sans toucher draft
+              this.setState({ _soundsReady: true });
             }
           }).catch(e => console.warn('[sounds]', e));
+          // Also load OFM veille sounds
+          SD.apiAsync('GET', '/posting/sounds/ofm').then(tracks => {
+            if (Array.isArray(tracks) && tracks.length) {
+              const ids = new Set((this._sLive || []).map(x => x.id));
+              tracks.forEach((t, i) => {
+                if (!ids.has(t.id)) {
+                  (this._sLive = this._sLive || []).push({
+                    id: t.id, title: t.title, artist: t.artist,
+                    rank: null,
+                    score: t.ofm_score || 0,
+                    uses: t.use_count || 0,
+                    dur: t.duration_ms ? Math.floor(t.duration_ms / 60000) + ':' + String(Math.floor((t.duration_ms % 60000) / 1000)).padStart(2, '0') : '0:30',
+                    cover: t.cover_url || '', preview: t.preview_url || '', added: 1000 + i,
+                    source: 'veille'
+                  });
+                } else {
+                  // Update score on existing sound
+                  const existing = this._sLive.find(x => x.id === t.id);
+                  if (existing) existing.score = Math.max(existing.score, t.ofm_score || 0);
+                }
+              });
+              this.setState({ _soundsReady: true });
+            }
+          }).catch(e => console.warn('[sounds/ofm]', e));
         }
       }
       // Merge liked sounds from API into the list

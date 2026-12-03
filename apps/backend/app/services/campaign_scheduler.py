@@ -505,16 +505,24 @@ async def _tick():
                     }
                     action = action_map.get(post_type, "ig_post")
 
-                    # Resolve sound UUID to IG audio ID
+                    # Resolve sound to title for IG search
                     audio_query = None
                     if audio_id:
+                        from app.models.posting import Sound
+                        from sqlalchemy import select as sa_select
+                        sound = None
                         try:
-                            from app.models.posting import Sound
-                            sound = await db.get(Sound, UUID(audio_id) if isinstance(audio_id, str) else audio_id)
-                            if sound:
-                                audio_query = sound.ig_id
-                        except Exception:
-                            audio_query = audio_id
+                            sound = await db.get(Sound, UUID(audio_id))
+                        except (ValueError, AttributeError):
+                            pass
+                        if not sound:
+                            try:
+                                stmt = sa_select(Sound).where(Sound.ig_id == str(audio_id)).limit(1)
+                                result = await db.execute(stmt)
+                                sound = result.scalar_one_or_none()
+                            except Exception:
+                                pass
+                        audio_query = sound.title if sound else audio_id
 
                     values = {
                         "media_urls": media_urls if action == "ig_post" else None,

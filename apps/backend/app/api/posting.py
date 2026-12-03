@@ -918,6 +918,22 @@ async def get_trending_sounds(db: AsyncSession = Depends(get_db)):
     return [_sound_to_dict(s) for s in local_sounds]
 
 
+@router.get("/sounds/ofm")
+async def get_ofm_sounds(db: AsyncSession = Depends(get_db)):
+    """Sons tendance OFM — extraits de la veille (comptes surveillés)."""
+    from app.models.posting import Sound
+    from sqlalchemy import select as sa_select
+
+    stmt = (
+        sa_select(Sound)
+        .where(Sound.source == "veille", Sound.ofm_score > 0)
+        .order_by(Sound.ofm_score.desc())
+        .limit(100)
+    )
+    result = await db.execute(stmt)
+    return [_sound_to_dict(s) for s in result.scalars().all()]
+
+
 @router.get("/sounds/liked")
 async def get_liked_sounds(db: AsyncSession = Depends(get_db)):
     """Return all liked sounds (persisted in DB with R2 URLs)."""
