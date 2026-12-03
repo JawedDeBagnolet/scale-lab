@@ -25,6 +25,11 @@ class VeilleSource(Base):
     following_count: Mapped[int | None] = mapped_column(Integer)
     is_verified: Mapped[bool | None] = mapped_column(Boolean)
     biography: Mapped[str | None] = mapped_column(Text)
+    # Qualification LLM
+    qualification_status: Mapped[str | None] = mapped_column(String(20), default="pending")  # pending, qualified, rejected
+    is_model: Mapped[bool | None] = mapped_column(Boolean)  # True = model account, False = brand/media/other
+    niche_labels: Mapped[list | None] = mapped_column(JSONB)  # ["GFE", "Fitness", ...]
+    reject_reason: Mapped[str | None] = mapped_column(String(200))  # why rejected (brand, media, etc.)
     last_checked: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)

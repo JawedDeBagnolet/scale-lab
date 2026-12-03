@@ -33,6 +33,10 @@ class VeilleSourceOut(VeilleSourceBase):
     following_count: int | None = None
     is_verified: bool | None = None
     biography: str | None = None
+    qualification_status: str | None = None
+    is_model: bool | None = None
+    niche_labels: list[str] | None = None
+    reject_reason: str | None = None
     last_checked: datetime | None = None
     created_at: datetime
     updated_at: datetime

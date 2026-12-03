@@ -27,6 +27,28 @@ from app.services import veille as service
 router = APIRouter()
 
 
+# --- Qualification ----------------------------------------------------------
+
+@router.post("/qualify")
+async def qualify_pending_sources(
+    limit: int = Query(10, ge=1, le=50),
+    db: AsyncSession = Depends(get_db),
+):
+    """Qualify all pending sources via LLM (up to limit)."""
+    from app.services.qualify import qualify_pending
+    return await qualify_pending(db, limit=limit)
+
+
+@router.post("/qualify/{source_id}")
+async def qualify_source(source_id: UUID, db: AsyncSession = Depends(get_db)):
+    """Qualify a single source via LLM."""
+    from app.services.qualify import qualify_account
+    result = await qualify_account(db, source_id)
+    if "error" in result:
+        raise HTTPException(400, result["error"])
+    return result
+
+
 # --- Scan -------------------------------------------------------------------
 
 @router.post("/scan", response_model=ScanResult)
