@@ -2978,11 +2978,10 @@ class Component extends DCLogic {
                 cover: t.cover_url || '', preview: t.preview_url || '', added: i,
                 source: t.source || 'ig_trending'
               }));
-              this.setState({ _soundsReady: true });
             }
-          }).catch(e => console.warn('[sounds]', e));
-          // Also load OFM veille sounds
-          SD.apiAsync('GET', '/posting/sounds/ofm').then(tracks => {
+            // Chain: load OFM after trending (avoid race condition replacing _sLive)
+            return SD.apiAsync('GET', '/posting/sounds/ofm');
+          }).then(tracks => {
             if (Array.isArray(tracks) && tracks.length) {
               const ids = new Set((this._sLive || []).map(x => x.id));
               tracks.forEach((t, i) => {
@@ -2997,7 +2996,6 @@ class Component extends DCLogic {
                     source: 'veille'
                   });
                 } else {
-                  // Update score + source on existing sound (may come from liked)
                   const existing = this._sLive.find(x => x.id === t.id);
                   if (existing) {
                     existing.score = Math.max(existing.score, t.ofm_score || 0);
@@ -3007,9 +3005,9 @@ class Component extends DCLogic {
                   }
                 }
               });
-              this.setState({ _soundsReady: true });
             }
-          }).catch(e => console.warn('[sounds/ofm]', e));
+            this.setState({ _soundsReady: true });
+          }).catch(e => console.warn('[sounds]', e));
         }
       }
       // Merge liked sounds from API into the list
