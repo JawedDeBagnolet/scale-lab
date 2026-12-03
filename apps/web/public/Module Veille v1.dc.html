@@ -480,9 +480,7 @@ select option { background: #151827; color: #e8eaf3; }
 <div style="display:flex;align-items:center;gap:6px;padding:0 14px 12px;flex-wrap:wrap">
 <span onClick="{{ pv.likeAudio }}" style="{{ pv.likeAudioStyle }}" style-hover="{{ pv.likeAudioHover }}"><i class="{{ pv.likeAudioIcon }}" style="font-size:13px"></i>{{ pv.likeAudioLabel }}</span>
 <span onClick="{{ pv.filterAudio }}" style="height:30px;padding:0 10px;border-radius:8px;font-size:11.5px;font-weight:600;color:#c4b5fd;background:rgba(124,108,246,.12);border:1px solid rgba(124,108,246,.35);display:flex;align-items:center;gap:5px;cursor:pointer;white-space:nowrap" style-hover="background:rgba(124,108,246,.22)"><i class="ph ph-funnel" style="font-size:12px"></i>Filtrer</span>
-<div style="position:relative"><span onClick="{{ pv.addAudioColl }}" style="height:30px;padding:0 10px;border-radius:8px;font-size:11.5px;font-weight:600;color:#c5c9d8;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);display:flex;align-items:center;gap:5px;cursor:pointer;white-space:nowrap" style-hover="border-color:rgba(255,255,255,.25)"><i class="ph ph-plus" style="font-size:12px"></i>Collection</span>
-<sc-if value="{{ pv.audioCollMenu }}"><div style="position:absolute;bottom:34px;left:0;min-width:180px;padding:6px;border-radius:12px;background:rgba(22,22,35,.97);border:1px solid rgba(255,255,255,.12);box-shadow:0 8px 32px rgba(0,0,0,.5);z-index:9999;display:flex;flex-direction:column;gap:2px"><sc-for list="{{ pv.audioColls }}" as="ac"><div onClick="{{ ac.pick }}" style="padding:8px 12px;border-radius:8px;font-size:12.5px;color:#e2e4ed;cursor:pointer" style-hover="background:rgba(255,255,255,.08)">{{ ac.name }}</div></sc-for><sc-if value="{{ !pv.audioColls.length }}"><div style="padding:8px 12px;font-size:12px;color:#6b7289">Aucune collection de reels</div></sc-if></div></sc-if>
-</div>
+<span onClick="{{ pv.addAudioColl }}" style="height:30px;padding:0 10px;border-radius:8px;font-size:11.5px;font-weight:600;color:#c5c9d8;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);display:flex;align-items:center;gap:5px;cursor:pointer;white-space:nowrap" style-hover="border-color:rgba(255,255,255,.25)"><i class="ph ph-plus" style="font-size:12px"></i>Collection</span>
 </div>
 </sc-if>
 </div>
@@ -884,6 +882,25 @@ select option { background: #151827; color: #e8eaf3; }
 </div>
 </sc-if></div>
 
+<sc-if value="{{ acpOpen }}">
+<div onClick="{{ acpBgClose }}" style="{{ acpOuter }}">
+<div onClick="{{ stopProp }}" style="{{ acpInner }}">
+<div style="display:flex;align-items:center;justify-content:space-between"><div style="font-size:17px;font-weight:600;color:#f2f3fa">Ajouter à une collection</div><div onClick="{{ acpClose }}" style="width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#8a91a8;cursor:pointer" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa"><i class="ph ph-x" style="font-size:14px"></i></div></div>
+<div style="font-size:12.5px;color:#8a91a8">Collections compatibles (reels)</div>
+<div style="display:flex;flex-direction:column;gap:8px;max-height:300px;overflow-y:auto">
+<sc-for list="{{ acpItems }}" as="ac" hint-placeholder-count="2">
+<div onClick="{{ ac.pick }}" style="display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.08);cursor:pointer" style-hover="border-color:rgba(124,108,246,.5);background:rgba(124,108,246,.05)">
+<span style="width:10px;height:10px;border-radius:99px;flex:none;background:{{ ac.dotColor }}"></span>
+<div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600;color:#f2f3fa">{{ ac.name }}</div><div style="font-size:11.5px;color:#8a91a8;margin-top:2px">{{ ac.sub }}</div></div>
+<i class="ph ph-caret-right" style="font-size:14px;color:#5b6175"></i>
+</div>
+</sc-for>
+<sc-if value="{{ acpEmpty }}"><div style="padding:16px;border-radius:12px;border:1px dashed rgba(255,255,255,.1);font-size:12.5px;color:#8a91a8;text-align:center">Aucune collection de reels</div></sc-if>
+</div>
+</div>
+</div>
+</sc-if>
+
 </div>
 <div onClick="{{ scrollTop }}" title="Revenir en haut" style="{{ topBtnStyle }}" style-hover="background:rgba(124,108,246,.28);color:#ffffff;border-color:rgba(124,108,246,.6)"><i class="ph ph-arrow-up" style="font-size:17px"></i></div>
 </div>
@@ -1084,21 +1101,22 @@ class Component extends DCLogic {
   _addAudioToCollection(audio) {
     if (!audio || !audio.id) return;
     const SD = window.SCALE_DATA; if (!SD || !SD._live) return;
-    const colls = (SD.collections || []).filter(c => c.post_type === 'reel' || c.ptype === 'reel');
+    SD.loadModule('posting');
+    const colls = (SD.collections || []).filter(c => (c.post_type || c.ptype) === 'reel');
     if (!colls.length) { this.toastMsg('Aucune collection de reels'); return; }
-    this.setState({ _audioCollMenu: audio, menu: '_audioColls' });
+    this.setState({ _audioCollPick: audio });
   }
   _pickAudioColl(collId) {
-    const audio = this.state._audioCollMenu;
+    const audio = this.state._audioCollPick;
     if (!audio || !audio.id) return;
     const SD = window.SCALE_DATA; if (!SD || !SD._live) return;
     const coll = (SD.collections || []).find(c => c.id === collId);
     if (!coll) return;
     const existing = Array.isArray(coll.audio) ? coll.audio : [];
-    if (existing.indexOf(audio.id) >= 0) { this.toastMsg('Son déjà dans cette collection'); this.setState({ _audioCollMenu: null, menu: null }); return; }
+    if (existing.indexOf(audio.id) >= 0) { this.toastMsg('Son déjà dans cette collection'); this.setState({ _audioCollPick: null }); return; }
     SD.apiPatch('/posting/collections/' + collId, { audio: existing.concat([audio.id]) });
     coll.audio = existing.concat([audio.id]);
-    this.setState({ _audioCollMenu: null, menu: null });
+    this.setState({ _audioCollPick: null });
     this.toastMsg('Son ajouté à « ' + coll.name + ' »');
   }
   meta(id) { return this.state.favMeta[id] || { niches: [], styles: [], desc: '', fields: {}, queued: false }; }
@@ -1525,7 +1543,7 @@ class Component extends DCLogic {
     if (s.launchHidden) this.toastMsg('Veille terminée · ' + nNew + ' nouvelles inspirations');
   }
   modalVals() {
-    const s = this.state; const out = { txOpen: false, ov60: this.ovStyle(60), ov80: this.ovStyle(80), aeOpen: false, acOpen: false, fvOpen: false, pvOpen: false, lcOpen: false, auOpen: false, scOpen: false, feOpen: false, fzOpen: false, peOpen: false };
+    const s = this.state; const out = { txOpen: false, ov60: this.ovStyle(60), ov80: this.ovStyle(80), aeOpen: false, acOpen: false, fvOpen: false, pvOpen: false, lcOpen: false, auOpen: false, scOpen: false, feOpen: false, fzOpen: false, peOpen: false, acpOpen: false };
     const vp = s.postView && this.post(s.postView);
     if (vp) {
       const a = this.acc(vp.acc); const c = this.cardFor(vp, 'A'); const m = this.metr(vp); const sc = this.score(vp, s.coef); const mt = s.favMeta[vp.id] || {};
@@ -1569,8 +1587,6 @@ class Component extends DCLogic {
           likeAudio: e => { if (e) e.stopPropagation(); this._likeAudio(vp.audio); },
           addAudioColl: e => { if (e) e.stopPropagation(); this._addAudioToCollection(vp.audio); },
           audioHasPreview: !!(vp.audio && vp.audio.id && (this._ofmSounds || {})[vp.audio.id] && (this._ofmSounds || {})[vp.audio.id].preview_url),
-          audioCollMenu: this.state.menu === '_audioColls' && this.state._audioCollMenu && vp.audio && this.state._audioCollMenu.id === vp.audio.id,
-          audioColls: ((window.SCALE_DATA || {}).collections || []).filter(c => (c.post_type || c.ptype) === 'reel').map(c => ({ name: c.name, pick: e => { if (e) e.stopPropagation(); this._pickAudioColl(c.id); } })),
           filterAudio: e => { if (e) e.stopPropagation(); if (vp.audio && vp.audio.id) this.setState({ postView: null, menu: null, audioFilter: vp.audio.id, sub: 'insp' }); },
           canSnipe: this.plp(vp) !== 'ig', snipeOpen: s.menu === key, toggleSnipe: () => this.setState({ menu: s.menu === key ? null : key }),
           pools: s.pools.filter(pl => pl.plat === this.plp(vp)).map(pl => { const on = pl.targets.indexOf(a.u) >= 0; return { label: pl.name, icon: pl.plat === 'x' ? 'ph ph-x-logo' : 'ph ph-threads-logo', on, pick: () => { this.setState(x => ({ menu: null, pools: x.pools.map(y => y.id === pl.id ? { ...y, targets: on ? y.targets.filter(t => t !== a.u) : y.targets.concat([a.u]) } : y) })); this.toastMsg(on ? '@' + a.u + ' retiré de ' + pl.name : '@' + a.u + ' ajouté à ' + pl.name); } }; }),
@@ -1725,6 +1741,33 @@ class Component extends DCLogic {
           explain: 'Chaque post d\'une cible est vérifié ' + V('delay') + ' h après sa publication. ' + (P.plat === 'th' ? 'S\'il fait au moins ×' + V('coef').toFixed(1).replace('.', ',') + ' les likes moyens de ses ' + V('sample') + ' derniers posts et au moins ' + String(V('rpl')).replace('.', ',') + ' % de replies par rapport à ses likes' : 'S\'il fait au moins ×' + V('coef').toFixed(1).replace('.', ',') + ' les impressions moyennes de ses ' + V('sample') + ' derniers posts et au moins ' + String(V('rep')).replace('.', ',') + ' % de replies par rapport à ses impressions') + ', il est ajouté à la file de validation.',
           canDelete: !!P.id, del: () => { this.setState(x => ({ poolEd: null, pools: x.pools.filter(y => y.id !== P.id) })); this.toastMsg('Pool supprimée'); },
           saveStyle: this.primary(ok), save: () => { if (!ok) { this.toastMsg(P.name.trim() ? 'Ajoute au moins une cible' : 'Donne un nom à la pool'); return; } const obj = { id: P.id || 'sp' + Date.now(), name: P.name.trim(), plat: P.plat, active: P.active, targets: P.targets, rules: P.rules, hits: P.hits || 0 }; this.setState(x => ({ poolEd: null, pools: P.id ? x.pools.map(y => y.id === P.id ? obj : y) : x.pools.concat([obj]) })); this.toastMsg(P.id ? 'Pool mise à jour' : 'Pool créée'); } }
+      });
+    }
+    // Audio → Collection picker modal
+    const acp = s._audioCollPick;
+    if (acp) {
+      const acpClose = () => this.setState({ _audioCollPick: null });
+      const SD = window.SCALE_DATA || {};
+      SD.loadModule('posting');
+      const colls = (SD.collections || []).filter(c => (c.post_type || c.ptype) === 'reel');
+      const personas = SD.personas || [];
+      Object.assign(out, {
+        acpOpen: true,
+        acpBgClose: e => { if (e.target === e.currentTarget) acpClose(); },
+        acpOuter: this.ovStyle(90),
+        acpInner: { width: 'min(420px,100%)', borderRadius: 18, padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 14, ...this.glassPanel() },
+        acpClose: acpClose,
+        acpEmpty: !colls.length,
+        acpItems: colls.map(co => {
+          const per = personas.find(p => p.id === (co.persona || co.persona_id)) || {};
+          const ni = (co.items || co.media || []).length;
+          return {
+            name: co.name,
+            sub: (per.name || '—') + ' · Reel · ' + ni + ' items',
+            dotColor: per.color || '#6b7189',
+            pick: () => this._pickAudioColl(co.id)
+          };
+        })
       });
     }
     return out;
