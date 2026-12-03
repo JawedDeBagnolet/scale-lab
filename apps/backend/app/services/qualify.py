@@ -1,6 +1,7 @@
-"""Account qualification via Cloudflare Workers AI (Llama 3.1 8B)."""
+"""Account qualification via Cloudflare Workers AI — adapted from production worker.js prompts."""
 import json
 import logging
+import re
 
 import httpx
 from sqlalchemy import select
@@ -16,44 +17,85 @@ CF_TOKEN = _cfg.cf_token
 CF_MODEL = "@cf/meta/llama-3.1-8b-instruct"
 CF_URL = f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT}/ai/run/{CF_MODEL}"
 
-NICHE_LIST = [
-    "GFE", "Cosplay", "MILF", "Girl Next Door", "Fitness", "Foot Fetish",
-    "Femdom", "Couple", "Latina", "Ebony", "Asian", "Alt / Gothic",
-    "ASMR", "Infirmière / Prof", "Étudiante", "BBW", "Curvy", "Petite",
-    "Lifestyle", "Trans", "BabyFace", "Tomboy", "Gay", "BBL", "Big Tits",
-]
+_IG_NICHES = "GFE, Cosplay / Gameuse, MILF, Girl Next Door, Fitness, Foot Fetish, Femdom / Domina, Couple, Latina / Ebony / Asian, Alt / Gothic, ASMR / Vocal, Infirmiere / Prof, Etudiante, BBW, Curvy, Petite, Lifestyle, Trans, BabyFace, Tomboy, Gay, BBL, Big Tits"
 
-SYSTEM_PROMPT = """Tu es un classificateur de comptes Instagram pour une plateforme de gestion de modèles (créatrices de contenu adulte / influenceuses).
+# Mapping from LLM label → niche ID (matches NICHE_DEF in the front)
+NICHE_TO_ID = {
+    "gfe": "gfe", "girlfriend": "gfe", "copine": "gfe",
+    "cosplay / gameuse": "cosplay", "cosplay": "cosplay", "gameuse": "cosplay", "anime": "cosplay",
+    "milf": "milf", "mature": "milf", "cougar": "milf",
+    "girl next door": "gnd", "gnd": "gnd", "naturelle": "gnd",
+    "fitness": "fitness", "fit": "fitness", "sport": "fitness", "gym": "fitness",
+    "foot fetish": "foot", "foot": "foot", "feet": "foot", "pieds": "foot",
+    "femdom / domina": "femdom", "femdom": "femdom", "domina": "femdom", "dominatrix": "femdom", "bdsm": "femdom",
+    "couple": "couple",
+    "latina / ebony / asian": "latina", "latina": "latina", "ebony": "latina", "asian": "latina",
+    "alt / gothic": "alt", "alt": "alt", "goth": "alt", "gothic": "alt", "emo": "alt", "punk": "alt", "tattoo": "alt",
+    "asmr / vocal": "asmr", "asmr": "asmr", "vocal": "asmr",
+    "infirmiere / prof": "nurse", "infirmiere": "nurse", "nurse": "nurse", "prof": "nurse",
+    "etudiante": "student", "student": "student",
+    "bbw": "bbw", "thick": "bbw",
+    "curvy": "curvy",
+    "petite": "petite",
+    "lifestyle": "lifestyle", "luxe": "lifestyle", "glam": "lifestyle",
+    "trans": "trans",
+    "babyface": "babyface", "baby face": "babyface",
+    "tomboy": "tomboy",
+    "gay": "gay",
+    "bbl": "bbl",
+    "big tits": "bigtits", "bigtits": "bigtits",
+}
 
-Ton rôle : analyser un compte IG et déterminer :
-1. Si c'est un compte de MODÈLE (créatrice de contenu, influenceuse, mannequin, modèle OnlyFans/MYM) → is_model = true
-2. Ou si c'est autre chose (marque, média, politicien, sportif, artiste musical, page meme, commerce) → is_model = false
 
-Si is_model = true, tu dois aussi identifier les niches parmi cette liste :
-""" + ", ".join(NICHE_LIST) + """
-
-Réponds UNIQUEMENT en JSON valide, sans explication :
-{"is_model": true/false, "niches": ["Niche1", "Niche2"], "reason": "courte explication"}
-
-Si is_model = false, niches doit être vide et reason explique pourquoi (ex: "compte de marque de vêtements").
-Choisis 1 à 3 niches maximum, les plus pertinentes."""
+def _map_niches(raw_niches: list) -> list[str]:
+    """Map LLM niche labels to niche IDs."""
+    ids = []
+    for n in raw_niches:
+        nid = NICHE_TO_ID.get((n or "").lower().strip())
+        if nid and nid not in ids:
+            ids.append(nid)
+    return ids
 
 
-async def qualify_account(
-    db: AsyncSession,
-    source_id,
-) -> dict:
+def _build_prompt(handle: str, full_name: str, bio: str, followers: int, captions: list[str]) -> str:
+    """Build the qualification prompt (adapted from production worker.js)."""
+    prompt = (
+        "Tu qualifies un compte Instagram public de creatrice adulte. "
+        "Analyse la bio et les legendes ci-dessous. "
+        "Renvoie UNIQUEMENT un objet JSON valide, sans texte autour ni markdown ni backtick. "
+        "Champs: "
+        "- sexe: homme | femme | autre | indetermine. "
+        "- niches: tableau de libelles choisis EXCLUSIVEMENT dans cette liste fermee: " + _IG_NICHES + ". "
+        "Toutes celles qui collent. [] si aucune. N invente rien. "
+        "- marche: FR | US | autre. Deduis-le de la langue de la bio (francophone=FR, anglophone=US). "
+        "- confiance: 0.0 a 1.0. Haute si signaux clairs, basse si ambigu. "
+        "- note: une phrase courte justifiant ton choix.\n\n"
+        f"Username: @{handle}\n"
+        f"Nom: {full_name}\n"
+        f"Bio: {bio or '(vide)'}\n"
+        f"Followers: {followers}\n"
+    )
+    if captions:
+        prompt += "\nDernieres legendes de ses posts:\n"
+        for i, cap in enumerate(captions[:5], 1):
+            prompt += f"{i}. {cap[:200]}\n"
+    else:
+        prompt += "\n(aucune legende disponible)\n"
+    return prompt
+
+
+async def qualify_account(db: AsyncSession, source_id) -> dict:
     """Qualify a single VeilleSource via LLM."""
     source = await db.get(VeilleSource, source_id)
     if not source:
         return {"error": "source not found"}
 
-    # Gather context: bio + recent captions
-    bio = source.biography or ""
     handle = source.handle or ""
     full_name = source.full_name or ""
+    bio = source.biography or ""
+    followers = source.follower_count or 0
 
-    # Get a few captions from this source's inspirations
+    # Get captions
     q = (
         select(Inspiration.caption)
         .where(Inspiration.source_id == source_id, Inspiration.caption.isnot(None))
@@ -63,19 +105,7 @@ async def qualify_account(
     result = await db.execute(q)
     captions = [r for r in result.scalars().all() if r and r.strip()]
 
-    # Build user message
-    user_msg = f"""Compte Instagram : @{handle}
-Nom : {full_name}
-Bio : {bio or '(vide)'}
-Followers : {source.follower_count or 0}
-
-Dernières captions :
-"""
-    for i, cap in enumerate(captions[:5], 1):
-        user_msg += f"{i}. {cap[:200]}\n"
-
-    if not captions:
-        user_msg += "(aucune caption disponible)\n"
+    prompt = _build_prompt(handle, full_name, bio, followers, captions)
 
     # Call Cloudflare Workers AI
     try:
@@ -84,11 +114,8 @@ Dernières captions :
                 CF_URL,
                 headers={"Authorization": f"Bearer {CF_TOKEN}"},
                 json={
-                    "messages": [
-                        {"role": "system", "content": SYSTEM_PROMPT},
-                        {"role": "user", "content": user_msg},
-                    ],
-                    "max_tokens": 200,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "max_tokens": 300,
                     "temperature": 0.1,
                 },
             )
@@ -98,38 +125,43 @@ Dernières captions :
         logger.error("CF AI call failed for @%s: %s", handle, str(e)[:120])
         return {"error": f"AI call failed: {str(e)[:80]}"}
 
-    # Parse response
-    ai_text = ""
+    # Parse response — handle dict or string
+    parsed = {}
     try:
         result_data = data.get("result", {})
-        ai_text = result_data.get("response", "")
-        # response can be a dict (already parsed) or a string
-        if isinstance(ai_text, dict):
-            parsed = ai_text
+        ai_resp = result_data.get("response", "")
+        if isinstance(ai_resp, dict) and ("sexe" in ai_resp or "niches" in ai_resp):
+            parsed = ai_resp
         else:
-            json_str = str(ai_text).strip()
-            if "```" in json_str:
-                json_str = json_str.split("```")[1]
-                if json_str.startswith("json"):
-                    json_str = json_str[4:]
-                json_str = json_str.strip()
-            parsed = json.loads(json_str)
-    except (json.JSONDecodeError, IndexError, KeyError, TypeError) as e:
-        logger.warning("Failed to parse AI response for @%s: %s — raw: %s", handle, e, str(ai_text)[:200])
-        return {"error": f"Parse failed: {str(ai_text)[:100]}"}
+            text = str(ai_resp)
+            clean = re.sub(r"```json\s*", "", text)
+            clean = re.sub(r"```\s*", "", clean).strip()
+            m = re.search(r"\{[\s\S]*\}", clean)
+            if m:
+                parsed = json.loads(m.group(0))
+            else:
+                parsed = json.loads(clean)
+    except (json.JSONDecodeError, TypeError, KeyError) as e:
+        logger.warning("Parse failed for @%s: %s — raw: %s", handle, e, str(ai_resp)[:200])
+        return {"error": f"Parse failed: {str(ai_resp)[:100]}"}
 
-    is_model = parsed.get("is_model", False)
-    niches = parsed.get("niches", [])
-    reason = parsed.get("reason", "")
+    sexe = (parsed.get("sexe") or "").lower().strip()
+    raw_niches = parsed.get("niches") or []
+    market = parsed.get("marche") or parsed.get("market") or ""
+    confidence = parsed.get("confiance") or parsed.get("confidence") or 0
+    note = parsed.get("note") or ""
 
-    # Validate niches against allowed list
-    valid_niches = [n for n in niches if n in NICHE_LIST]
+    # Map niches to IDs
+    niche_ids = _map_niches(raw_niches)
+
+    # Determine if model: femme with niches = model, everything else = rejected
+    is_model = sexe == "femme" and len(niche_ids) > 0
 
     # Update source
     source.is_model = is_model
-    source.niche_labels = valid_niches if is_model else []
+    source.niche_labels = niche_ids if is_model else []
     source.qualification_status = "qualified" if is_model else "rejected"
-    source.reject_reason = reason if not is_model else None
+    source.reject_reason = note if not is_model else None
 
     # Auto-hide non-model accounts
     if not is_model:
@@ -138,15 +170,18 @@ Dernières captions :
     await db.commit()
 
     logger.info(
-        "qualified @%s: is_model=%s, niches=%s, reason=%s",
-        handle, is_model, valid_niches, reason[:60],
+        "qualified @%s: sexe=%s, is_model=%s, niches=%s, note=%s",
+        handle, sexe, is_model, niche_ids, note[:60],
     )
 
     return {
         "handle": handle,
+        "sexe": sexe,
         "is_model": is_model,
-        "niches": valid_niches,
-        "reason": reason,
+        "niches": niche_ids,
+        "market": market,
+        "confidence": confidence,
+        "note": note,
         "status": source.qualification_status,
     }
 
@@ -155,7 +190,10 @@ async def qualify_pending(db: AsyncSession, limit: int = 10) -> list[dict]:
     """Qualify all pending sources (up to limit)."""
     q = (
         select(VeilleSource)
-        .where(VeilleSource.qualification_status == "pending")
+        .where(
+            (VeilleSource.qualification_status == "pending")
+            | (VeilleSource.qualification_status.is_(None))
+        )
         .order_by(VeilleSource.created_at.asc())
         .limit(limit)
     )
