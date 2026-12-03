@@ -387,7 +387,7 @@ async def run_scan(
                     pass  # don't fail scan for audio errors
 
                 if pk in existing_pks:
-                    # Update stats on existing inspiration
+                    # Update stats + audio on existing inspiration
                     upd_q = select(Inspiration).where(Inspiration.media_pk == pk)
                     upd_r = await db.execute(upd_q)
                     existing_insp = upd_r.scalar_one_or_none()
@@ -396,6 +396,22 @@ async def run_scan(
                         existing_insp.likes = item.get("like_count", 0) or 0
                         existing_insp.comments = item.get("comment_count", 0) or 0
                         existing_insp.shares = item.get("reshare_count", 0) or 0
+                        # Backfill audio if missing
+                        if not existing_insp.audio_title:
+                            _ecm = item.get("clips_metadata") or {}
+                            _emi = _ecm.get("music_info") or {}
+                            _ema = _emi.get("music_asset_info") or {}
+                            _eoc = _ecm.get("original_sound_info") or {}
+                            _e_is_orig = bool(_eoc.get("original_audio_title"))
+                            _e_aid = str(_ema.get("audio_cluster_id", "")) if _ema.get("audio_cluster_id") else None
+                            _e_title = _ema.get("title", "") if not _e_is_orig else (_eoc.get("original_audio_title") or "Son original")
+                            _e_artist = _ema.get("display_artist", "") if not _e_is_orig else ""
+                            if _e_is_orig:
+                                _e_aid = None
+                            existing_insp.audio_cluster_id = _e_aid
+                            existing_insp.audio_title = _e_title or None
+                            existing_insp.audio_artist = _e_artist or None
+                            existing_insp.is_original_audio = _e_is_orig
                     continue
 
                 # Build media data
@@ -429,14 +445,17 @@ async def run_scan(
 
                 url = f"https://www.instagram.com/reel/{code}/" if mt in ("reel", "video") else f"https://www.instagram.com/p/{code}/"
 
-                # Extract audio_cluster_id (non-original sounds only)
+                # Extract audio info
                 _cm = item.get("clips_metadata") or {}
                 _mi = _cm.get("music_info") or {}
                 _ma = _mi.get("music_asset_info") or {}
                 _oc = _cm.get("original_sound_info") or {}
                 _audio_id = str(_ma.get("audio_cluster_id", "")) if _ma.get("audio_cluster_id") else None
-                if _oc.get("original_audio_title"):
-                    _audio_id = None  # skip original sounds
+                _is_original = bool(_oc.get("original_audio_title"))
+                _audio_title = _ma.get("title", "") if not _is_original else (_oc.get("original_audio_title") or "Son original")
+                _audio_artist = _ma.get("display_artist", "") if not _is_original else ""
+                if _is_original:
+                    _audio_id = None
 
                 insp = Inspiration(
                     source_id=source.id,
@@ -455,6 +474,9 @@ async def run_scan(
                     carousel_urls=carousel,
                     taken_at=taken_at,
                     audio_cluster_id=_audio_id,
+                    audio_title=_audio_title or None,
+                    audio_artist=_audio_artist or None,
+                    is_original_audio=_is_original,
                     status="new",
                 )
                 db.add(insp)
