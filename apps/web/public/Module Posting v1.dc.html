@@ -2997,9 +2997,14 @@ class Component extends DCLogic {
                     source: 'veille'
                   });
                 } else {
-                  // Update score on existing sound
+                  // Update score + source on existing sound (may come from liked)
                   const existing = this._sLive.find(x => x.id === t.id);
-                  if (existing) existing.score = Math.max(existing.score, t.ofm_score || 0);
+                  if (existing) {
+                    existing.score = Math.max(existing.score, t.ofm_score || 0);
+                    existing.source = 'veille';
+                    if (!existing.cover && t.cover_url) existing.cover = t.cover_url;
+                    if (!existing.preview && t.preview_url) existing.preview = t.preview_url;
+                  }
                 }
               });
               this.setState({ _soundsReady: true });
