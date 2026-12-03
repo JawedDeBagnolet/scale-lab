@@ -809,6 +809,10 @@ if ('serviceWorker' in navigator) {
       videoUrl: i.video_url || '',
       carouselUrls: i.carousel_urls || null,
       takenAt: i.taken_at || 0,
+      audioClusterId: i.audio_cluster_id || null,
+      audioTitle: i.audio_title || null,
+      audioArtist: i.audio_artist || null,
+      isOriginalAudio: i.is_original_audio || false,
       status: i.status || 'new',
       savedAt: i.saved_at || null,
       created: i.created_at

@@ -53,6 +53,10 @@ class InspirationBase(BaseModel):
     comments: int = 0
     shares: int = 0
     engagement: int = 0
+    audio_cluster_id: str | None = None
+    audio_title: str | None = None
+    audio_artist: str | None = None
+    is_original_audio: bool | None = None
     thumbnail_url: str | None = None
     video_url: str | None = None
     carousel_urls: list[str] | None = None

@@ -57,6 +57,9 @@ class Inspiration(Base):
     engagement: Mapped[int] = mapped_column(Integer, default=0)  # kept for compat
     # Audio
     audio_cluster_id: Mapped[str | None] = mapped_column(String(30))
+    audio_title: Mapped[str | None] = mapped_column(String(500))
+    audio_artist: Mapped[str | None] = mapped_column(String(500))
+    is_original_audio: Mapped[bool | None] = mapped_column(Boolean)
     # Media
     thumbnail_url: Mapped[str | None] = mapped_column(Text)
     video_url: Mapped[str | None] = mapped_column(Text)
