@@ -317,6 +317,9 @@ async def run_scan(
             )
 
             all_items = []
+            seen_pks = set()
+
+            # 3a. Regular feed
             max_id = None
             pages = max(1, per_source // 12)
             for page in range(pages):
@@ -329,11 +332,32 @@ async def run_scan(
                     logger.warning("veille scan: feed error @%s page %d: %s", username, page, str(e)[:80])
                     break
                 items = raw.get("items", [])
-                all_items.extend(items)
+                for item in items:
+                    ipk = str(item.get("pk", ""))
+                    if ipk and ipk not in seen_pks:
+                        seen_pks.add(ipk)
+                        all_items.append(item)
                 if not raw.get("more_available") or not items:
                     break
                 max_id = raw.get("next_max_id")
                 await asyncio.sleep(1)
+
+            # 3b. Reels feed (clips/user)
+            try:
+                reels_raw = await feed_client._post(
+                    "/api/v1/clips/user/",
+                    data={"target_user_id": user_pk, "page_size": per_source},
+                )
+                reels_items = reels_raw.get("items", [])
+                for ri in reels_items:
+                    media = ri.get("media", ri)
+                    rpk = str(media.get("pk", ""))
+                    if rpk and rpk not in seen_pks:
+                        seen_pks.add(rpk)
+                        all_items.append(media)
+                logger.info("veille scan: @%s reels feed → %d items (%d new)", username, len(reels_items), len(reels_items) - len([ri for ri in reels_items if str((ri.get("media", ri)).get("pk", "")) in seen_pks]))
+            except Exception as e:
+                logger.warning("veille scan: reels feed error @%s: %s", username, str(e)[:80])
 
             # 4. Create Inspirations for posts within period
             # Get existing media_pks for this source to avoid duplicates
