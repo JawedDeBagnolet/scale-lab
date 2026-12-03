@@ -1,18 +1,18 @@
 """Account qualification via Cloudflare Workers AI (Llama 3.1 8B)."""
 import json
 import logging
-import os
 
 import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings as _cfg
 from app.models.veille import Inspiration, VeilleSource
 
 logger = logging.getLogger("veille.qualify")
 
-CF_ACCOUNT = os.getenv("CF_ACCOUNT", "")
-CF_TOKEN = os.getenv("CF_TOKEN", "")
+CF_ACCOUNT = _cfg.cf_account
+CF_TOKEN = _cfg.cf_token
 CF_MODEL = "@cf/meta/llama-3.1-8b-instruct"
 CF_URL = f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT}/ai/run/{CF_MODEL}"
 
