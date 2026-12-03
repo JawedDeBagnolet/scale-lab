@@ -105,6 +105,11 @@ async def qualify_account(db: AsyncSession, source_id) -> dict:
     result = await db.execute(q)
     captions = [r for r in result.scalars().all() if r and r.strip()]
 
+    # Skip accounts with no data (not yet scanned — keep pending)
+    if not bio and not captions and followers == 0:
+        logger.info("skipping @%s: no bio, no captions, 0 followers — not yet scanned", handle)
+        return {"handle": handle, "status": "pending", "skipped": True, "reason": "not yet scanned"}
+
     prompt = _build_prompt(handle, full_name, bio, followers, captions)
 
     # Call Cloudflare Workers AI
