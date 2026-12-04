@@ -233,7 +233,7 @@ input::placeholder { color: #5b6175; }
 </div>
 
 <sc-if value="{{ addOpen }}">
-<div onClick="{{ closeAdd }}" style="position:fixed;inset:0;z-index:60;background:rgba(5,6,12,.3);display:flex;align-items:center;justify-content:center;padding:24px">
+<div onClick="{{ closeAdd }}" style="position:fixed;inset:0;z-index:60;background:rgba(5,6,12,.62);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:24px">
 <div onClick="{{ stopProp }}" data-modal-scroll="1" style="width:min(640px,100%);max-height:calc(100vh - 48px);overflow-y:auto;border-radius:22px;padding:22px 24px;display:flex;flex-direction:column;gap:16px;background:linear-gradient(155deg,rgba(48,52,84,.42),rgba(18,20,34,.34));backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.14);box-shadow:0 30px 80px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.14)">
 <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px"><div><div style="font-size:20px;font-weight:600;color:#f2f3fa">Ajouter une règle</div><div style="font-size:12.5px;color:#8a91a8;margin-top:5px">Choisis les événements qui déclenchent une alerte Telegram</div></div><span onClick="{{ closeAdd }}" style="width:34px;height:34px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#8a91a8;cursor:pointer;border:1px solid rgba(255,255,255,.08)" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa"><i class="ph ph-x" style="font-size:16px"></i></span></div>
 <sc-for list="{{ catalog }}" as="m" hint-placeholder-count="5">
@@ -246,7 +246,7 @@ input::placeholder { color: #5b6175; }
 </sc-if>
 
 <sc-if value="{{ resOpen }}">
-<div onClick="{{ resClose }}" style="position:fixed;inset:0;z-index:60;background:rgba(5,6,12,.3);display:flex;align-items:center;justify-content:center;padding:24px">
+<div onClick="{{ resClose }}" style="position:fixed;inset:0;z-index:60;background:rgba(5,6,12,.62);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:24px">
 <div onClick="{{ stopProp }}" style="width:min(1080px,100%);height:calc(100vh - 48px);max-height:760px;display:flex;flex-direction:column;border-radius:22px;overflow:hidden;background:linear-gradient(155deg,rgba(48,52,84,.42),rgba(18,20,34,.34));backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.14);box-shadow:0 30px 80px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.14)">
 <div style="flex:none;display:flex;align-items:center;gap:14px;padding:20px 24px 16px;border-bottom:1px solid rgba(255,255,255,.07)"><span style="{{ rs.lvlBox }}"><i class="{{ rs.lvlIcon }}" style="font-size:20px"></i></span><div style="flex:1;min-width:0"><div style="display:flex;align-items:center;gap:10px"><span style="font-size:19px;font-weight:600;color:#f2f3fa">{{ rs.title }}</span><span style="{{ rs.stStyle }}">{{ rs.stLabel }}</span></div><div style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:#8a91a8;margin-top:4px"><i class="{{ rs.modIcon }}" style="font-size:13px"></i>{{ rs.mod }} · {{ rs.target }}</div></div><span onClick="{{ resClose }}" style="width:34px;height:34px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#8a91a8;cursor:pointer;border:1px solid rgba(255,255,255,.08)" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa"><i class="ph ph-x" style="font-size:16px"></i></span></div>
 <div style="flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)">
@@ -291,7 +291,7 @@ input::placeholder { color: #5b6175; }
 </sc-if>
 
 <sc-if value="{{ evOpen }}">
-<div onClick="{{ evClose }}" style="position:fixed;inset:0;z-index:60;background:rgba(5,6,12,.3);display:flex;align-items:center;justify-content:center;padding:24px">
+<div onClick="{{ evClose }}" style="position:fixed;inset:0;z-index:60;background:rgba(5,6,12,.62);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:24px">
 <div onClick="{{ stopProp }}" style="{{ evModalStyle }}">
 <div style="flex:none;display:flex;align-items:center;gap:14px;padding:20px 24px 16px;border-bottom:1px solid rgba(255,255,255,.07)"><span style="{{ ev.lvlBox }}"><i class="{{ ev.lvlIcon }}" style="font-size:20px"></i></span><div style="flex:1;min-width:0"><div style="display:flex;align-items:center;gap:10px"><span style="font-size:19px;font-weight:600;color:#f2f3fa">{{ ev.msg }}</span><span style="{{ ev.lvlStyle }}">{{ ev.lvl }}</span></div><div style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:#8a91a8;margin-top:4px"><i class="{{ ev.modIcon }}" style="font-size:13px"></i>{{ ev.mod }} · {{ ev.when }}</div></div><span onClick="{{ evClose }}" style="width:34px;height:34px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#8a91a8;cursor:pointer;border:1px solid rgba(255,255,255,.08)" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa"><i class="ph ph-x" style="font-size:16px"></i></span></div>
 <div style="{{ evBodyStyle }}">

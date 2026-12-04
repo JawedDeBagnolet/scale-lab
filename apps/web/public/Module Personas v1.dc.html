@@ -505,7 +505,7 @@ input::placeholder, textarea::placeholder { color: #5b6175; }
 </div>
 
 <sc-if value="{{ isCreate }}">
-<div onClick="{{ closeCreate }}" style="position:absolute;inset:0;z-index:35;background:rgba(5,6,12,.3);display:flex;align-items:center;justify-content:center;padding:24px">
+<div onClick="{{ closeCreate }}" style="position:absolute;inset:0;z-index:35;background:rgba(5,6,12,.62);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:24px">
 <div onClick="{{ stopProp }}" style="width:min(720px,100%);max-height:calc(100vh - 48px);display:flex;flex-direction:column;border-radius:22px;background:linear-gradient(155deg,rgba(48,52,84,.42),rgba(18,20,34,.34));backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.14);box-shadow:0 30px 80px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.14);overflow:hidden">
 <div style="flex:none;display:flex;align-items:center;gap:14px;padding:22px 26px 16px">
 <span style="{{ nd.avStyle }}">{{ nd.ini }}</span>
@@ -557,7 +557,7 @@ input::placeholder, textarea::placeholder { color: #5b6175; }
 </sc-if>
 
 <sc-if value="{{ hasConfirm }}">
-<div onClick="{{ cancelDelete }}" style="position:absolute;inset:0;z-index:40;background:rgba(5,6,12,.3);display:flex;align-items:center;justify-content:center">
+<div onClick="{{ cancelDelete }}" style="position:absolute;inset:0;z-index:40;background:rgba(5,6,12,.62);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center">
 <div onClick="{{ stopProp }}" style="width:380px;max-width:92vw;text-align:center;border-radius:20px;padding:24px 22px 20px;background:linear-gradient(155deg,rgba(48,52,84,.42),rgba(18,20,34,.34));backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.14);box-shadow:0 30px 80px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.14)">
 <div style="width:54px;height:54px;border-radius:99px;background:linear-gradient(180deg,rgba(236,243,255,.14),rgba(214,228,255,.05));border:1px solid rgba(226,236,255,.45);color:#eef4ff;box-shadow:0 0 18px rgba(205,222,255,.3), inset 0 1px 0 rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;margin:2px auto 14px"><i class="ph ph-skull" style="font-size:25px"></i></div>
 <div style="font-size:16px;font-weight:700;color:#f2f3fa;margin-bottom:7px">Kill {{ dd.name }} ?</div>
