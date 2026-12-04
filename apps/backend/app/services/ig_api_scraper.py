@@ -225,37 +225,37 @@ class IGScraperClient:
 
     async def _track(self, response_bytes: int = 0):
         """Track bandwidth usage for this scraper account."""
-        if not self.account_id:
-            return
-        try:
-            from app.db import AsyncSessionLocal
-            from app.services.scraper_accounts import track_usage
-            async with AsyncSessionLocal() as db:
-                await track_usage(db, self.account_id, bytes_delta=response_bytes)
-        except Exception:
-            pass  # non-critical
+        pass  # TODO: implement bandwidth tracking
 
     async def _mark_expired(self, error: str):
         if not self.account_id:
             return
         try:
             from app.db import AsyncSessionLocal
-            from app.services.scraper_accounts import mark_error
+            from app.models.compte import Compte
             async with AsyncSessionLocal() as db:
-                await mark_error(db, self.account_id, error, status="expired")
-        except Exception:
-            pass
+                compte = await db.get(Compte, self.account_id)
+                if compte:
+                    compte.status = "expired"
+                    await db.commit()
+                    logger.info("ig_scraper: marked @%s as expired (%s)", compte.handle, error)
+        except Exception as e:
+            logger.warning("ig_scraper: failed to mark %s expired: %s", self.account_id, e)
 
     async def _mark_rate_limited(self):
         if not self.account_id:
             return
         try:
             from app.db import AsyncSessionLocal
-            from app.services.scraper_accounts import mark_error
+            from app.models.compte import Compte
             async with AsyncSessionLocal() as db:
-                await mark_error(db, self.account_id, "rate limited (429)", status="rate_limited")
-        except Exception:
-            pass
+                compte = await db.get(Compte, self.account_id)
+                if compte:
+                    compte.status = "rate_limited"
+                    await db.commit()
+                    logger.info("ig_scraper: marked @%s as rate_limited", compte.handle)
+        except Exception as e:
+            logger.warning("ig_scraper: failed to mark %s rate_limited: %s", self.account_id, e)
 
     # ── API methods (same as IGApiClient) ────────────────────────────────
 
