@@ -70,7 +70,9 @@ async def ig_search(q: str = Query(..., min_length=2), db: AsyncSession = Depend
             }
             for i, u in enumerate(items)
         ]
-    except Exception:
+    except Exception as e:
+        import logging
+        logging.getLogger("api.veille").error("ig-search error for q=%s: %s", q, e)
         return []
 
 
