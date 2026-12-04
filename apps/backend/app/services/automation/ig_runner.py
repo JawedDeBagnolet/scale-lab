@@ -120,6 +120,13 @@ async def _maybe_extract_session(sess, log):
                 break
         if session:
             log(f"   {tag} ✓ session extraite et stockée (ds_user_id={session.get('ds_user_id', '?')})")
+            # Update status to ok (may have been 'session' from a previous failed extraction)
+            async with AsyncSessionLocal() as db2:
+                c = await db2.get(Compte, sess.compte_id)
+                if c and c.status != "ok":
+                    c.status = "ok"
+                    await db2.commit()
+                    log(f"   {tag} statut mis à jour → ok")
             from app.services.comptes import _log as emit_log
             await emit_log("comptes", "session", "success", compte.handle, f"Session extraite — ds_user_id={session.get('ds_user_id', '?')}")
         else:
