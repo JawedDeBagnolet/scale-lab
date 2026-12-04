@@ -51,9 +51,9 @@ _LOCK_MARKERS = ("lampe torche", "appareil photo", "afficher les notifications")
 POPUP_DISMISS_LABELS = [
     "OK", "Plus tard", "Pas maintenant", "Ne pas autoriser",
     "Refuser",                          # iOS system notification popup
-    "Fermer", "Ignorer", "Enregistrer", "Continuer",
+    "Fermer", "Ignorer", "Enregistrer",
     "Passer", "Non merci",
-    "Continuer avec Instagram", "Essayer d'une autre façon",
+    "Essayer d'une autre façon",
 ]
 
 # ── Per-device FIFO queue ────────────────────────────────────────────────────
@@ -456,7 +456,7 @@ class DeviceSession:
         # Wait for the app to settle after container switch + relaunch
         # Instagram can take 5-15s to fully load, especially after container switch
         # Also dismiss common popups (tracking consent, notifications, etc.)
-        _dismiss_texts = ["Continuer", "OK", "Fermer", "Pas maintenant", "Not Now", "Ignorer", "Autoriser"]
+        _dismiss_texts = ["OK", "Fermer", "Pas maintenant", "Not Now", "Ignorer", "Autoriser"]
         screen = None
         for attempt in range(5):
             await asyncio.sleep(3.0)
