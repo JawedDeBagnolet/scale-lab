@@ -744,21 +744,19 @@ select option { background: #151827; color: #e8eaf3; }
 <div onClick="{{ stopProp }}" data-modal-scroll="1" style="{{ scInner }}">
 <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px"><div><div style="font-size:22px;font-weight:600;letter-spacing:-.01em;color:#f2f3fa">{{ scTitle }}</div><div style="font-size:12.5px;color:#8a91a8;margin-top:5px">Pool de comptes utilisés pour lire les données publiques</div></div><span onClick="{{ scClose }}" style="width:34px;height:34px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#8a91a8;cursor:pointer;border:1px solid rgba(255,255,255,.08)" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa"><i class="ph ph-x" style="font-size:16px"></i></span></div>
 <div style="display:flex;flex-direction:column;gap:8px">
-<sc-for list="{{ scRows }}" as="r" hint-placeholder-count="4"><div style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.022)"><span style="width:34px;height:34px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#e2e8f0;background:rgba(255,255,255,.05)"><i class="{{ scIcon }}" style="font-size:16px"></i></span><div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;color:#f2f3fa">{{ r.label }}</div><div style="font-size:11.5px;color:#8a91a8;margin-top:2px">{{ r.meta }}</div></div><span style="{{ r.mktStyle }}">{{ r.market }}</span><span style="{{ r.stStyle }}"><span style="{{ r.stDot }}"></span>{{ r.status }}</span><span onClick="{{ r.remove }}" title="Retirer" style="width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#8a91a8;cursor:pointer" style-hover="background:rgba(244,114,140,.14);color:#fda4af"><i class="ph ph-trash" style="font-size:14px"></i></span></div></sc-for>
+<sc-for list="{{ scRows }}" as="r" hint-placeholder-count="4"><div style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.022)"><span style="{{ r.av }}"></span><div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;color:#f2f3fa">@{{ r.handle }}</div><div style="font-size:11.5px;color:#8a91a8;margin-top:2px">{{ r.persona }} · {{ r.meta }}</div></div><span style="{{ r.stStyle }}"><span style="{{ r.stDot }}"></span>{{ r.status }}</span><span onClick="{{ r.remove }}" title="Retirer du pool scraper" style="width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#8a91a8;cursor:pointer" style-hover="background:rgba(244,114,140,.14);color:#fda4af"><i class="ph ph-trash" style="font-size:14px"></i></span></div></sc-for>
 <sc-if value="{{ scEmpty }}"><div style="padding:18px;border-radius:12px;border:1px dashed rgba(255,255,255,.1);text-align:center;font-size:12.5px;color:#8a91a8">Aucun compte scraper pour cette plateforme</div></sc-if>
 </div>
-<div style="display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:14px;border:1px dashed rgba(255,255,255,.14)">
-<div style="font-size:13.5px;font-weight:600;color:#f2f3fa">Ajouter un compte</div>
-<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end">
-<div><div style="font-size:11.5px;font-weight:500;color:#8a91a8;margin-bottom:6px">Libellé</div><input value="{{ sd.label }}" onChange="{{ sd.setLabel }}" placeholder="ex : Scraper FR #3" style="width:100%;height:38px;padding:0 12px;border-radius:10px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);color:#e8eaf3;font-family:inherit;font-size:13px;outline:none" style-focus="border-color:rgba(148,163,184,.55)"></div>
-<div><div style="font-size:11.5px;font-weight:500;color:#8a91a8;margin-bottom:6px">Marché</div><div style="display:flex;gap:2px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:3px"><sc-for list="{{ sd.mkt }}" as="t" hint-placeholder-count="3"><div onClick="{{ t.go }}" style="{{ t.style }}">{{ t.label }}</div></sc-for></div></div>
+<sc-if value="{{ scHasAvailable }}">
+<div style="display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:14px;border:1px dashed rgba(255,255,255,.14)">
+<div style="font-size:13.5px;font-weight:600;color:#f2f3fa">Ajouter un compte au pool</div>
+<div style="font-size:11.5px;color:#8a91a8">Sélectionne un compte depuis le module Comptes</div>
+<div style="display:flex;flex-direction:column;gap:4px">
+<sc-for list="{{ scAvailable }}" as="av" hint-placeholder-count="2"><div onClick="{{ av.add }}" style="display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.07);cursor:pointer" style-hover="border-color:rgba(124,108,246,.5);background:rgba(124,108,246,.05)"><span style="{{ av.avStyle }}"></span><div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:600;color:#f2f3fa">@{{ av.handle }}</div><div style="font-size:11px;color:#8a91a8">{{ av.persona }}</div></div><span style="display:flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:8px;font-size:11.5px;font-weight:600;color:#c4b5fd;background:rgba(124,108,246,.12);border:1px solid rgba(124,108,246,.35)"><i class="ph ph-plus" style="font-size:11px"></i>Ajouter</span></div></sc-for>
 </div>
-<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
-<div><div style="font-size:11.5px;font-weight:500;color:#8a91a8;margin-bottom:6px">{{ sd.k1 }} <span style="color:#5b6175">· cookie</span></div><input type="password" value="{{ sd.auth }}" onChange="{{ sd.setAuth }}" placeholder="••••••••••••" style="width:100%;height:38px;padding:0 12px;border-radius:10px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);color:#e8eaf3;font-family:'Geist Mono',monospace;font-size:12.5px;outline:none" style-focus="border-color:rgba(148,163,184,.55)"></div>
-<div><div style="font-size:11.5px;font-weight:500;color:#8a91a8;margin-bottom:6px">{{ sd.k2 }} <span style="color:#5b6175">· cookie</span></div><input type="password" value="{{ sd.ct0 }}" onChange="{{ sd.setCt0 }}" placeholder="••••••••••••" style="width:100%;height:38px;padding:0 12px;border-radius:10px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);color:#e8eaf3;font-family:'Geist Mono',monospace;font-size:12.5px;outline:none" style-focus="border-color:rgba(148,163,184,.55)"></div>
 </div>
-<div style="display:flex;align-items:center;gap:10px"><i class="ph ph-lock-simple" style="font-size:15px;color:#8a91a8"></i><span style="flex:1;font-size:11.5px;line-height:1.5;color:#8a91a8">Les identifiants sont chiffrés. Ces comptes servent uniquement à lire des données publiques.</span><div onClick="{{ sd.add }}" style="{{ sd.addStyle }}"><i class="ph ph-plus" style="font-size:14px"></i>Ajouter</div></div>
-</div>
+</sc-if>
+<sc-if value="{{ scNoAccounts }}"><div style="padding:16px;border-radius:14px;border:1px dashed rgba(255,255,255,.14);text-align:center"><div style="font-size:12.5px;color:#8a91a8">Aucun compte IG disponible. <a href="Module%20Comptes%20v1.dc.html" style="color:#8db4fd;text-decoration:none" style-hover="text-decoration:underline">Ajouter des comptes</a></div></div></sc-if>
 </div>
 </div>
 </sc-if>
@@ -1210,7 +1208,7 @@ class Component extends DCLogic {
       subtitle: s.plat === 'albums' ? 'Médias à produire, regroupés par persona' : qualified + ' comptes qualifiés · ' + pPosts.length + ' inspirations · ' + ((pHist[0] || s.history[0]) ? 'dernière veille il y a ' + this.ago((pHist[0] || s.history[0]).ago) : 'aucune veille lancée') + ' · auto ' + (this.autoCfg().on ? 'activée' : 'désactivée'),
       runPill: running && s.launchHidden, runPct: running ? Math.floor(L.pct) + ' %' : '', runBar: { width: (running ? L.pct : 0) + '%', height: '100%', background: 'linear-gradient(90deg,#6d5ef0,#4b7bf5)' }, reopenLaunch: () => this.setState({ launchHidden: false }),
       autoBtn: { position: 'relative', width: 38, height: 38, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid rgba(255,255,255,.1)', color: '#c5c9d8', cursor: 'pointer' }, autoDot: { position: 'absolute', top: 7, right: 7, width: 7, height: 7, borderRadius: 99, background: this.autoCfg().on ? '#2dd4a8' : '#5b6175', boxShadow: this.autoCfg().on ? '0 0 8px #2dd4a8' : 'none' },
-      openAuto: () => this.setState({ autoDraft: JSON.parse(JSON.stringify(this.autoCfg())) }), openScr: () => this.setState({ scrOpen: true }), scrCount: s.scrapers.filter(c => (c.plat || 'x') === s.plat).length,
+      openAuto: () => this.setState({ autoDraft: JSON.parse(JSON.stringify(this.autoCfg())) }), openScr: () => { const SD = window.SCALE_DATA; if (SD && SD._live) SD.loadModule('comptes'); this.setState({ scrOpen: true }); }, scrCount: (function() { const SD = window.SCALE_DATA; if (!SD || !SD.comptes) return 0; return SD.comptes.filter(c => c.plateforme === s.plat && c.is_scraper && c.status === 'ok').length; })(),
       openLaunch: () => { if (running) this.setState({ launchHidden: false }); else this.setState({ launch: { phase: 'config', seeds: [], q: '', following: 120, followingMax: false, waves: 2, sources: 20, sourcesMax: false, perSource: 50, perSourceMax: false, period: this.autoCfg().period }, launchHidden: false }); },
       platTabs, subTabs, isX, isOther: false, isAlb: s.plat === 'albums', goX: () => this.setState({ plat: 'x' }),
       other: { icon: s.plat === 'ig' ? 'ph ph-instagram-logo' : 'ph ph-threads-logo', title: s.plat === 'ig' ? 'Veille Instagram' : 'Veille Threads', tabs: s.plat === 'ig' ? ['Inspirations', 'Comptes', 'Favoris', 'Fusion', 'Historique'] : ['Inspirations', 'Comptes', 'Favoris', 'Fusion', 'Snipe', 'Historique'] },
@@ -1687,13 +1685,31 @@ class Component extends DCLogic {
       });
     }
     if (s.scrOpen) {
-      const D = s.scrDraft; const du = p => this.setState(x => ({ scrDraft: { ...x.scrDraft, ...p } })); const ok = D.label.trim() && D.auth.trim() && D.ct0.trim();
-      const ST = { ok: ['Actif', '#2dd4a8'], rate: ['Rate limit', '#f5b04c'], expired: ['Cookie expiré', '#fb7185'], challenge: ['Vérification requise', '#f5b04c'] }; const CK = { x: ['auth_token', 'ct0'], ig: ['sessionid', 'csrftoken'], th: ['sessionid', 'ds_user_id'] }[s.plat] || ['auth_token', 'ct0'];
+      const SD = window.SCALE_DATA || {};
+      const plat = s.plat === 'ig' ? 'ig' : s.plat;
+      const allComptes = (SD.comptes || []).filter(c => c.plateforme === plat);
+      const scraperComptes = allComptes.filter(c => c.is_scraper && c.status === 'ok');
+      const availableComptes = allComptes.filter(c => !c.is_scraper && c.session_data);
+      const personas = SD.personas || [];
+      const ST = { ok: ['Actif', '#2dd4a8'], rate: ['Rate limit', '#f5b04c'], expired: ['Expiré', '#fb7185'], challenge: ['Vérification', '#f5b04c'] };
+      const perName = pid => { const p = personas.find(x => x.id === pid); return p ? p.name : '—'; };
       Object.assign(out, {
         scOpen: true, scClose: () => this.setState({ scrOpen: false }), scInner: this.panel(700),
-        scRows: s.scrapers.filter(c => (c.plat || 'x') === s.plat).map(c => { const st = ST[c.status]; const mk = c.market === 'FR' ? '#8db4fd' : c.market === 'US' ? '#f472b6' : '#f5b04c'; return { label: c.label, meta: 'Dernière utilisation il y a ' + c.used, market: c.market, mktStyle: { ...this.badge(mk), height: 22, fontSize: 11 }, status: st[0], stStyle: { ...this.badge(st[1]), height: 22, fontSize: 11 }, stDot: { width: 6, height: 6, borderRadius: 99, background: st[1] }, remove: () => { this.setState(x => ({ scrapers: x.scrapers.filter(y => y.id !== c.id) })); this.toastMsg('Compte scraper retiré'); } }; }),
-        scEmpty: !s.scrapers.some(c => (c.plat || 'x') === s.plat), scIcon: (this.PL[s.plat] || this.PL.x)[1], sd: { k1: CK[0], k2: CK[1], label: D.label, setLabel: e => du({ label: e.target.value }), auth: D.auth, setAuth: e => du({ auth: e.target.value }), ct0: D.ct0, setCt0: e => du({ ct0: e.target.value }), mkt: this.seg([['FR', 'FR'], ['US', 'US'], ['Autre', 'Autre']], D.market, x => du({ market: x })),
-          addStyle: { ...this.primary(ok), height: 38 }, add: () => { if (!ok) { this.toastMsg('Renseigne le libellé et les deux cookies'); return; } this.setState(x => ({ scrapers: x.scrapers.concat([{ id: 'sc' + Date.now(), plat: s.plat, label: D.label.trim(), market: D.market, status: 'ok', used: '—' }]), scrDraft: { label: '', market: D.market, auth: '', ct0: '' } })); this.toastMsg('Compte scraper ajouté'); } }
+        scRows: scraperComptes.map(c => { const st = ST[c.status] || ST.ok; return {
+          handle: c.handle, persona: perName(c.persona_id),
+          av: { width: 34, height: 34, flex: 'none', borderRadius: 10, background: c.profile_pic ? 'url(' + c.profile_pic + ') center/cover' : 'rgba(124,108,246,.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid rgba(255,255,255,.08)' },
+          meta: c.session_data ? 'Session active' : 'Pas de session',
+          status: st[0], stStyle: { ...this.badge(st[1]), height: 22, fontSize: 11 }, stDot: { width: 6, height: 6, borderRadius: 99, background: st[1] },
+          remove: () => { const SD2 = window.SCALE_DATA; if (SD2 && SD2._live) SD2.apiPatch('/comptes/' + c.id, { is_scraper: false }); c.is_scraper = false; this.setState({ _scrRefresh: Date.now() }); this.toastMsg('@' + c.handle + ' retiré du pool scraper'); }
+        }; }),
+        scEmpty: !scraperComptes.length,
+        scHasAvailable: availableComptes.length > 0,
+        scNoAccounts: !allComptes.length,
+        scAvailable: availableComptes.map(c => ({
+          handle: c.handle, persona: perName(c.persona_id),
+          avStyle: { width: 34, height: 34, flex: 'none', borderRadius: 10, background: c.profile_pic ? 'url(' + c.profile_pic + ') center/cover' : 'rgba(255,255,255,.06)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid rgba(255,255,255,.08)' },
+          add: () => { const SD2 = window.SCALE_DATA; if (SD2 && SD2._live) SD2.apiPatch('/comptes/' + c.id, { is_scraper: true }); c.is_scraper = true; this.setState({ _scrRefresh: Date.now() }); this.toastMsg('@' + c.handle + ' ajouté au pool scraper'); }
+        }))
       });
     }
     const fid = s.favEd; const fp = fid && this.post(fid);

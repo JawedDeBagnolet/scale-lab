@@ -348,7 +348,9 @@ if ('serviceWorker' in navigator) {
       id: c.id,
       handle: c.handle,
       persona: c.persona_id,
+      persona_id: c.persona_id,
       plat: c.plateforme,
+      plateforme: c.plateforme,
       workflow: c.workflow || 'Actif',
       status: c.status || 'idle',
       device: c.device_id || null,
@@ -356,6 +358,9 @@ if ('serviceWorker' in navigator) {
       env: c.env || null,
       sessions: c.sessions || 0,
       follows: c.follows || 0,
+      is_scraper: c.is_scraper || false,
+      session_data: c.session_data || null,
+      profile_pic: c.profile_pic || null,
       created: c.created_at
     };
   }
@@ -1323,7 +1328,7 @@ if ('serviceWorker' in navigator) {
 
       // Transformer et peupler les core arrays
       populate(personas,    safe(rawPersonas).map(xPersona));
-      populate(accounts,    safe(rawComptes).filter(function(c) { return !c.is_scraper; }).map(xCompte));
+      populate(accounts,    safe(rawComptes).map(xCompte));
       populate(devices,     safe(rawIphones).map(function (d) { return xDevice(d, proxiesMap); }));
       populate(behaviors,   safe(rawPresets).map(xPreset));
       populate(scenarios,   safe(rawScenarios).map(xScenario));
