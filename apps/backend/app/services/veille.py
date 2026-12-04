@@ -467,6 +467,70 @@ async def _fetch_new_following(feed_client, user_pk: str, count: int, known_hand
     return new_users
 
 
+async def _build_scraper_pool(db):
+    """Load all available scraper clients into a round-robin pool."""
+    from sqlalchemy import select as sa_select
+    from app.models.compte import Compte
+    from app.services.ig_api_scraper import IGScraperClient
+
+    stmt = (
+        sa_select(Compte)
+        .where(
+            Compte.is_scraper.is_(True),
+            Compte.plateforme == "ig",
+            Compte.status == "ok",
+            Compte.session_data.isnot(None),
+        )
+        .order_by(Compte.updated_at.asc().nullsfirst())
+    )
+    result = await db.execute(stmt)
+    comptes = result.scalars().all()
+
+    clients = []
+    for compte in comptes:
+        client = IGScraperClient.from_compte(compte)
+        if not client:
+            continue
+        # Attach proxy
+        from app.services.scrapigo import get_scrapigo_client
+        scrapigo = await get_scrapigo_client()
+        if scrapigo:
+            env = compte.env or {}
+            country = env.get("proxy_country", "FR")
+            proxy = await scrapigo.get_proxy_for_account(
+                account_id=str(compte.id), country=country, ttl_minutes=120,
+            )
+            if proxy:
+                client.proxy_url = proxy.url
+        feed = await _build_feed_client(client)
+        clients.append({"scraper": client, "feed": feed, "handle": compte.handle})
+
+    return clients
+
+
+class _ScraperPool:
+    """Round-robin pool of scraper clients."""
+
+    def __init__(self, pool: list[dict]):
+        self._pool = pool
+        self._idx = 0
+
+    def __len__(self):
+        return len(self._pool)
+
+    def next(self):
+        """Get next scraper+feed client pair (round-robin)."""
+        if not self._pool:
+            return None, None
+        entry = self._pool[self._idx % len(self._pool)]
+        self._idx += 1
+        return entry["scraper"], entry["feed"]
+
+    @property
+    def handles(self):
+        return [e["handle"] for e in self._pool]
+
+
 async def run_scan(
     db: AsyncSession,
     seeds: list[str],
@@ -477,14 +541,15 @@ async def run_scan(
     sources_per_wave: int = 20,
     comptes_per_source: int = 10,
 ) -> dict:
-    """Multi-wave scan: seeds → publications + following → waves of expansion."""
-    from app.services.ig_api_scraper import IGScraperClient
-
-    client = await IGScraperClient.from_db(db)
-    if not client:
+    """Multi-wave scan: seeds → publications + following → waves of expansion.
+    Uses all available scraper accounts in round-robin for load distribution."""
+    pool_entries = await _build_scraper_pool(db)
+    if not pool_entries:
         return {"sources_created": 0, "sources_updated": 0, "posts_found": 0, "posts_new": 0, "waves_completed": 0, "errors": ["Aucun compte scraper disponible"]}
 
-    feed_client = await _build_feed_client(client)
+    pool = _ScraperPool(pool_entries)
+    _scan_logger.info("scan pool: %d scrapers available (%s)", len(pool), ", ".join(pool.handles))
+
     cutoff = int(time.time()) - period * 86400
     stats = {"sources_created": 0, "sources_updated": 0, "posts_found": 0, "posts_new": 0}
     errors = []
@@ -506,7 +571,8 @@ async def run_scan(
         if not username:
             continue
         try:
-            user = await _resolve_user(client, username)
+            scraper, feed = pool.next()
+            user = await _resolve_user(scraper, username)
             if not user:
                 errors.append(f"@{username}: compte introuvable")
                 continue
@@ -514,13 +580,13 @@ async def run_scan(
             source = await _upsert_source(db, username, user, stats)
             await db.flush()
 
-            items = await _fetch_feed_items(feed_client, user_pk, per_source)
+            items = await _fetch_feed_items(feed, user_pk, per_source)
             await _process_items(db, source, items, cutoff, stats)
             _scan_logger.info("wave 0: @%s → %d items", username, len(items))
 
             # Fetch following for discovery
             if explorer_following > 0:
-                new_following = await _fetch_new_following(feed_client, user_pk, explorer_following, known_handles)
+                new_following = await _fetch_new_following(feed, user_pk, explorer_following, known_handles)
                 for fu in new_following:
                     fu_name = fu.get("username", "").lower()
                     fu_pk = str(fu.get("pk", ""))
@@ -564,7 +630,8 @@ async def run_scan(
         for ws in wave_seeds:
             username = ws["username"]
             try:
-                user = await _resolve_user(client, username)
+                scraper, feed = pool.next()
+                user = await _resolve_user(scraper, username)
                 if not user:
                     errors.append(f"wave {wave} @{username}: introuvable")
                     continue
@@ -572,13 +639,13 @@ async def run_scan(
                 source = await _upsert_source(db, username, user, stats)
                 await db.flush()
 
-                items = await _fetch_feed_items(feed_client, user_pk, per_source)
+                items = await _fetch_feed_items(feed, user_pk, per_source)
                 await _process_items(db, source, items, cutoff, stats)
-                _scan_logger.info("wave %d: @%s → %d items", wave, username, len(items))
+                _scan_logger.info("wave %d: @%s → %d items (scraper: %s)", wave, username, len(items), scraper.ds_user_id[:8] if scraper.ds_user_id else '?')
 
                 # Fetch following for next wave
                 if wave < expansion and comptes_per_source > 0:
-                    new_following = await _fetch_new_following(feed_client, user_pk, comptes_per_source, known_handles)
+                    new_following = await _fetch_new_following(feed, user_pk, comptes_per_source, known_handles)
                     for fu in new_following:
                         fu_name = fu.get("username", "").lower()
                         fu_pk = str(fu.get("pk", ""))
