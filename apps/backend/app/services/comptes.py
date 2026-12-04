@@ -289,7 +289,7 @@ async def create_compte(db: AsyncSession, data: CompteCreate) -> Compte:
     if compte.is_scraper and not compte.device_id:
         free_iphone = await _pick_free_iphone(db)
         if free_iphone:
-            compte.device_id = free_iphone.id
+            compte.device_id = str(free_iphone.id)
             logger.info("create_compte: auto-assigned scraper @%s to iPhone %s", compte.handle, free_iphone.name)
     # Auto-assign container if device_id provided at creation
     if compte.device_id:
