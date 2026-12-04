@@ -1919,7 +1919,7 @@ class Component extends DCLogic {
     const pv = {
       platIcon: this.platIcon(pk), platLabel: this.platLabel(pk),
       username: (prof.username ?? handle) || handle, displayName: prof.displayName || (prof.username ?? handle) || handle,
-      isPro: pro, proCat: prof.proCat ?? 'Créatrice de contenu digital', gender: prof.gender || '', hasAge: ageOn, ageLabel: 'Limite ' + (prof.ageMin || '18+'), reach30: this.compact((() => { const ms = (window.SCALE_DATA && window.SCALE_DATA.mediaStats) || []; const today = new Date(); today.setHours(0,0,0,0); return ms.filter(m => m.acc === a.id && (today - new Date(m.date)) / 864e5 <= 30).reduce((s, m) => s + (m.reach || 0), 0); })()),
+      isPro: pro, proCat: prof.proCat ?? 'Créatrice de contenu digital', gender: prof.gender || '', hasAge: ageOn, ageLabel: 'Limite ' + (prof.ageMin || '18+'), reach30: this.compact((() => { if (!acc) return 0; const ms = (window.SCALE_DATA && window.SCALE_DATA.mediaStats) || []; const today = new Date(); today.setHours(0,0,0,0); return ms.filter(m => m.acc === acc.id && (today - new Date(m.date)) / 864e5 <= 30).reduce((s, m) => s + (m.reach || 0), 0); })()),
       hasTags: (prof.interests || []).length > 0, thTags: (prof.interests || []).slice(0, 5).map(t => ({ t: t.toLowerCase() })), thMore: (prof.interests || []).length > 5, thMoreLabel: '+ ' + Math.max(0, (prof.interests || []).length - 5),
       views: this.compact(acc ? Math.round(acc.follows * 7.5 + 900) : 0),
       thMedia: [0, 1, 2].map(i => ({ style: { width: 118, height: 150, flex: 'none', borderRadius: 10, background: this.photo(p.color, (i * 3 + 2) % 8), opacity: .8 } })), bio: prof.bio, link: prof.link, hasLink: !!prof.link,
