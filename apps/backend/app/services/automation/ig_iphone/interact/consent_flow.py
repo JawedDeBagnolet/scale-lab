@@ -56,7 +56,7 @@ def _norm(s):
 
 async def _texts(driver):
     try:
-        els = await driver.get_elements(refresh=True)
+        els = await driver.refresh_elements()
     except Exception:
         return [], []
     return els, [_norm(e.get("text", "")) for e in els]
@@ -68,7 +68,7 @@ def _has(all_texts, needle):
 
 
 async def _tap(driver, label, log):
-    ok = await driver.tap_element(contains=label)
+    ok = await driver.tap_element(label, contains=True)
     if not ok:
         log("   [consent] cible '%s' introuvable" % label)
     return ok
