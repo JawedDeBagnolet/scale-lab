@@ -1208,7 +1208,7 @@ class Component extends DCLogic {
       subtitle: s.plat === 'albums' ? 'Médias à produire, regroupés par persona' : qualified + ' comptes qualifiés · ' + pPosts.length + ' inspirations · ' + ((pHist[0] || s.history[0]) ? 'dernière veille il y a ' + this.ago((pHist[0] || s.history[0]).ago) : 'aucune veille lancée') + ' · auto ' + (this.autoCfg().on ? 'activée' : 'désactivée'),
       runPill: running && s.launchHidden, runPct: running ? Math.floor(L.pct) + ' %' : '', runBar: { width: (running ? L.pct : 0) + '%', height: '100%', background: 'linear-gradient(90deg,#6d5ef0,#4b7bf5)' }, reopenLaunch: () => this.setState({ launchHidden: false }),
       autoBtn: { position: 'relative', width: 38, height: 38, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid rgba(255,255,255,.1)', color: '#c5c9d8', cursor: 'pointer' }, autoDot: { position: 'absolute', top: 7, right: 7, width: 7, height: 7, borderRadius: 99, background: this.autoCfg().on ? '#2dd4a8' : '#5b6175', boxShadow: this.autoCfg().on ? '0 0 8px #2dd4a8' : 'none' },
-      openAuto: () => this.setState({ autoDraft: JSON.parse(JSON.stringify(this.autoCfg())) }), openScr: () => { const SD = window.SCALE_DATA; if (SD && SD._live) SD.loadModule('comptes'); this.setState({ scrOpen: true }); }, scrCount: (function() { const SD = window.SCALE_DATA; if (!SD || !SD.comptes) return 0; return SD.comptes.filter(c => c.plateforme === s.plat && c.is_scraper && c.status === 'ok').length; })(),
+      openAuto: () => this.setState({ autoDraft: JSON.parse(JSON.stringify(this.autoCfg())) }), openScr: () => { this.setState({ scrOpen: true }); }, scrCount: (function() { const SD = window.SCALE_DATA; if (!SD || !SD.comptes) return 0; return SD.comptes.filter(c => c.plateforme === s.plat && c.is_scraper).length; })(),
       openLaunch: () => { if (running) this.setState({ launchHidden: false }); else this.setState({ launch: { phase: 'config', seeds: [], q: '', following: 120, followingMax: false, waves: 2, sources: 20, sourcesMax: false, perSource: 50, perSourceMax: false, period: this.autoCfg().period }, launchHidden: false }); },
       platTabs, subTabs, isX, isOther: false, isAlb: s.plat === 'albums', goX: () => this.setState({ plat: 'x' }),
       other: { icon: s.plat === 'ig' ? 'ph ph-instagram-logo' : 'ph ph-threads-logo', title: s.plat === 'ig' ? 'Veille Instagram' : 'Veille Threads', tabs: s.plat === 'ig' ? ['Inspirations', 'Comptes', 'Favoris', 'Fusion', 'Historique'] : ['Inspirations', 'Comptes', 'Favoris', 'Fusion', 'Snipe', 'Historique'] },
@@ -1688,10 +1688,10 @@ class Component extends DCLogic {
       const SD = window.SCALE_DATA || {};
       const plat = s.plat === 'ig' ? 'ig' : s.plat;
       const allComptes = (SD.comptes || []).filter(c => c.plateforme === plat);
-      const scraperComptes = allComptes.filter(c => c.is_scraper && c.status === 'ok');
+      const scraperComptes = allComptes.filter(c => c.is_scraper);
       const availableComptes = allComptes.filter(c => !c.is_scraper && c.session_data);
       const personas = SD.personas || [];
-      const ST = { ok: ['Actif', '#2dd4a8'], rate: ['Rate limit', '#f5b04c'], expired: ['Expiré', '#fb7185'], challenge: ['Vérification', '#f5b04c'] };
+      const ST = { ok: ['Actif', '#2dd4a8'], active: ['Actif', '#2dd4a8'], idle: ['Inactif', '#8a91a8'], rate: ['Rate limit', '#f5b04c'], expired: ['Expiré', '#fb7185'], challenge: ['Vérification', '#f5b04c'], error: ['Erreur', '#fb7185'] };
       const perName = pid => { const p = personas.find(x => x.id === pid); return p ? p.name : '—'; };
       Object.assign(out, {
         scOpen: true, scClose: () => this.setState({ scrOpen: false }), scInner: this.panel(700),
