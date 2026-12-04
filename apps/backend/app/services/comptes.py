@@ -4,7 +4,7 @@ import traceback
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import String, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crypto import decrypt_creds, encrypt_creds
@@ -266,11 +266,10 @@ async def _dispatch_profile_edit(compte_id: UUID, plateforme: str, fields: dict,
 
 async def _pick_free_iphone(db: AsyncSession):
     """Pick the iPhone with the fewest assigned accounts (load balancing)."""
-    from sqlalchemy import func
     stmt = (
         select(IPhone)
         .where(IPhone.status == "online")
-        .outerjoin(Compte, Compte.device_id == IPhone.id)
+        .outerjoin(Compte, Compte.device_id == func.cast(IPhone.id, String))
         .group_by(IPhone.id)
         .order_by(func.count(Compte.id).asc())
         .limit(1)
