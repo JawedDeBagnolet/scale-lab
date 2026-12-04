@@ -1585,7 +1585,7 @@ class Component extends DCLogic {
       toggleCollapse: () => this.setState({ navCollapsed: !s.navCollapsed }),
       collapseIcon: s.navCollapsed ? 'ph ph-caret-double-right' : 'ph ph-caret-double-left', collapseTitle: s.navCollapsed ? 'Déployer la navigation' : 'Réduire la navigation',
       fxRef: this._fxRef || (this._fxRef = React.createRef()),
-      navStyle: { position: 'relative', zIndex: 1, width: s.navCollapsed ? 64 : 210, flex: 'none', display: 'flex', flexDirection: 'column', padding: '18px 12px 12px', background: 'rgba(255,255,255,.015)', borderRight: '1px solid rgba(255,255,255,.06)', transition: 'width .2s ease', overflow: 'hidden' },
+      navStyle: { position: 'relative', zIndex: s.view === 'edit' ? 'auto' : 1, width: s.navCollapsed ? 64 : 210, flex: 'none', display: 'flex', flexDirection: 'column', padding: '18px 12px 12px', background: 'rgba(255,255,255,.015)', borderRight: '1px solid rgba(255,255,255,.06)', transition: 'width .2s ease', overflow: 'hidden' },
       brandRow: { flex: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10, padding: s.navCollapsed ? '0 6px' : '0 6px', marginBottom: 22 },
       navItem: { display: 'flex', alignItems: 'center', justifyContent: s.navCollapsed ? 'center' : 'flex-start', gap: 10, height: 34, padding: s.navCollapsed ? 0 : '0 10px', borderRadius: 10, color: '#8a91a8', cursor: 'pointer' },
       navItemActive: { display: 'flex', alignItems: 'center', justifyContent: s.navCollapsed ? 'center' : 'flex-start', gap: 10, height: 34, padding: s.navCollapsed ? 0 : '0 10px', borderRadius: 10, cursor: 'pointer', background: 'linear-gradient(135deg,#6d5ef0,#4b7bf5)', color: '#ffffff', boxShadow: '0 4px 18px rgba(99,102,241,.35)' },
