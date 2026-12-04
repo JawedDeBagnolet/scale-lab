@@ -1689,7 +1689,7 @@ class Component extends DCLogic {
       const plat = s.plat === 'ig' ? 'ig' : s.plat;
       const allComptes = (SD.comptes || []).filter(c => c.plateforme === plat);
       const scraperComptes = allComptes.filter(c => c.is_scraper);
-      const availableComptes = allComptes.filter(c => !c.is_scraper && c.session_data);
+      const availableComptes = allComptes.filter(c => !c.is_scraper && c.has_session);
       const personas = SD.personas || [];
       const ST = { ok: ['Actif', '#2dd4a8'], active: ['Actif', '#2dd4a8'], idle: ['Inactif', '#8a91a8'], rate: ['Rate limit', '#f5b04c'], expired: ['Expiré', '#fb7185'], challenge: ['Vérification', '#f5b04c'], error: ['Erreur', '#fb7185'] };
       const perName = pid => { const p = personas.find(x => x.id === pid); return p ? p.name : '—'; };
@@ -1698,7 +1698,7 @@ class Component extends DCLogic {
         scRows: scraperComptes.map(c => { const st = ST[c.status] || ST.ok; return {
           handle: c.handle, persona: perName(c.persona_id),
           av: { width: 34, height: 34, flex: 'none', borderRadius: 10, background: c.profile_pic ? 'url(' + c.profile_pic + ') center/cover' : 'rgba(124,108,246,.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid rgba(255,255,255,.08)' },
-          meta: c.session_data ? 'Session active' : 'Pas de session',
+          meta: c.has_session ? 'Session active' : 'Pas de session',
           status: st[0], stStyle: { ...this.badge(st[1]), height: 22, fontSize: 11 }, stDot: { width: 6, height: 6, borderRadius: 99, background: st[1] },
           remove: () => { const SD2 = window.SCALE_DATA; if (SD2 && SD2._live) SD2.apiPatch('/comptes/' + c.id, { is_scraper: false }); c.is_scraper = false; this.setState({ _scrRefresh: Date.now() }); this.toastMsg('@' + c.handle + ' retiré du pool scraper'); }
         }; }),

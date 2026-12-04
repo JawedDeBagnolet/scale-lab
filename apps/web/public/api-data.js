@@ -359,6 +359,7 @@ if ('serviceWorker' in navigator) {
       sessions: c.sessions || 0,
       follows: c.follows || 0,
       is_scraper: c.is_scraper || false,
+      has_session: c.has_session || false,
       session_data: c.session_data || null,
       profile_pic: c.profile_pic || null,
       created: c.created_at
