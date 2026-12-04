@@ -9,10 +9,35 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
 from app.models.compte import Compte
+from app.models.log import Event
 from app.schemas.compte import CompteCreate, CompteOut, CompteUpdate
 from app.services import comptes as service
 
 logger = logging.getLogger("api.comptes")
+
+
+async def _log_compte_event(
+    db: AsyncSession,
+    event_type: str,
+    level: str,
+    message: str,
+    target: str | None = None,
+    meta: dict | None = None,
+):
+    """Log a comptes event to the Logs module."""
+    try:
+        evt = Event(
+            module="comptes",
+            event_type=event_type,
+            level=level,
+            target=target,
+            message=message,
+            meta=meta or {},
+        )
+        db.add(evt)
+        await db.commit()
+    except Exception:
+        logger.exception("Failed to log compte event")
 
 router = APIRouter()
 
@@ -47,9 +72,22 @@ async def get_compte(compte_id: UUID, db: AsyncSession = Depends(get_db)):
 @router.post("", response_model=CompteOut, status_code=201)
 async def create_compte(data: CompteCreate, db: AsyncSession = Depends(get_db)):
     try:
-        return await service.create_compte(db, data)
+        c = await service.create_compte(db, data)
+        kind = "scraper" if data.is_scraper else "posting"
+        await _log_compte_event(db, f"comptes.create.{kind}", "info",
+            f"Compte {kind} @{data.handle} créé ({data.plateforme})",
+            target=data.handle, meta={"plateforme": data.plateforme, "is_scraper": data.is_scraper})
+        return c
     except service.PersonaNotFound:
+        await _log_compte_event(db, "comptes.create.error", "error",
+            f"Création @{data.handle} échouée : persona introuvable",
+            target=data.handle, meta={"error": "persona_not_found"})
         raise HTTPException(400, "persona not found")
+    except Exception as e:
+        await _log_compte_event(db, "comptes.create.error", "error",
+            f"Création @{data.handle} échouée : {str(e)[:200]}",
+            target=data.handle, meta={"error": str(e)[:500]})
+        raise
 
 
 @router.patch("/{compte_id}", response_model=CompteOut)
@@ -68,7 +106,12 @@ async def delete_compte(compte_id: UUID, db: AsyncSession = Depends(get_db)):
     c = await service.get_compte(db, compte_id)
     if not c:
         raise HTTPException(404, "compte not found")
+    handle = c.handle
+    kind = "scraper" if c.is_scraper else "posting"
     await service.delete_compte(db, c)
+    await _log_compte_event(db, f"comptes.delete.{kind}", "warning",
+        f"Compte {kind} @{handle} supprimé",
+        target=handle, meta={"plateforme": c.plateforme})
 
 
 # ── Batch login endpoints ───────────────────────────────────────────────────
@@ -91,6 +134,14 @@ async def batch_login(body: BatchLoginRequest, db: AsyncSession = Depends(get_db
         queued.append(str(cid))
 
     logger.info("batch-login: queued %d, skipped %d", len(queued), len(skipped))
+    if queued:
+        await _log_compte_event(db, "comptes.batch-login", "info",
+            f"{len(queued)} compte(s) en file de login",
+            meta={"queued": len(queued), "skipped": len(skipped)})
+    if skipped:
+        await _log_compte_event(db, "comptes.batch-login.skip", "warning",
+            f"{len(skipped)} compte(s) ignorés (pas de device ou container)",
+            meta={"skipped_ids": skipped})
     return {"queued": len(queued), "skipped": len(skipped), "compte_ids": queued, "skipped_ids": skipped}
 
 
@@ -147,20 +198,37 @@ async def bulk_create_scrapers(body: ScraperBulkRequest, db: AsyncSession = Depe
     from app.schemas.compte import CompteCreate
 
     created = []
+    errors = []
     for item in body.accounts:
-        data = CompteCreate(
-            handle=item.username.lstrip("@"),
-            plateforme=body.plateforme,
-            is_scraper=True,
-            device_id=body.device_id if body.device_id and body.device_id != "auto" else None,
-            env={"proxy_country": body.proxy_country},
-            creds_encrypted={"username": item.username.lstrip("@"), "password": item.password, "two_fa": item.totp},
-        )
-        c = await service.create_compte(db, data)
-        created.append(str(c.id))
+        handle = item.username.lstrip("@")
+        try:
+            data = CompteCreate(
+                handle=handle,
+                plateforme=body.plateforme,
+                is_scraper=True,
+                device_id=body.device_id if body.device_id and body.device_id != "auto" else None,
+                env={"proxy_country": body.proxy_country},
+                creds_encrypted={"username": handle, "password": item.password, "two_fa": item.totp},
+            )
+            c = await service.create_compte(db, data)
+            created.append(str(c.id))
+            await _log_compte_event(db, "comptes.create.scraper", "info",
+                f"Compte scraper @{handle} créé ({body.plateforme})",
+                target=handle, meta={"plateforme": body.plateforme, "proxy_country": body.proxy_country, "compte_id": str(c.id)})
+        except Exception as e:
+            err_msg = str(e)[:300]
+            errors.append({"handle": handle, "error": err_msg})
+            logger.error("bulk-scraper: failed to create @%s: %s", handle, err_msg)
+            await _log_compte_event(db, "comptes.create.error", "error",
+                f"Création scraper @{handle} échouée : {err_msg[:200]}",
+                target=handle, meta={"error": err_msg, "plateforme": body.plateforme})
 
-    logger.info("bulk-scraper: created %d scraper accounts (%s)", len(created), body.plateforme)
-    return {"created": len(created), "compte_ids": created}
+    logger.info("bulk-scraper: created %d, errors %d (%s)", len(created), len(errors), body.plateforme)
+    if created:
+        await _log_compte_event(db, "comptes.bulk-scraper", "info",
+            f"{len(created)} comptes scraper créés en masse ({body.plateforme})",
+            meta={"created": len(created), "errors": len(errors), "plateforme": body.plateforme})
+    return {"created": len(created), "errors": errors, "compte_ids": created}
 
 
 
