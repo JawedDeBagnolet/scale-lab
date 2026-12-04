@@ -50,7 +50,7 @@ CONSENT_STEPS = [
 
 # Les apostrophes typographiques d'iOS (’) different de l'ASCII (') : on
 # normalise avant comparaison, sinon les repères ne matchent jamais.
-async def _norm(s):
+def _norm(s):
     return (s or "").replace("\u2019", "'").replace("\u2018", "'").lower()
 
 
@@ -83,7 +83,7 @@ async def handle_consent_flow(driver, log=print, max_rounds=8):
     """
     done = 0
     for _ in range(max_rounds):
-        els, texts = _texts(driver)
+        els, texts = await _texts(driver)
         if not texts:
             break
 
@@ -100,15 +100,13 @@ async def handle_consent_flow(driver, log=print, max_rounds=8):
 
         if pre_tap:
             # Selection explicite de l'offre gratuite avant de valider.
-            if _tap(driver, pre_tap, log):
+            if await _tap(driver, pre_tap, log):
                 log("   [consent] option choisie : %s" % pre_tap[:45])
-                await driver.wait("tap")
-                await asyncio.sleep(1)
+                await asyncio.sleep(2)
 
-        if not _tap(driver, target, log):
+        if not await _tap(driver, target, log):
             break
-        await driver.wait("transition")
-        await asyncio.sleep(2)
+        await asyncio.sleep(3)
         done += 1
 
     if done:

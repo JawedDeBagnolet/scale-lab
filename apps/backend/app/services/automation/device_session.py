@@ -463,6 +463,16 @@ class DeviceSession:
             screen = await drv.detect_current_screen()
             if screen and screen != "other":
                 break
+            # Try consent flow first (GDPR/ads multi-step flow)
+            try:
+                from app.services.automation.ig_iphone.interact.consent_flow import handle_consent_flow
+                consent_done = await handle_consent_flow(drv, log=self.log)
+                if consent_done:
+                    screen = await drv.detect_current_screen()
+                    if screen and screen != "other":
+                        break
+            except Exception as e:
+                self.log(f"   [login] consent flow error: {e}")
             # Try dismissing popups that block the real screen
             for txt in _dismiss_texts:
                 el = await drv.find_element(txt, clickable=True, refresh=(txt == _dismiss_texts[0]))
