@@ -747,16 +747,7 @@ select option { background: #151827; color: #e8eaf3; }
 <sc-for list="{{ scRows }}" as="r" hint-placeholder-count="4"><div style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.022)"><span style="{{ r.av }}"></span><div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;color:#f2f3fa">@{{ r.handle }}</div><div style="font-size:11.5px;color:#8a91a8;margin-top:2px">{{ r.persona }} · {{ r.meta }}</div></div><span style="{{ r.stStyle }}"><span style="{{ r.stDot }}"></span>{{ r.status }}</span><span onClick="{{ r.remove }}" title="Retirer du pool scraper" style="width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#8a91a8;cursor:pointer" style-hover="background:rgba(244,114,140,.14);color:#fda4af"><i class="ph ph-trash" style="font-size:14px"></i></span></div></sc-for>
 <sc-if value="{{ scEmpty }}"><div style="padding:18px;border-radius:12px;border:1px dashed rgba(255,255,255,.1);text-align:center;font-size:12.5px;color:#8a91a8">Aucun compte scraper pour cette plateforme</div></sc-if>
 </div>
-<sc-if value="{{ scHasAvailable }}">
-<div style="display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:14px;border:1px dashed rgba(255,255,255,.14)">
-<div style="font-size:13.5px;font-weight:600;color:#f2f3fa">Ajouter un compte au pool</div>
-<div style="font-size:11.5px;color:#8a91a8">Sélectionne un compte depuis le module Comptes</div>
-<div style="display:flex;flex-direction:column;gap:4px">
-<sc-for list="{{ scAvailable }}" as="av" hint-placeholder-count="2"><div onClick="{{ av.add }}" style="display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.07);cursor:pointer" style-hover="border-color:rgba(124,108,246,.5);background:rgba(124,108,246,.05)"><span style="{{ av.avStyle }}"></span><div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:600;color:#f2f3fa">@{{ av.handle }}</div><div style="font-size:11px;color:#8a91a8">{{ av.persona }}</div></div><span style="display:flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:8px;font-size:11.5px;font-weight:600;color:#c4b5fd;background:rgba(124,108,246,.12);border:1px solid rgba(124,108,246,.35)"><i class="ph ph-plus" style="font-size:11px"></i>Ajouter</span></div></sc-for>
-</div>
-</div>
-</sc-if>
-<sc-if value="{{ scNoAccounts }}"><div style="padding:16px;border-radius:14px;border:1px dashed rgba(255,255,255,.14);text-align:center"><div style="font-size:12.5px;color:#8a91a8">Aucun compte IG disponible. <a href="Module%20Comptes%20v1.dc.html" style="color:#8db4fd;text-decoration:none" style-hover="text-decoration:underline">Ajouter des comptes</a></div></div></sc-if>
+<div style="padding:16px;border-radius:14px;border:1px dashed rgba(255,255,255,.14);text-align:center"><div style="font-size:12.5px;color:#8a91a8">Pour ajouter un compte scraper, crée-le depuis le <a href="Module%20Comptes%20v1.dc.html" style="color:#8db4fd;text-decoration:none" style-hover="text-decoration:underline">module Comptes</a> avec le type Scraping.</div></div>
 </div>
 </div>
 </sc-if>
@@ -1689,7 +1680,6 @@ class Component extends DCLogic {
       const plat = s.plat === 'ig' ? 'ig' : s.plat;
       const allComptes = (SD.accounts || []).filter(c => c.plateforme === plat);
       const scraperComptes = allComptes.filter(c => c.is_scraper);
-      const availableComptes = allComptes.filter(c => !c.is_scraper && c.has_session);
       const personas = SD.personas || [];
       const ST = { ok: ['Actif', '#2dd4a8'], active: ['Actif', '#2dd4a8'], idle: ['Inactif', '#8a91a8'], rate: ['Rate limit', '#f5b04c'], expired: ['Expiré', '#fb7185'], challenge: ['Vérification', '#f5b04c'], error: ['Erreur', '#fb7185'] };
       const perName = pid => { const p = personas.find(x => x.id === pid); return p ? p.name : '—'; };
@@ -1702,14 +1692,7 @@ class Component extends DCLogic {
           status: st[0], stStyle: { ...this.badge(st[1]), height: 22, fontSize: 11 }, stDot: { width: 6, height: 6, borderRadius: 99, background: st[1] },
           remove: () => { const SD2 = window.SCALE_DATA; if (SD2 && SD2._live) SD2.apiPatch('/comptes/' + c.id, { is_scraper: false }); c.is_scraper = false; this.setState({ _scrRefresh: Date.now() }); this.toastMsg('@' + c.handle + ' retiré du pool scraper'); }
         }; }),
-        scEmpty: !scraperComptes.length,
-        scHasAvailable: availableComptes.length > 0,
-        scNoAccounts: !allComptes.length,
-        scAvailable: availableComptes.map(c => ({
-          handle: c.handle, persona: perName(c.persona_id),
-          avStyle: { width: 34, height: 34, flex: 'none', borderRadius: 10, background: c.profile_pic ? 'url(' + c.profile_pic + ') center/cover' : 'rgba(255,255,255,.06)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid rgba(255,255,255,.08)' },
-          add: () => { const SD2 = window.SCALE_DATA; if (SD2 && SD2._live) SD2.apiPatch('/comptes/' + c.id, { is_scraper: true }); c.is_scraper = true; this.setState({ _scrRefresh: Date.now() }); this.toastMsg('@' + c.handle + ' ajouté au pool scraper'); }
-        }))
+        scEmpty: !scraperComptes.length
       });
     }
     const fid = s.favEd; const fp = fid && this.post(fid);
