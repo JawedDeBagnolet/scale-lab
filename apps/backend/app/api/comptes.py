@@ -210,8 +210,8 @@ async def bulk_create_scrapers(body: ScraperBulkRequest, db: AsyncSession = Depe
                 env={"proxy_country": body.proxy_country},
                 creds_encrypted={"username": handle, "password": item.password, "two_fa": item.totp},
             )
-            c = await service.create_compte(db, data)
-            created.append(str(c.id))
+            c = await service.create_compte(db, data, skip_auto_login=True)
+            created.append({"id": str(c.id), "handle": handle, "plateforme": body.plateforme})
             await _log_compte_event(db, "comptes.create.scraper", "info",
                 f"Compte scraper @{handle} créé ({body.plateforme})",
                 target=handle, meta={"plateforme": body.plateforme, "proxy_country": body.proxy_country, "compte_id": str(c.id)})
@@ -228,7 +228,15 @@ async def bulk_create_scrapers(body: ScraperBulkRequest, db: AsyncSession = Depe
         await _log_compte_event(db, "comptes.bulk-scraper", "info",
             f"{len(created)} comptes scraper créés en masse ({body.plateforme})",
             meta={"created": len(created), "errors": len(errors), "plateforme": body.plateforme})
-    return {"created": len(created), "errors": errors, "compte_ids": created}
+        # Launch logins sequentially in background (one at a time per device)
+        async def _sequential_logins(items):
+            for item in items:
+                try:
+                    await service._dispatch_auto_login(UUID(item["id"]), item["plateforme"])
+                except Exception as e:
+                    logger.error("bulk-scraper sequential login failed for @%s: %s", item["handle"], e)
+        asyncio.create_task(_sequential_logins(created), name="bulk_scraper_logins")
+    return {"created": len(created), "errors": errors, "compte_ids": [c["id"] for c in created]}
 
 
 

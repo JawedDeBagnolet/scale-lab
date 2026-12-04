@@ -278,7 +278,7 @@ async def _pick_free_iphone(db: AsyncSession):
     return result.scalar_one_or_none()
 
 
-async def create_compte(db: AsyncSession, data: CompteCreate) -> Compte:
+async def create_compte(db: AsyncSession, data: CompteCreate, *, skip_auto_login: bool = False) -> Compte:
     await _check_persona(db, data.persona_id)
     dump = data.model_dump()
     # Encrypt credentials before storing
@@ -300,7 +300,7 @@ async def create_compte(db: AsyncSession, data: CompteCreate) -> Compte:
     # ── Auto-login dispatch ──────────────────────────────────────────────
     # If a device was assigned and a container successfully created,
     # fire the platform login script as a background task.
-    if compte.device_id and (compte.env or {}).get("container_uuid"):
+    if not skip_auto_login and compte.device_id and (compte.env or {}).get("container_uuid"):
         asyncio.create_task(
             _dispatch_auto_login(compte.id, compte.plateforme),
             name=f"auto_login_{compte.handle}",
