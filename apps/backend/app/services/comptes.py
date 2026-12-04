@@ -126,6 +126,8 @@ async def _ensure_container_on_assign(
     if container_uuid:
         env["container_uuid"] = container_uuid
         compte.env = env
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(compte, "env")
 
 
 async def list_comptes(
