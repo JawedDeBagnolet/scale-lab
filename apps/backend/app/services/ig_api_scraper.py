@@ -185,8 +185,8 @@ class IGScraperClient:
                 )
                 # Track usage
                 await self._track(len(resp.content))
-                if resp.status_code == 401:
-                    await self._mark_expired("session expired (401)")
+                if resp.status_code in (401, 403):
+                    await self._mark_expired(f"session expired ({resp.status_code})")
                     resp.raise_for_status()
                 elif resp.status_code == 429:
                     if attempt < retries:
@@ -214,8 +214,8 @@ class IGScraperClient:
                 content="&".join(f"{k}={v}" for k, v in (data or {}).items()),
             )
             await self._track(len(resp.content))
-            if resp.status_code == 401:
-                await self._mark_expired("session expired (401)")
+            if resp.status_code in (401, 403):
+                await self._mark_expired(f"session expired ({resp.status_code})")
             elif resp.status_code == 429:
                 await self._mark_rate_limited()
             resp.raise_for_status()

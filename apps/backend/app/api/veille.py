@@ -34,46 +34,59 @@ async def ig_search(q: str = Query(..., min_length=2), db: AsyncSession = Depend
     """Search IG users for autocomplete (via private API + proxy). Pics proxied as base64 in parallel."""
     import asyncio
     import base64
+    import logging
     import httpx
     from app.services.ig_api_scraper import IGScraperClient
-    client = await IGScraperClient.from_db(db)
-    if not client:
-        return []
-    try:
-        results = await client.search_users(q.strip(), count=6)
-        items = results[:6]
+    # Try up to 3 scraper accounts (fallback on 403/401)
+    exclude_ids: list = []
+    log = logging.getLogger("api.veille")
+    for attempt in range(3):
+        client = await IGScraperClient.from_db(db, exclude_ids=exclude_ids or None)
+        if not client:
+            log.warning("ig-search: no scraper available (attempt %d, excluded %s)", attempt + 1, exclude_ids)
+            return []
+        try:
+            results = await client.search_users(q.strip(), count=6)
+            items = results[:6]
 
-        # Fetch all profile pics in parallel
-        async def fetch_pic(pic_url: str) -> str:
-            if not pic_url:
+            # Fetch all profile pics in parallel
+            async def fetch_pic(pic_url: str) -> str:
+                if not pic_url:
+                    return ""
+                try:
+                    async with httpx.AsyncClient(timeout=3) as http:
+                        resp = await http.get(pic_url)
+                        if resp.status_code == 200:
+                            ct = resp.headers.get("content-type", "image/jpeg")
+                            return f"data:{ct};base64,{base64.b64encode(resp.content).decode()}"
+                except Exception:
+                    pass
                 return ""
-            try:
-                async with httpx.AsyncClient(timeout=3) as http:
-                    resp = await http.get(pic_url)
-                    if resp.status_code == 200:
-                        ct = resp.headers.get("content-type", "image/jpeg")
-                        return f"data:{ct};base64,{base64.b64encode(resp.content).decode()}"
-            except Exception:
-                pass
-            return ""
 
-        pics = await asyncio.gather(*[fetch_pic(u.get("profile_pic_url", "")) for u in items])
+            pics = await asyncio.gather(*[fetch_pic(u.get("profile_pic_url", "")) for u in items])
 
-        return [
-            {
-                "username": u.get("username", ""),
-                "full_name": u.get("full_name", ""),
-                "pic": pics[i],
-                "followers": u.get("follower_count", 0),
-                "verified": u.get("is_verified", False),
-                "private": u.get("is_private", False),
-            }
-            for i, u in enumerate(items)
-        ]
-    except Exception as e:
-        import logging
-        logging.getLogger("api.veille").error("ig-search error for q=%s: %s", q, e)
-        return []
+            return [
+                {
+                    "username": u.get("username", ""),
+                    "full_name": u.get("full_name", ""),
+                    "pic": pics[i],
+                    "followers": u.get("follower_count", 0),
+                    "verified": u.get("is_verified", False),
+                    "private": u.get("is_private", False),
+                }
+                for i, u in enumerate(items)
+            ]
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code in (401, 403) and client.account_id:
+                log.warning("ig-search: scraper %s got %d, trying next…", client.account_id, e.response.status_code)
+                exclude_ids.append(client.account_id)
+                continue
+            log.error("ig-search error for q=%s: %s", q, e)
+            return []
+        except Exception as e:
+            log.error("ig-search error for q=%s: %s", q, e)
+            return []
+    return []
 
 
 # --- Auto Config ------------------------------------------------------------
