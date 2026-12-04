@@ -291,8 +291,8 @@ async def create_compte(db: AsyncSession, data: CompteCreate, *, skip_auto_login
         if free_iphone:
             compte.device_id = str(free_iphone.id)
             logger.info("create_compte: auto-assigned scraper @%s to iPhone %s", compte.handle, free_iphone.name)
-    # Auto-assign container if device_id provided at creation
-    if compte.device_id:
+    # Auto-assign container if device_id provided at creation (skip in bulk mode)
+    if compte.device_id and not skip_auto_login:
         await _ensure_container_on_assign(db, compte, compte.device_id)
     db.add(compte)
     await db.commit()

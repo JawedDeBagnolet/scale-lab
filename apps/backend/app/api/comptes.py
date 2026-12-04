@@ -228,11 +228,21 @@ async def bulk_create_scrapers(body: ScraperBulkRequest, db: AsyncSession = Depe
         await _log_compte_event(db, "comptes.bulk-scraper", "info",
             f"{len(created)} comptes scraper créés en masse ({body.plateforme})",
             meta={"created": len(created), "errors": len(errors), "plateforme": body.plateforme})
-        # Launch logins sequentially in background (one at a time per device)
+        # Launch container creation + logins sequentially in background (one at a time)
         async def _sequential_logins(items):
+            from app.db import AsyncSessionLocal as async_session
             for item in items:
                 try:
-                    await service._dispatch_auto_login(UUID(item["id"]), item["plateforme"])
+                    async with async_session() as sess:
+                        c = await service.get_compte(sess, UUID(item["id"]))
+                        if c and c.device_id and not (c.env or {}).get("container_uuid"):
+                            await service._ensure_container_on_assign(sess, c, c.device_id)
+                            await sess.commit()
+                            logger.info("bulk-scraper: container created for @%s", item["handle"])
+                        if c and c.device_id and (c.env or {}).get("container_uuid"):
+                            await service._dispatch_auto_login(UUID(item["id"]), item["plateforme"])
+                        else:
+                            logger.warning("bulk-scraper: skip login @%s — no device or container", item["handle"])
                 except Exception as e:
                     logger.error("bulk-scraper sequential login failed for @%s: %s", item["handle"], e)
         asyncio.create_task(_sequential_logins(created), name="bulk_scraper_logins")
