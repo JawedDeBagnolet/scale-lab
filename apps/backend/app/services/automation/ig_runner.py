@@ -100,13 +100,24 @@ async def _maybe_extract_session(sess, log):
         tag = "[scraper]" if is_scraper else "[session]"
         log(f"   {tag} extraction de session après login...")
         from app.services.session_extract import extract_and_store
-        session = await extract_and_store(
-            str(sess.compte_id),
-            mcp_port=sess.ctx.get("mcp_port", 8090),
-            ssh_port=sess.ctx.get("ssh_port", 2223),
-            host=sess.ctx.get("host", "127.0.0.1"),
-            platform="ig",
-        )
+        import asyncio as _aio
+        # ScaleTweak writes /tmp/scale_session.json ~15s after app launch
+        # Retry up to 3 times with increasing delay to let it appear
+        session = None
+        for attempt in range(3):
+            if attempt > 0:
+                wait = 8 + attempt * 5  # 13s, 18s
+                log(f"   {tag} retry {attempt+1}/3 dans {wait}s...")
+                await _aio.sleep(wait)
+            session = await extract_and_store(
+                str(sess.compte_id),
+                mcp_port=sess.ctx.get("mcp_port", 8090),
+                ssh_port=sess.ctx.get("ssh_port", 2223),
+                host=sess.ctx.get("host", "127.0.0.1"),
+                platform="ig",
+            )
+            if session:
+                break
         if session:
             log(f"   {tag} ✓ session extraite et stockée (ds_user_id={session.get('ds_user_id', '?')})")
             from app.services.comptes import _log as emit_log
@@ -171,26 +182,9 @@ async def run_ig_task(
             # Ensure login
             await sess.ensure_login(drv, None)
 
-            # Extract session if missing or expired in DB
-            # Always extract on explicit login; otherwise only if no valid session stored
-            needs_extract = action_type == "ig_login"
-            if not needs_extract:
-                try:
-                    from app.db import AsyncSessionLocal
-                    from app.models.compte import Compte
-                    async with AsyncSessionLocal() as _db:
-                        _c = await _db.get(Compte, sess.compte_id)
-                        if _c:
-                            sd = _c.session_data
-                            if not sd or not (sd.get("sessionid") or sd.get("authorization")):
-                                needs_extract = True
-                                log("   [session] aucune session en DB → extraction auto")
-                            elif _c.status == "session":
-                                needs_extract = True
-                                log("   [session] statut 'session' (expirée) → extraction auto")
-                except Exception as e:
-                    log(f"   [session] check DB échoué: {e}")
-            if needs_extract:
+            # Extract & store session ONLY on explicit login tasks (not every run)
+            # Avoids consuming proxy credits for session extraction on routine tasks
+            if action_type == "ig_login":
                 await _maybe_extract_session(sess, log)
 
             _check_abort(abort_event)
