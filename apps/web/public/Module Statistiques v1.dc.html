@@ -410,14 +410,43 @@ class Component extends DCLogic {
     if (D && D._live) { D.loadModule('stats'); const today = new Date(); today.setHours(0,0,0,0); const dayIdx = dt => { const t = new Date(dt); t.setHours(0,0,0,0); return N - 1 - Math.round((today - t) / 864e5); };
     // Index dailyStats by account
     const byAcc = {}; D.dailyStats.forEach(s => { if (!byAcc[s.acc]) byAcc[s.acc] = []; byAcc[s.acc].push(s); });
-    // Aggregate mediaStats by account+date → {views, likes, comments, saves, reshares, reach, impressions, profileVisits, follows, shares}
-    const msByAccDate = {};
+    // Compute daily DELTAS from cumulative media_stats snapshots
+    // Each media_stat row = cumulative total for a post on a day
+    // We need: delta = today's snapshot - yesterday's snapshot per post, then sum deltas per account+date
+    const msByPost = {};
     (D.mediaStats || []).forEach(ms => {
-      const key = ms.acc + '|' + ms.date;
-      if (!msByAccDate[key]) msByAccDate[key] = { views: 0, likes: 0, comments: 0, saves: 0, reshares: 0, reach: 0, impressions: 0, profileVisits: 0, follows: 0, shares: 0, count: 0 };
-      const a = msByAccDate[key];
-      a.views += ms.views; a.likes += ms.likes; a.comments += ms.comments; a.saves += ms.saves; a.reshares += ms.reshares;
-      a.reach += ms.reach; a.impressions += ms.impressions; a.profileVisits += ms.profileVisits; a.follows += ms.follows; a.shares += ms.shares; a.count++;
+      const pk = ms.acc + '|' + ms.mediaPk;
+      if (!msByPost[pk]) msByPost[pk] = [];
+      msByPost[pk].push(ms);
+    });
+    const msByAccDate = {};
+    Object.values(msByPost).forEach(rows => {
+      rows.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+      for (let i = 0; i < rows.length; i++) {
+        const cur = rows[i]; const prev = i > 0 ? rows[i - 1] : null;
+        const key = cur.acc + '|' + cur.date;
+        if (!msByAccDate[key]) msByAccDate[key] = { views: 0, likes: 0, comments: 0, saves: 0, reshares: 0, reach: 0, impressions: 0, profileVisits: 0, follows: 0, shares: 0, count: 0 };
+        const a = msByAccDate[key];
+        if (prev) {
+          a.views += Math.max(0, cur.views - prev.views);
+          a.likes += Math.max(0, cur.likes - prev.likes);
+          a.comments += Math.max(0, cur.comments - prev.comments);
+          a.saves += Math.max(0, cur.saves - prev.saves);
+          a.reshares += Math.max(0, cur.reshares - prev.reshares);
+          a.reach += Math.max(0, cur.reach - prev.reach);
+          a.impressions += Math.max(0, cur.impressions - prev.impressions);
+          a.profileVisits += Math.max(0, cur.profileVisits - prev.profileVisits);
+          a.follows += Math.max(0, cur.follows - prev.follows);
+          a.shares += Math.max(0, cur.shares - prev.shares);
+        } else {
+          // First snapshot for this post = treat as the initial delta
+          a.views += cur.views; a.likes += cur.likes; a.comments += cur.comments;
+          a.saves += cur.saves; a.reshares += cur.reshares; a.reach += cur.reach;
+          a.impressions += cur.impressions; a.profileVisits += cur.profileVisits;
+          a.follows += cur.follows; a.shares += cur.shares;
+        }
+        a.count++;
+      }
     });
     this.accs = D.accounts.filter(a => a.persona && !a.is_scraper).map(a => { const P = D.personas.find(p => p.id === a.persona); if (!P) return null; const mk = P.market; const pl = a.plat; const W = a.workflow; const S = { F: new Float64Array(N), up: new Float64Array(N), alive: new Uint8Array(N) }; this.K.forEach(k => S[k] = new Float64Array(N)); const stats = (byAcc[a.id] || []).sort((x, y) => x.date < y.date ? -1 : 1); stats.forEach(s => { const d = dayIdx(s.date); if (d < 0 || d >= N) return; S.alive[d] = 1; S.F[d] = s.followers; S.gain[d] = s.gained; S.lost[d] = s.lost;
       // Use mediaStats aggregated data when available, fallback to dailyStats
