@@ -67,8 +67,13 @@ def _has(all_texts, needle):
     return any(n in t for t in all_texts)
 
 
-async def _tap(driver, label, log):
-    ok = await driver.tap_element(label, contains=True)
+async def _tap(driver, label, log, *, exact=True):
+    # Try exact match first (buttons are exact text: "Accepter", "Continuer", etc.)
+    # This avoids tapping paragraph text that contains the same word
+    ok = await driver.tap_element(label, contains=not exact)
+    if not ok and exact:
+        # Fallback: try contains match
+        ok = await driver.tap_element(label, contains=True)
     if not ok:
         log("   [consent] cible '%s' introuvable" % label)
     return ok
@@ -100,11 +105,12 @@ async def handle_consent_flow(driver, log=print, max_rounds=8):
 
         if pre_tap:
             # Selection explicite de l'offre gratuite avant de valider.
-            if await _tap(driver, pre_tap, log):
+            # Use contains match for the option text (may be truncated)
+            if await _tap(driver, pre_tap, log, exact=False):
                 log("   [consent] option choisie : %s" % pre_tap[:45])
                 await asyncio.sleep(2)
 
-        if not await _tap(driver, target, log):
+        if not await _tap(driver, target, log, exact=True):
             break
         await asyncio.sleep(3)
         done += 1
