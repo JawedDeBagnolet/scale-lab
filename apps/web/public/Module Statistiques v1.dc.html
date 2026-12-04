@@ -66,7 +66,7 @@ a:hover { color: #b9d0ff; }
 </div>
 </div>
 
-<div ref="{{ mainRef }}" onScroll="{{ onMainScroll }}" style="position:relative;z-index:1;flex:1;min-width:0;overflow:auto">
+<div ref="{{ mainRef }}" onScroll="{{ onMainScroll }}" style="position:relative;flex:1;min-width:0;overflow:auto">
 <div style="padding:26px 32px 120px;display:flex;flex-direction:column;gap:16px;max-width:1480px">
 
 <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap">
@@ -570,7 +570,7 @@ class Component extends DCLogic {
       stopProp: e => e.stopPropagation(), fxRef: this._fxRef || (this._fxRef = React.createRef()), mainRef: this._mainRef || (this._mainRef = React.createRef()), mapRef: this._mapRef || (this._mapRef = React.createRef()),
       onMainScroll: e => { const u = e.currentTarget.scrollTop > 280; if (u !== s.showTop) this.setState({ showTop: u }); }, scrollTop: () => { const el = this._mainRef && this._mainRef.current; if (el) el.scrollTo({ top: 0, behavior: 'smooth' }); },
       topBtnStyle: { position: 'fixed', right: 28, bottom: 28, zIndex: 30, width: 42, height: 42, borderRadius: 99, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#cfd3ff', background: 'rgba(20,23,38,.72)', border: '1px solid rgba(255,255,255,.1)', opacity: s.showTop ? 1 : 0, pointerEvents: s.showTop ? 'auto' : 'none' },
-      navStyle: { position: 'relative', zIndex: 1, width: s.navCollapsed ? 64 : 210, flex: 'none', display: 'flex', flexDirection: 'column', padding: '18px 12px 12px', background: 'rgba(255,255,255,.015)', borderRight: '1px solid rgba(255,255,255,.06)', transition: 'width .2s ease', overflow: 'hidden' },
+      navStyle: { position: 'relative', width: s.navCollapsed ? 64 : 210, flex: 'none', display: 'flex', flexDirection: 'column', padding: '18px 12px 12px', background: 'rgba(255,255,255,.015)', borderRight: '1px solid rgba(255,255,255,.06)', transition: 'width .2s ease', overflow: 'hidden' },
       brandRow: { flex: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10, padding: '0 6px', marginBottom: 22 },
       navItem: { ...NI, color: '#8a91a8' }, navItemActive: { ...NI, background: 'linear-gradient(135deg,#6d5ef0,#4b7bf5)', color: '#ffffff' }, navMain: nav, navBottom, navFull: !s.navCollapsed, toggleCollapse: () => this.setState({ navCollapsed: !s.navCollapsed }),
       hasToast: !!s.toast, toast: s.toast || ''

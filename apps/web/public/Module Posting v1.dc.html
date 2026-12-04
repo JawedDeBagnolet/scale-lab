@@ -230,7 +230,7 @@ select option { background: #151827; color: #e8eaf3; }
 </div>
 </div>
 
-<div ref="{{ mainRef }}" onScroll="{{ onMainScroll }}" style="position:relative;z-index:1;flex:1;min-width:0;overflow:auto">
+<div ref="{{ mainRef }}" onScroll="{{ onMainScroll }}" style="position:relative;flex:1;min-width:0;overflow:auto">
 <div style="padding:26px 32px 120px;display:flex;flex-direction:column;gap:18px;max-width:1480px">
 
 <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:24px">
@@ -3705,7 +3705,7 @@ class Component extends DCLogic {
       navFull: !s.navCollapsed, navMini: !!s.navCollapsed,
       toggleCollapse: () => this.setState({ navCollapsed: !s.navCollapsed }), collapseTitle: s.navCollapsed ? 'Déployer la navigation' : 'Réduire la navigation',
       fxRef: this._fxRef || (this._fxRef = React.createRef()),
-      navStyle: { position: 'relative', zIndex: 1, width: s.navCollapsed ? 64 : 210, flex: 'none', display: 'flex', flexDirection: 'column', padding: '18px 12px 12px', background: 'rgba(255,255,255,.015)', borderRight: '1px solid rgba(255,255,255,.06)', transition: 'width .2s ease', overflow: 'hidden' },
+      navStyle: { position: 'relative', width: s.navCollapsed ? 64 : 210, flex: 'none', display: 'flex', flexDirection: 'column', padding: '18px 12px 12px', background: 'rgba(255,255,255,.015)', borderRight: '1px solid rgba(255,255,255,.06)', transition: 'width .2s ease', overflow: 'hidden' },
       brandRow: { flex: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10, padding: '0 6px', marginBottom: 22 },
       navItem: { display: 'flex', alignItems: 'center', justifyContent: s.navCollapsed ? 'center' : 'flex-start', gap: 10, height: 34, padding: s.navCollapsed ? 0 : '0 10px', borderRadius: 10, color: '#8a91a8', cursor: 'pointer' },
       navItemActive: { display: 'flex', alignItems: 'center', justifyContent: s.navCollapsed ? 'center' : 'flex-start', gap: 10, height: 34, padding: s.navCollapsed ? 0 : '0 10px', borderRadius: 10, cursor: 'pointer', background: 'linear-gradient(135deg,#6d5ef0,#4b7bf5)', color: '#ffffff', boxShadow: '0 4px 18px rgba(99,102,241,.35)' },

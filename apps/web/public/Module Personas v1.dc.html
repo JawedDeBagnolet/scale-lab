@@ -81,7 +81,7 @@ input::placeholder, textarea::placeholder { color: #5b6175; }
 </div>
 </div>
 
-<div style="position:relative;z-index:1;flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden">
+<div style="position:relative;flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden">
 
 <sc-if value="{{ isGrid }}" hint-placeholder-val="{{ true }}">
 <div ref="{{ gridRef }}" onScroll="{{ onGridScroll }}" style="flex:1;min-height:0;overflow-y:auto">
@@ -987,7 +987,7 @@ class Component extends DCLogic {
       onBgLeave: this._onBgLeave || (this._onBgLeave = () => { const el = this._bgRef.current; if (el) el.style.setProperty('--mo', '0'); }),
       navMain: nav, navBottom, navFull: !col, navMini: col,
       toggleCollapse: () => this.setState({ navCollapsed: !col }), collapseTitle: col ? 'Déployer la navigation' : 'Réduire la navigation',
-      navStyle: { position: 'relative', zIndex: 1, width: col ? 64 : 210, flex: 'none', display: 'flex', flexDirection: 'column', padding: '18px 12px 12px', background: 'rgba(255,255,255,.015)', borderRight: '1px solid rgba(255,255,255,.06)', transition: 'width .2s ease', overflow: 'hidden' },
+      navStyle: { position: 'relative', width: col ? 64 : 210, flex: 'none', display: 'flex', flexDirection: 'column', padding: '18px 12px 12px', background: 'rgba(255,255,255,.015)', borderRight: '1px solid rgba(255,255,255,.06)', transition: 'width .2s ease', overflow: 'hidden' },
       navItem: { ...itemBase, color: '#8a91a8' },
       navItemActive: { ...itemBase, background: 'linear-gradient(135deg,#6d5ef0,#4b7bf5)', color: '#ffffff', boxShadow: '0 4px 18px rgba(99,102,241,.35)' },
       backToGrid: () => this.setState({ view: 'grid', draft: null, dd: null }),
