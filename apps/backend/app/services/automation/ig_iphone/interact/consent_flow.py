@@ -34,8 +34,8 @@ CONSENT_STEPS = [
 
     ("abonnement_ou_pub",
      "S’abonner pour une utilisation sans publicités",
-     "Utiliser sans paiement avec des publicités",
-     None),
+     "Continuer",
+     "Utiliser sans paiement avec des publicités"),
 
     ("acceptation",
      "Pour utiliser nos produits sans frais",
