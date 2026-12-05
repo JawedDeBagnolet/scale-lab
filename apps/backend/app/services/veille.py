@@ -826,6 +826,31 @@ async def _run_scan_inner(
         f", {len(stats['errors'])} erreurs" if stats["errors"] else "",
     )
 
+    # Persist scan history in logs (so it shows in Historique even if frontend wasn't watching)
+    try:
+        from app.models.log import Event
+        async with AsyncSessionLocal() as log_db:
+            log_db.add(Event(
+                module="veille",
+                event_type="veille.scan",
+                level="info",
+                message=f"Scan: {len(seeds)} seeds, {stats['posts_found']} posts, {stats['qualified']} qualifiés",
+                meta={
+                    "kind": "manual",
+                    "seeds": seeds,
+                    "waves": waves_completed,
+                    "analysed": stats["sources_scanned"],
+                    "qualified": stats["qualified"],
+                    "posts": stats["posts_found"],
+                    "posts_new": stats["posts_new"],
+                    "sources_created": stats["sources_created"],
+                    "plat": "ig",
+                },
+            ))
+            await log_db.commit()
+    except Exception as e:
+        _scan_logger.warning("failed to persist scan history: %s", str(e)[:80])
+
 
 async def _qualify_source_inline(db: AsyncSession, source_id):
     """Qualify a source inline during scan (non-blocking on failure)."""
