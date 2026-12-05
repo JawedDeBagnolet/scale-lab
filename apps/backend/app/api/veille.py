@@ -186,7 +186,7 @@ async def list_sources(
     plateforme: str | None = Query(None),
     niche_id: int | None = Query(None),
     active: bool | None = Query(None),
-    limit: int = Query(150, ge=1, le=500),
+    limit: int = Query(10000, ge=1, le=10000),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
 ):
@@ -226,7 +226,7 @@ async def list_inspirations(
     source_id: UUID | None = Query(None),
     status: str | None = Query(None),
     media_type: str | None = Query(None),
-    limit: int = Query(100, ge=1, le=500),
+    limit: int = Query(10000, ge=1, le=10000),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
 ):
