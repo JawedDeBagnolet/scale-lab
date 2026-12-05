@@ -363,8 +363,30 @@ async def _download_thumb(url: str, filename: str) -> str | None:
     return None
 
 
-async def _save_media(pk: str, thumb_url: str, carousel_urls: list[str] | None) -> tuple[str, list[str] | None]:
-    """Download thumbnail + carousel images, return local paths."""
+async def _download_video(url: str, filename: str) -> str | None:
+    """Download a video from IG CDN and save to media/videos/. Returns local path or None."""
+    if not url:
+        return None
+    vid_dir = os.path.join(os.path.dirname(_MEDIA_DIR), "videos")
+    os.makedirs(vid_dir, exist_ok=True)
+    path = os.path.join(vid_dir, filename)
+    if os.path.exists(path):
+        return f"/media/videos/{filename}"
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+            resp = await client.get(url)
+            if resp.status_code == 200 and len(resp.content) > 1000:
+                with open(path, "wb") as f:
+                    f.write(resp.content)
+                return f"/media/videos/{filename}"
+    except Exception:
+        pass
+    return None
+
+
+async def _save_media(pk: str, thumb_url: str, carousel_urls: list[str] | None, video_url: str | None = None) -> tuple[str, list[str] | None, str | None]:
+    """Download thumbnail + carousel images + video, return local paths."""
     import asyncio
     local_thumb = await _download_thumb(thumb_url, f"{pk}.jpg") or thumb_url
     local_carousel = None
@@ -372,7 +394,10 @@ async def _save_media(pk: str, thumb_url: str, carousel_urls: list[str] | None) 
         tasks = [_download_thumb(u, f"{pk}_{i}.jpg") for i, u in enumerate(carousel_urls)]
         results = await asyncio.gather(*tasks)
         local_carousel = [r or carousel_urls[i] for i, r in enumerate(results)]
-    return local_thumb, local_carousel
+    local_video = None
+    if video_url:
+        local_video = await _download_video(video_url, f"{pk}.mp4")
+    return local_thumb, local_carousel, local_video
 
 
 async def _process_items(db, source, all_items: list[dict], cutoff: int, stats: dict):
@@ -471,7 +496,7 @@ async def _process_items(db, source, all_items: list[dict], cutoff: int, stats: 
         if _is_original:
             _audio_id = None
         # Download and store media locally (no more expired CDN URLs)
-        local_thumb, local_carousel = await _save_media(pk, thumb, carousel)
+        local_thumb, local_carousel, local_video = await _save_media(pk, thumb, carousel, vid_url)
 
         db.add(Inspiration(
             source_id=source.id, url=url, media_type=mt, caption=caption_text,
@@ -479,7 +504,7 @@ async def _process_items(db, source, all_items: list[dict], cutoff: int, stats: 
             views=item.get("play_count", 0) or 0, likes=item.get("like_count", 0) or 0,
             comments=item.get("comment_count", 0) or 0, shares=item.get("reshare_count", 0) or 0,
             engagement=item.get("like_count", 0) or 0,
-            thumbnail_url=local_thumb, video_url=vid_url, carousel_urls=local_carousel, taken_at=taken_at,
+            thumbnail_url=local_thumb, video_url=local_video or vid_url, carousel_urls=local_carousel, taken_at=taken_at,
             audio_cluster_id=_audio_id, audio_title=_audio_title or None,
             audio_artist=_audio_artist or None, is_original_audio=_is_original, status="new",
         ))

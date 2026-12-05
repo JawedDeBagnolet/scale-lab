@@ -373,8 +373,86 @@ async def _insights_loop():
 #  Public API
 # ---------------------------------------------------------------------------
 
+CLEANUP_INTERVAL = 24 * 60 * 60  # 24 hours
+MEDIA_RETENTION_DAYS = 30
+
+
+async def _cleanup_old_media():
+    """Delete media files for non-favorited inspirations older than MEDIA_RETENTION_DAYS."""
+    import os
+    from datetime import datetime, timedelta, timezone
+    from app.models.veille import Inspiration, Favorite
+
+    async with AsyncSessionLocal() as db:
+        cutoff = datetime.now(timezone.utc) - timedelta(days=MEDIA_RETENTION_DAYS)
+
+        # Get all favorited inspiration IDs
+        fav_q = select(Favorite.inspiration_id)
+        fav_r = await db.execute(fav_q)
+        fav_ids = {r for r in fav_r.scalars().all() if r}
+
+        # Get old non-favorited inspirations with local media
+        old_q = (
+            select(Inspiration)
+            .where(
+                Inspiration.saved_at < cutoff,
+                Inspiration.id.notin_(fav_ids) if fav_ids else True,
+            )
+        )
+        result = await db.execute(old_q)
+        old_insps = result.scalars().all()
+
+        deleted_files = 0
+        media_base = os.path.join(os.path.dirname(os.path.dirname(__file__)), "media")
+
+        for insp in old_insps:
+            # Delete local thumbnail
+            if insp.thumbnail_url and insp.thumbnail_url.startswith("/media/"):
+                path = os.path.join(media_base, insp.thumbnail_url.replace("/media/", ""))
+                if os.path.exists(path):
+                    os.remove(path)
+                    deleted_files += 1
+                insp.thumbnail_url = None
+
+            # Delete local carousel images
+            if insp.carousel_urls:
+                for curl in insp.carousel_urls:
+                    if curl and curl.startswith("/media/"):
+                        path = os.path.join(media_base, curl.replace("/media/", ""))
+                        if os.path.exists(path):
+                            os.remove(path)
+                            deleted_files += 1
+                insp.carousel_urls = None
+
+            # Delete local video
+            if insp.video_url and insp.video_url.startswith("/media/"):
+                path = os.path.join(media_base, insp.video_url.replace("/media/", ""))
+                if os.path.exists(path):
+                    os.remove(path)
+                    deleted_files += 1
+                insp.video_url = None
+
+        if deleted_files:
+            await db.commit()
+            logger.info("media cleanup: deleted %d files from %d old inspirations (kept %d favorited)",
+                        deleted_files, len(old_insps), len(fav_ids))
+
+
+async def _cleanup_loop():
+    """Run media cleanup once a day."""
+    await asyncio.sleep(300)  # 5 min after startup
+    while True:
+        try:
+            await _cleanup_old_media()
+        except Exception as e:
+            logger.error("media cleanup error: %s", str(e)[:120])
+        await asyncio.sleep(CLEANUP_INTERVAL)
+
+
 def start_stats_scheduler():
-    """Start both stats background loops."""
+    """Start both stats background loops + media cleanup."""
     asyncio.ensure_future(_scraper_loop())
     asyncio.ensure_future(_insights_loop())
-    logger.info("stats scheduler started (scraper=%ds, insights=%ds)", SCRAPER_INTERVAL, INSIGHTS_INTERVAL)
+    asyncio.ensure_future(_cleanup_loop())
+    logger.info("stats scheduler started (scraper=%ds, insights=%ds, cleanup=%dd)",
+                SCRAPER_INTERVAL, INSIGHTS_INTERVAL, MEDIA_RETENTION_DAYS)
