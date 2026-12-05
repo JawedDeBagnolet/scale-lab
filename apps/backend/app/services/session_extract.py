@@ -16,8 +16,9 @@ from app.services.dispatch import mcp_call, _ssh_exec, DEFAULT_MCP_PORT, DEFAULT
 logger = logging.getLogger("session_extract")
 
 # Default IG version + build (update when upgrading IG on iPhones)
-_DEFAULT_IG_VERSION = "454.1.0.0.21"
-_DEFAULT_IG_BUILD = "588848498"
+# Checked from real iPhone X: IG 457.1.0 (build 1129899303), iOS 16.7.16
+_DEFAULT_IG_VERSION = "457.1.0"
+_DEFAULT_IG_BUILD = "1129899303"
 
 # iPhone model → (identifier, scale, resolution)
 _IPHONE_SPECS: dict[str, tuple[str, str, str]] = {
@@ -47,7 +48,7 @@ def _build_user_agent(iphone) -> str:
 
     ios_ver = (iphone.ios_version or "").strip().replace(".", "_")
     if not ios_ver or ios_ver == "-":
-        ios_ver = "16_7_15"  # fallback matching our default
+        ios_ver = "16_7_16"  # fallback matching our default
 
     return (
         f"Instagram {_DEFAULT_IG_VERSION} "
@@ -160,7 +161,7 @@ async def verify_session(
     # Use the SAME User-Agent the API clients use — must match the session's
     # origin device.  If session_data contains user_agent, prefer it;
     # otherwise fall back to the same default as IGScraperClient / IGApiClient.
-    _DEFAULT_IG_UA = "Instagram 454.1.0.0.21 (iPhone10,6; iOS 16_7_15; fr_FR; fr; scale=3.00; 1125x2436; 588848498)"
+    _DEFAULT_IG_UA = "Instagram 457.1.0 (iPhone10,6; iOS 16_7_16; fr_FR; fr; scale=3.00; 1125x2436; 1129899303)"
     _DEFAULT_TH_UA = "Barcelona 345.0.0.24.109 iOS"
     headers = {
         "Cookie": "; ".join(cookie_parts),
@@ -252,7 +253,7 @@ async def get_own_profile(compte) -> dict | None:
         cookie_parts.append(f"mid={mid}")
 
     platform = compte.plateforme or "ig"
-    _DEFAULT_UA = "Instagram 454.1.0.0.21 (iPhone10,6; iOS 16_7_15; fr_FR; fr; scale=3.00; 1125x2436; 588848498)"
+    _DEFAULT_UA = "Instagram 457.1.0 (iPhone10,6; iOS 16_7_16; fr_FR; fr; scale=3.00; 1125x2436; 1129899303)"
     headers = {
         "Cookie": "; ".join(cookie_parts),
         "User-Agent": session.get("user_agent", _DEFAULT_UA),

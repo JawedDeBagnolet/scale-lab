@@ -72,7 +72,7 @@ class IGScraperClient:
             ig_did=session.get("ig_did", session.get("unique_id", "")),
             ds_user_id=session.get("ds_user_id", ""),
             user_agent=session.get("user_agent",
-                "Instagram 454.1.0.0.21 (iPhone10,6; iOS 16_7_15; fr_FR; fr; scale=3.00; 1125x2436; 588848498)"),
+                "Instagram 457.1.0 (iPhone10,6; iOS 16_7_16; fr_FR; fr; scale=3.00; 1125x2436; 1129899303)"),
             www_claim=www_claim,
             extra_headers=session.get("request_headers", {}),
             account_id=compte.id,
