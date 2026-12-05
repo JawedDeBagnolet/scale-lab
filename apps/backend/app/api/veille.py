@@ -10,6 +10,10 @@ from app.schemas.veille import (
     AlbumUpdate,
     FavoriteCreate,
     FavoriteOut,
+    FavoriteUpdate,
+    FusionCreate,
+    FusionOut,
+    FusionUpdate,
     InspirationOut,
     InspirationUpdate,
     ScanRequest,
@@ -261,12 +265,54 @@ async def add_favorite(data: FavoriteCreate, db: AsyncSession = Depends(get_db))
     return await service.add_favorite(db, data)
 
 
+@router.patch("/favorites/{fav_id}", response_model=FavoriteOut)
+async def update_favorite(
+    fav_id: UUID, data: FavoriteUpdate, db: AsyncSession = Depends(get_db)
+):
+    fav = await service.get_favorite(db, fav_id)
+    if not fav:
+        raise HTTPException(404, "favorite not found")
+    return await service.update_favorite(db, fav, data.model_dump(exclude_unset=True))
+
+
 @router.delete("/favorites/{fav_id}", status_code=204)
 async def remove_favorite(fav_id: UUID, db: AsyncSession = Depends(get_db)):
     fav = await service.get_favorite(db, fav_id)
     if not fav:
         raise HTTPException(404, "favorite not found")
     await service.remove_favorite(db, fav)
+
+
+# --- Fusions ----------------------------------------------------------------
+
+@router.get("/fusions", response_model=list[FusionOut])
+async def list_fusions(db: AsyncSession = Depends(get_db)):
+    return await service.list_fusions(db)
+
+
+@router.post("/fusions", response_model=FusionOut, status_code=201)
+async def create_fusion(data: FusionCreate, db: AsyncSession = Depends(get_db)):
+    return await service.create_fusion(db, data)
+
+
+@router.patch("/fusions/{fusion_id}", response_model=FusionOut)
+async def update_fusion(
+    fusion_id: UUID, data: FusionUpdate, db: AsyncSession = Depends(get_db)
+):
+    fusion = await service.get_fusion(db, fusion_id)
+    if not fusion:
+        raise HTTPException(404, "fusion not found")
+    return await service.update_fusion(
+        db, fusion, data.model_dump(exclude_unset=True)
+    )
+
+
+@router.delete("/fusions/{fusion_id}", status_code=204)
+async def delete_fusion(fusion_id: UUID, db: AsyncSession = Depends(get_db)):
+    fusion = await service.get_fusion(db, fusion_id)
+    if not fusion:
+        raise HTTPException(404, "fusion not found")
+    await service.delete_fusion(db, fusion)
 
 
 # --- Snipes -----------------------------------------------------------------

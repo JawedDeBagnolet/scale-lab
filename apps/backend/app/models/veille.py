@@ -91,8 +91,32 @@ class Favorite(Base):
     inspiration_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), index=True)
     album_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     notes: Mapped[str | None] = mapped_column(Text)
+    # Stores fields, descs, mf (per-media fields) for the brief editor
+    meta: Mapped[dict | None] = mapped_column(JSONB, default=dict)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
+    )
+
+
+class Fusion(Base):
+    __tablename__ = "fusions"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    name: Mapped[str] = mapped_column(String(200))
+    # [{post: uuid, media: int, takes: [str], notes: {}}]
+    sources: Mapped[list] = mapped_column(JSONB, default=list)
+    # Generated idea object
+    idea: Mapped[dict | None] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(String(20), default="draft")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
     )
 
 

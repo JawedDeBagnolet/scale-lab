@@ -5,10 +5,13 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.veille import Album, Favorite, Inspiration, Snipe, VeilleSource
+from sqlalchemy.orm.attributes import flag_modified
+
+from app.models.veille import Album, Favorite, Fusion, Inspiration, Snipe, VeilleSource
 from app.schemas.veille import (
     AlbumCreate,
     FavoriteCreate,
+    FusionCreate,
     SnipeCreate,
     VeilleOverview,
     VeilleSourceCreate,
@@ -128,8 +131,59 @@ async def add_favorite(db: AsyncSession, data: FavoriteCreate) -> Favorite:
     return obj
 
 
+async def update_favorite(db: AsyncSession, fav: Favorite, data: dict) -> Favorite:
+    for k, v in data.items():
+        if k == "meta" and v is not None:
+            # Merge meta dict instead of replacing
+            cur = fav.meta or {}
+            cur.update(v)
+            fav.meta = cur
+            flag_modified(fav, "meta")
+        else:
+            setattr(fav, k, v)
+    await db.commit()
+    await db.refresh(fav)
+    return fav
+
+
 async def remove_favorite(db: AsyncSession, fav: Favorite) -> None:
     await db.delete(fav)
+    await db.commit()
+
+
+# --- Fusions ----------------------------------------------------------------
+
+async def list_fusions(db: AsyncSession) -> Sequence[Fusion]:
+    result = await db.execute(
+        select(Fusion).order_by(Fusion.created_at.desc())
+    )
+    return result.scalars().all()
+
+
+async def get_fusion(db: AsyncSession, fusion_id: UUID) -> Fusion | None:
+    return await db.get(Fusion, fusion_id)
+
+
+async def create_fusion(db: AsyncSession, data: FusionCreate) -> Fusion:
+    obj = Fusion(**data.model_dump())
+    db.add(obj)
+    await db.commit()
+    await db.refresh(obj)
+    return obj
+
+
+async def update_fusion(db: AsyncSession, fusion: Fusion, data: dict) -> Fusion:
+    for k, v in data.items():
+        setattr(fusion, k, v)
+        if k in ("sources", "idea"):
+            flag_modified(fusion, k)
+    await db.commit()
+    await db.refresh(fusion)
+    return fusion
+
+
+async def delete_fusion(db: AsyncSession, fusion: Fusion) -> None:
+    await db.delete(fusion)
     await db.commit()
 
 

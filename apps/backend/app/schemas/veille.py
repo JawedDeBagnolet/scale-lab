@@ -91,15 +91,49 @@ class FavoriteBase(BaseModel):
     inspiration_id: UUID
     album_id: UUID | None = None
     notes: str | None = None
+    meta: dict | None = None
 
 
 class FavoriteCreate(FavoriteBase):
     pass
 
 
+class FavoriteUpdate(BaseModel):
+    album_id: UUID | None = None
+    notes: str | None = None
+    meta: dict | None = None
+
+
 class FavoriteOut(FavoriteBase):
     id: UUID
     created_at: datetime
+    model_config = {"from_attributes": True}
+
+
+# --- Fusion -----------------------------------------------------------------
+
+class FusionBase(BaseModel):
+    name: str
+    sources: list[dict] = []
+    idea: dict | None = None
+    status: str = "draft"
+
+
+class FusionCreate(FusionBase):
+    pass
+
+
+class FusionUpdate(BaseModel):
+    name: str | None = None
+    sources: list[dict] | None = None
+    idea: dict | None = None
+    status: str | None = None
+
+
+class FusionOut(FusionBase):
+    id: UUID
+    created_at: datetime
+    updated_at: datetime
     model_config = {"from_attributes": True}
 
 

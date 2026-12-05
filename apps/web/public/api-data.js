@@ -835,7 +835,21 @@ if ('serviceWorker' in navigator) {
       inspiration: f.inspiration_id,
       album: f.album_id || null,
       notes: f.notes || '',
+      meta: f.meta || {},
       created: f.created_at
+    };
+  }
+
+  function xFusion(f) {
+    return {
+      id: f.id,
+      name: f.name,
+      sources: f.sources || [],
+      items: (f.sources || []).map(function(s) { return s.post; }).filter(function(v, i, a) { return a.indexOf(v) === i; }),
+      idea: f.idea || null,
+      status: f.status || 'draft',
+      created: f.created_at,
+      updated: f.updated_at
     };
   }
 
@@ -983,6 +997,7 @@ if ('serviceWorker' in navigator) {
   var veilleSources = [];
   var inspirations  = [];
   var vFavorites    = [];
+  var vFusions      = [];
   var snipes        = [];
   var veilleAlbums  = [];
   var dailyStats    = [];
@@ -1219,6 +1234,7 @@ if ('serviceWorker' in navigator) {
     veilleSources: veilleSources,
     inspirations: inspirations,
     vFavorites: vFavorites,
+    vFusions: vFusions,
     snipes: snipes,
     veilleAlbums: veilleAlbums,
     dailyStats: dailyStats,
@@ -1281,7 +1297,7 @@ if ('serviceWorker' in navigator) {
       trackedLink: xTrackedLink, domain: xDomain, clickEvent: xClickEvent,
       fan: xFan, transaction: xTransaction, script: xScript,
       veilleSource: xVeilleSource, inspiration: xInspiration,
-      favorite: xFavorite, snipe: xSnipe, album: xAlbum,
+      favorite: xFavorite, fusion: xFusion, snipe: xSnipe, album: xAlbum,
       dailyStat: xDailyStat, mediaStat: xMediaStat, workspace: xWorkspace
     },
 
@@ -1423,6 +1439,7 @@ if ('serviceWorker' in navigator) {
           // Inspirations: load first page sync, rest in background
           populate(inspirations,  safe(apiFetchSync('/veille/inspirations?limit=100&offset=0')).map(xInspiration));
           populate(vFavorites,    safe(apiFetchSync('/veille/favorites')).map(xFavorite));
+          populate(vFusions,     safe(apiFetchSync('/veille/fusions')).map(xFusion));
           populate(snipes,        safe(apiFetchSync('/veille/snipes')).map(xSnipe));
           populate(veilleAlbums,  safe(apiFetchSync('/veille/albums')).map(xAlbum));
           console.log('[Scale Lab] Module veille :', veilleSources.length, 'sources,', inspirations.length, 'inspirations (page 1)');
