@@ -498,7 +498,7 @@ async def _build_scraper_pool(db):
             env = compte.env or {}
             country = env.get("proxy_country", "FR")
             proxy = await scrapigo.get_proxy_for_account(
-                account_id=str(compte.id), country=country, ttl_minutes=120,
+                account_id=str(compte.id), country=country,
             )
             if proxy:
                 client.proxy_url = proxy.url

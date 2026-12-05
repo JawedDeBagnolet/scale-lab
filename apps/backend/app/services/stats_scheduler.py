@@ -36,7 +36,6 @@ async def _attach_proxy(client: IGApiClient, account_id: str, country: str = "FR
             proxy = await scrapigo.get_proxy_for_account(
                 account_id=account_id,
                 country=country,
-                ttl_minutes=120,
             )
             if proxy:
                 client.proxy_url = proxy.url

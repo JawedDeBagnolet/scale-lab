@@ -159,7 +159,7 @@ class ScrapigoClient:
         account_id: str,
         product: str = "residential",
         country: str = "FR",
-        ttl_minutes: int = 120,
+        ttl_minutes: int = 360,
         protocol: str = "http",
     ) -> ProxyLine | None:
         """Get a sticky proxy for a specific scraper account.
