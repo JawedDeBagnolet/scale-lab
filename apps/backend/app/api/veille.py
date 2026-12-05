@@ -1,9 +1,14 @@
+import logging
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
+from app.models.veille import AlbumItem, Favorite, Fusion, Inspiration, VeilleSource
+
+logger = logging.getLogger("veille.api")
 from app.schemas.veille import (
     AlbumCreate,
     AlbumItemCreate,
@@ -421,3 +426,169 @@ async def mark_album_sent(
         raise HTTPException(404, "album not found")
     count = await service.mark_album_items_sent(db, album_id)
     return {"marked": count}
+
+
+@router.post("/albums/{album_id}/send")
+async def send_album_briefs(
+    album_id: UUID, db: AsyncSession = Depends(get_db)
+):
+    """Build and send briefs for all unsent items in an album via Telegram.
+
+    For each unsent item:
+    - fav: sends the inspiration's thumbnail + consignes as caption
+    - fus: sends the fusion concept + source consignes
+
+    Messages go to the persona's Telegram group/topic 'veille'.
+    After sending, items are marked as sent.
+    """
+    album = await service.get_album(db, album_id)
+    if not album:
+        raise HTTPException(404, "album not found")
+
+    # Get all unsent items
+    from app.services import telegram as tg_svc
+
+    items_q = select(AlbumItem).where(
+        AlbumItem.album_id == album_id,
+        AlbumItem.sent == False,  # noqa: E712
+    ).order_by(AlbumItem.created_at)
+    items_result = await db.execute(items_q)
+    unsent_items = items_result.scalars().all()
+
+    if not unsent_items:
+        return {"ok": True, "sent": 0, "detail": "no unsent items"}
+
+    # Get persona
+    from app.models.persona import Persona  # keep local — circular import guard
+    persona = await db.get(Persona, album.persona_id)
+    if not persona:
+        raise HTTPException(400, "album has no persona")
+
+    tg = persona.telegram or {}
+    if not tg.get("groupe") and not tg.get("chat_id"):
+        raise HTTPException(400, "persona not linked to Telegram")
+
+    # Determine chat_id and topic_id
+    chat_id = tg.get("groupe") or tg["chat_id"]
+    topics = tg.get("topics", {})
+    topic_id = topics.get("veille") or tg.get("topic")
+
+    results = []
+    base_url = "https://api.scalelab.win"
+
+    for item in unsent_items:
+        try:
+            if item.kind == "fav":
+                # Get inspiration
+                ins = await db.get(Inspiration, UUID(item.ref))
+                if not ins:
+                    results.append({"ref": item.ref, "ok": False, "error": "inspiration not found"})
+                    continue
+
+                # Get favorite meta (consignes)
+                fav_q = select(Favorite).where(Favorite.inspiration_id == UUID(item.ref))
+                fav_result = await db.execute(fav_q)
+                fav = fav_result.scalars().first()
+                meta = (fav.meta if fav else None) or {}
+                fields = meta.get("fields", {})
+
+                # Get source account
+                src = await db.get(VeilleSource, ins.source_id) if ins.source_id else None
+                handle = src.handle if src else "?"
+
+                # Build caption
+                lines = [f"<b>📌 Inspiration · @{handle}</b>"]
+                if ins.caption:
+                    cap = ins.caption[:200] + ("…" if len(ins.caption) > 200 else "")
+                    lines.append(f"<i>{cap}</i>")
+                lines.append("")
+                if fields:
+                    for k, v in fields.items():
+                        if v and str(v).strip():
+                            label = k.replace("_", " ").capitalize()
+                            lines.append(f"• <b>{label}</b>: {v}")
+                desc = meta.get("desc") or meta.get("descs", [None])[0] if meta.get("descs") else None
+                if desc:
+                    lines.append(f"\n📝 {desc}")
+                if ins.url:
+                    lines.append(f"\n🔗 {ins.url}")
+
+                caption = "\n".join(lines)
+
+                # Send with photo if available
+                thumb = ins.thumbnail_url
+                if thumb and thumb.startswith("/media/"):
+                    thumb = base_url + thumb
+
+                if thumb:
+                    r = await tg_svc.send_photo(
+                        db, chat_id=chat_id, photo=thumb,
+                        caption=caption, topic_id=topic_id,
+                    )
+                else:
+                    r = await tg_svc.send_message(
+                        db, chat_id=chat_id, text=caption, topic_id=topic_id,
+                    )
+                results.append({"ref": item.ref, "kind": "fav", **r})
+
+                # Send video if present
+                if ins.video_url:
+                    vid_url = ins.video_url
+                    if vid_url.startswith("/media/"):
+                        vid_url = base_url + vid_url
+                    vr = await tg_svc.send_video(
+                        db, chat_id=chat_id, video=vid_url,
+                        caption=f"🎬 Vidéo · @{handle}", topic_id=topic_id,
+                    )
+                    results.append({"ref": item.ref, "kind": "fav_video", **vr})
+
+            elif item.kind == "fus":
+                # Get fusion
+                fusion = await db.get(Fusion, UUID(item.ref))
+                if not fusion:
+                    results.append({"ref": item.ref, "ok": False, "error": "fusion not found"})
+                    continue
+
+                lines = [f"<b>🔀 Fusion · {fusion.name}</b>"]
+                lines.append(f"{len(fusion.sources or [])} médias sources → 1 média à produire")
+                lines.append("")
+
+                idea = fusion.idea or {}
+                if idea.get("concept"):
+                    lines.append(f"📋 <b>Concept</b>: {idea['concept']}")
+                if idea.get("hook"):
+                    lines.append(f"🎣 <b>Hook</b>: {idea['hook']}")
+                if idea.get("format"):
+                    lines.append(f"📐 <b>Format</b>: {idea['format']}")
+
+                # Source details
+                for i, src_data in enumerate(fusion.sources or []):
+                    post_id = src_data.get("post")
+                    if post_id:
+                        ins = await db.get(Inspiration, UUID(post_id))
+                        src_acc = await db.get(VeilleSource, ins.source_id) if ins and ins.source_id else None
+                        handle = src_acc.handle if src_acc else "?"
+                        lines.append(f"\n📎 Média {i + 1} · @{handle}")
+                        for take in src_data.get("takes", []):
+                            note = (src_data.get("notes") or {}).get(take, "")
+                            if note:
+                                lines.append(f"  • <b>{take}</b>: {note}")
+
+                caption = "\n".join(lines)
+                r = await tg_svc.send_message(
+                    db, chat_id=chat_id, text=caption, topic_id=topic_id,
+                )
+                results.append({"ref": item.ref, "kind": "fus", **r})
+
+        except Exception as e:
+            logger.error("Error sending brief for item %s: %s", item.ref, e)
+            results.append({"ref": item.ref, "ok": False, "error": str(e)[:100]})
+
+    # Mark all as sent
+    sent_count = await service.mark_album_items_sent(db, album_id)
+
+    return {
+        "ok": True,
+        "sent": sent_count,
+        "results": results,
+    }

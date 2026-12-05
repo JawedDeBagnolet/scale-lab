@@ -1563,14 +1563,14 @@ class Component extends DCLogic {
     const p = this.per(al.persona);
     const SD = window.SCALE_DATA;
     this.setState({ sending: id, albConfirm: null });
-    // Mark items as sent in backend
     if (SD && SD._live) {
-      SD.apiAsync('POST', '/veille/albums/' + id + '/mark-sent').then(() => {
+      SD.apiAsync('POST', '/veille/albums/' + id + '/send').then(res => {
         this.setState(x => ({ sending: null, albums: x.albums.map(a => a.id !== id ? a : { ...a, items: a.items.map(i => ({ ...i, sent: true })) }) }));
-        this.toastMsg(n + ' brief' + (n > 1 ? 's' : '') + ' marqué' + (n > 1 ? 's' : '') + ' comme envoyé' + (n > 1 ? 's' : '') + ' · ' + p.name);
-      }).catch(() => {
+        const sent = (res && res.sent) || n;
+        this.toastMsg(sent + ' brief' + (sent > 1 ? 's' : '') + ' envoyé' + (sent > 1 ? 's' : '') + ' via Telegram · ' + p.name);
+      }).catch(err => {
         this.setState({ sending: null });
-        this.toastMsg('Erreur lors du marquage');
+        this.toastMsg('Erreur envoi : ' + String(err).slice(0, 80));
       });
     } else {
       setTimeout(() => { this.setState(x => ({ sending: null, albums: x.albums.map(a => a.id !== id ? a : { ...a, items: a.items.map(i => ({ ...i, sent: true })) }) })); this.toastMsg(n + ' brief' + (n > 1 ? 's' : '') + ' envoyé' + (n > 1 ? 's' : '') + ' · ' + p.name); }, 1100);

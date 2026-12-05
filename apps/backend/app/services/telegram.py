@@ -439,6 +439,79 @@ async def send_brief_all(
     return {"ok": True, "sent": len([r for r in results if r.get("ok")]), "results": results}
 
 
+async def send_photo(
+    db: AsyncSession,
+    *,
+    chat_id: int,
+    photo: str,
+    caption: str | None = None,
+    topic_id: int | None = None,
+) -> dict:
+    """Send a photo via the Telegram Bot API (URL or file_id)."""
+    token = await _get_bot_token(db)
+    if not token:
+        return {"ok": False, "error": "bot_token_not_configured"}
+
+    payload: dict = {"chat_id": chat_id, "photo": photo}
+    if caption:
+        payload["caption"] = caption[:1024]
+        payload["parse_mode"] = "HTML"
+    if topic_id:
+        payload["message_thread_id"] = topic_id
+
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            resp = await client.post(f"{TG_API}/bot{token}/sendPhoto", json=payload)
+            result = resp.json()
+    except Exception as e:
+        logger.error("Telegram sendPhoto error: %s", e)
+        return {"ok": False, "error": f"api_error: {str(e)[:100]}"}
+
+    if not result.get("ok"):
+        logger.warning("Telegram sendPhoto failed: %s", result)
+        return {"ok": False, "error": result.get("description", "unknown")}
+
+    return {"ok": True, "message_id": result["result"]["message_id"]}
+
+
+async def send_video(
+    db: AsyncSession,
+    *,
+    chat_id: int,
+    video: str,
+    caption: str | None = None,
+    topic_id: int | None = None,
+    thumb: str | None = None,
+) -> dict:
+    """Send a video via the Telegram Bot API (URL or file_id)."""
+    token = await _get_bot_token(db)
+    if not token:
+        return {"ok": False, "error": "bot_token_not_configured"}
+
+    payload: dict = {"chat_id": chat_id, "video": video}
+    if caption:
+        payload["caption"] = caption[:1024]
+        payload["parse_mode"] = "HTML"
+    if topic_id:
+        payload["message_thread_id"] = topic_id
+    if thumb:
+        payload["thumbnail"] = thumb
+
+    try:
+        async with httpx.AsyncClient(timeout=60) as client:
+            resp = await client.post(f"{TG_API}/bot{token}/sendVideo", json=payload)
+            result = resp.json()
+    except Exception as e:
+        logger.error("Telegram sendVideo error: %s", e)
+        return {"ok": False, "error": f"api_error: {str(e)[:100]}"}
+
+    if not result.get("ok"):
+        logger.warning("Telegram sendVideo failed: %s", result)
+        return {"ok": False, "error": result.get("description", "unknown")}
+
+    return {"ok": True, "message_id": result["result"]["message_id"]}
+
+
 async def send_alert(
     db: AsyncSession,
     *,
