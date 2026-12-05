@@ -146,6 +146,13 @@ class IGApiClient:
             "X-IG-Device-Locale": "fr_FR",
             "X-IG-Timezone-Offset": "3600",
             "Accept-Language": "fr-FR,fr;q=0.9",
+            # Critical headers a real IG client always sends
+            "X-IG-Capabilities": "36r/Bw==",
+            "X-IG-Connection-Speed": "3700kbps",
+            "X-Bloks-Version-Id": "ce555e5500576acd8e84a66018f54a05720f2dce29f0bb5a1f97f0c10d6a9c46",
+            "X-Bloks-Is-Layout-RTL": "false",
+            "X-Bloks-Is-Panorama-Enabled": "true",
+            "Accept-Encoding": "gzip, deflate",
         }
         # Merge any extra headers captured from real IG requests
         for k, v in self.extra_headers.items():

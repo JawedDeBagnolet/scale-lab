@@ -15,6 +15,46 @@ from app.services.dispatch import mcp_call, _ssh_exec, DEFAULT_MCP_PORT, DEFAULT
 
 logger = logging.getLogger("session_extract")
 
+# Default IG version + build (update when upgrading IG on iPhones)
+_DEFAULT_IG_VERSION = "454.1.0.0.21"
+_DEFAULT_IG_BUILD = "588848498"
+
+# iPhone model → (identifier, scale, resolution)
+_IPHONE_SPECS: dict[str, tuple[str, str, str]] = {
+    "iPhone X":    ("iPhone10,6", "3.00", "1125x2436"),
+    "iPhone XS":   ("iPhone11,2", "3.00", "1125x2436"),
+    "iPhone 11":   ("iPhone12,1", "2.00", "828x1792"),
+    "iPhone 11 Pro": ("iPhone12,3", "3.00", "1125x2436"),
+    "iPhone 12":   ("iPhone13,2", "3.00", "1170x2532"),
+    "iPhone 12 Pro": ("iPhone13,3", "3.00", "1170x2532"),
+    "iPhone 13":   ("iPhone14,5", "3.00", "1170x2532"),
+    "iPhone 13 Pro": ("iPhone14,2", "3.00", "1170x2532"),
+    "iPhone 14":   ("iPhone14,7", "3.00", "1170x2532"),
+    "iPhone 14 Pro": ("iPhone15,2", "3.00", "1179x2556"),
+    "iPhone SE":   ("iPhone14,6", "2.00", "750x1334"),
+}
+
+
+def _build_user_agent(iphone) -> str:
+    """Build an IG-matching User-Agent from iPhone DB record."""
+    # Try to match iphone.name to a known model (e.g. "iPhone X #1" → "iPhone X")
+    identifier, scale, resolution = "iPhone10,6", "3.00", "1125x2436"
+    name = (iphone.name or "").strip()
+    for model_name, specs in sorted(_IPHONE_SPECS.items(), key=lambda x: -len(x[0])):
+        if model_name.lower() in name.lower():
+            identifier, scale, resolution = specs
+            break
+
+    ios_ver = (iphone.ios_version or "").strip().replace(".", "_")
+    if not ios_ver or ios_ver == "-":
+        ios_ver = "16_7_15"  # fallback matching our default
+
+    return (
+        f"Instagram {_DEFAULT_IG_VERSION} "
+        f"({identifier}; iOS {ios_ver}; fr_FR; fr; "
+        f"scale={scale}; {resolution}; {_DEFAULT_IG_BUILD})"
+    )
+
 
 async def extract_session(
     mcp_port: int = DEFAULT_MCP_PORT,
@@ -117,10 +157,14 @@ async def verify_session(
     if mid:
         cookie_parts.append(f"mid={mid}")
 
-    # Use iOS User-Agent (sessions are extracted from iPhones)
+    # Use the SAME User-Agent the API clients use — must match the session's
+    # origin device.  If session_data contains user_agent, prefer it;
+    # otherwise fall back to the same default as IGScraperClient / IGApiClient.
+    _DEFAULT_IG_UA = "Instagram 454.1.0.0.21 (iPhone10,6; iOS 16_7_15; fr_FR; fr; scale=3.00; 1125x2436; 588848498)"
+    _DEFAULT_TH_UA = "Barcelona 345.0.0.24.109 iOS"
     headers = {
         "Cookie": "; ".join(cookie_parts),
-        "User-Agent": "Barcelona 345.0.0.24.109 iOS" if platform == "th" else "Instagram 345.1.0.36.109 (iPhone14,5; iOS 17_5_1; fr_FR; fr; scale=3.00; 1170x2532; 617931868) AppleWebKit/420+",
+        "User-Agent": session.get("user_agent", _DEFAULT_TH_UA if platform == "th" else _DEFAULT_IG_UA),
         "X-IG-App-ID": "238260118697367" if platform == "th" else "124024574287414",
         "X-IG-App-Locale": "fr_FR",
         "X-IG-Device-Locale": "fr_FR",
@@ -208,9 +252,10 @@ async def get_own_profile(compte) -> dict | None:
         cookie_parts.append(f"mid={mid}")
 
     platform = compte.plateforme or "ig"
+    _DEFAULT_UA = "Instagram 454.1.0.0.21 (iPhone10,6; iOS 16_7_15; fr_FR; fr; scale=3.00; 1125x2436; 588848498)"
     headers = {
         "Cookie": "; ".join(cookie_parts),
-        "User-Agent": "Instagram 345.1.0.36.109 (iPhone14,5; iOS 17_5_1; fr_FR; fr; scale=3.00; 1170x2532; 617931868) AppleWebKit/420+",
+        "User-Agent": session.get("user_agent", _DEFAULT_UA),
         "X-IG-App-ID": "124024574287414",
         "X-IG-App-Locale": "fr_FR",
         "X-IG-Device-Locale": "fr_FR",
@@ -308,6 +353,23 @@ async def extract_and_store(
     if check.get("csrftoken") and not session.get("csrftoken"):
         session["csrftoken"] = check["csrftoken"]
         logger.info("csrftoken extracted from API response for %s", compte_id)
+
+    # Ensure user_agent is stored so all API calls use a consistent UA.
+    # ScaleTweak doesn't export it, so we build it from the iPhone model.
+    if not session.get("user_agent"):
+        try:
+            async with AsyncSessionLocal() as db_ua:
+                from app.models.iphone import IPhone
+                compte_tmp = await db_ua.get(Compte, UUID(str(compte_id)))
+                if compte_tmp and compte_tmp.device_id:
+                    from sqlalchemy import String, func
+                    iphone = await db_ua.get(IPhone, UUID(str(compte_tmp.device_id)))
+                    if iphone:
+                        ua = _build_user_agent(iphone)
+                        session["user_agent"] = ua
+                        logger.info("user_agent built from iPhone %s: %s", iphone.name, ua[:60])
+        except Exception as e:
+            logger.warning("Failed to build user_agent for %s: %s", compte_id, e)
 
     # Store in DB (update the compte's session_data field if it exists)
     try:

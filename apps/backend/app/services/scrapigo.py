@@ -13,6 +13,7 @@ Usage:
 """
 
 import logging
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -44,6 +45,9 @@ class ProxyLine:
 
 class ScrapigoClient:
     """Client for Scrapigo proxy API."""
+
+    # In-memory cache: account_id → (ProxyLine, expiry_timestamp)
+    _proxy_cache: dict[str, tuple[ProxyLine, float]] = {}
 
     def __init__(self, api_key: str):
         self.api_key = api_key
@@ -158,11 +162,22 @@ class ScrapigoClient:
         ttl_minutes: int = 120,
         protocol: str = "http",
     ) -> ProxyLine | None:
-        """Generate a sticky proxy for a specific scraper account.
+        """Get a sticky proxy for a specific scraper account.
 
-        Uses the account_id as part of the sticky session to ensure
-        the same account always gets the same IP for the TTL duration.
+        Caches the proxy per account_id so the same account keeps
+        the same IP for the entire TTL window. Only generates a new
+        proxy when the cache expires (with 5-min safety margin).
         """
+        now = time.time()
+        cached = self._proxy_cache.get(account_id)
+        if cached:
+            proxy, expiry = cached
+            if now < expiry:
+                logger.info("get_proxy_for_account: cache hit for %s (expires in %ds)",
+                            account_id[:8], int(expiry - now))
+                return proxy
+
+        # Generate new proxy
         lines = await self.generate_proxy(
             product=product,
             country=country,
@@ -171,7 +186,16 @@ class ScrapigoClient:
             protocol=protocol,
             count=1,
         )
-        return lines[0] if lines else None
+        if not lines:
+            return None
+
+        proxy = lines[0]
+        # Cache with 5-min safety margin before TTL expiry
+        expiry = now + (ttl_minutes - 5) * 60
+        self._proxy_cache[account_id] = (proxy, expiry)
+        logger.info("get_proxy_for_account: cached new proxy for %s (TTL %dmin)",
+                    account_id[:8], ttl_minutes)
+        return proxy
 
     # ── Stats ────────────────────────────────────────────────────────────
 
