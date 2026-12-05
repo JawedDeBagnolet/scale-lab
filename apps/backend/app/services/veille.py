@@ -531,7 +531,54 @@ class _ScraperPool:
         return [e["handle"] for e in self._pool]
 
 
-async def run_scan(
+# ── Active scan state (in-memory, one scan at a time) ─────────────────────
+_active_scan: dict | None = None  # holds real-time progress for polling
+
+
+def get_scan_status() -> dict | None:
+    """Return current scan progress for the status endpoint."""
+    return _active_scan
+
+
+async def run_scan_background(
+    seeds: list[str],
+    period: int = 7,
+    per_source: int = 12,
+    explorer_following: int = 0,
+    expansion: int = 0,
+    sources_per_wave: int = 20,
+    comptes_per_source: int = 10,
+) -> None:
+    """Background task: runs the full scan with its own DB session, commits progressively."""
+    global _active_scan
+    from app.db import AsyncSessionLocal
+
+    _active_scan = {
+        "phase": "starting",
+        "wave": 0,
+        "total_waves": expansion + 1,  # wave 0 + expansion waves
+        "current_source": "",
+        "sources_scanned": 0,
+        "sources_total": len(seeds),
+        "sources_created": 0,
+        "posts_found": 0,
+        "posts_new": 0,
+        "qualified": 0,
+        "errors": [],
+    }
+
+    try:
+        async with AsyncSessionLocal() as db:
+            await _run_scan_inner(db, seeds, period, per_source, explorer_following,
+                                  expansion, sources_per_wave, comptes_per_source)
+    except Exception as e:
+        _scan_logger.error("scan background fatal: %s", str(e)[:200])
+        if _active_scan:
+            _active_scan["phase"] = "error"
+            _active_scan["errors"].append(str(e)[:120])
+
+
+async def _run_scan_inner(
     db: AsyncSession,
     seeds: list[str],
     period: int = 7,
@@ -540,49 +587,59 @@ async def run_scan(
     expansion: int = 0,
     sources_per_wave: int = 20,
     comptes_per_source: int = 10,
-) -> dict:
-    """Multi-wave scan: seeds → publications + following → waves of expansion.
-    Uses all available scraper accounts in round-robin for load distribution."""
+) -> None:
+    """Core scan logic with progressive commits and live status updates."""
+    global _active_scan
+
     pool_entries = await _build_scraper_pool(db)
     if not pool_entries:
-        return {"sources_created": 0, "sources_updated": 0, "posts_found": 0, "posts_new": 0, "waves_completed": 0, "errors": ["Aucun compte scraper disponible"]}
+        _active_scan["phase"] = "error"
+        _active_scan["errors"].append("Aucun compte scraper disponible")
+        return
 
     pool = _ScraperPool(pool_entries)
     _scan_logger.info("scan pool: %d scrapers available (%s)", len(pool), ", ".join(pool.handles))
 
     cutoff = int(time.time()) - period * 86400
-    stats = {"sources_created": 0, "sources_updated": 0, "posts_found": 0, "posts_new": 0}
-    errors = []
+    stats = _active_scan  # direct reference — mutations are visible to polling
+    stats["phase"] = "scanning"
 
     # Build set of all known handles (to filter "new" following)
     known_q = select(VeilleSource.handle).where(VeilleSource.plateforme == "ig")
     known_r = await db.execute(known_q)
     known_handles = {h for h in known_r.scalars().all() if h}
 
-    # Also add seeds to known
     for s in seeds:
         known_handles.add(s.strip().lower().replace("@", ""))
 
     # --- Wave 0: scan seeds ---
-    next_wave_pool = []  # list of {username, user_pk} for next wave
+    next_wave_pool = []
+    stats["wave"] = 0
 
     for raw_username in seeds:
         username = raw_username.strip().lower().replace("@", "")
         if not username:
             continue
+        stats["current_source"] = username
         try:
             scraper, feed = pool.next()
             user = await _resolve_user(scraper, username)
             if not user:
-                errors.append(f"@{username}: compte introuvable")
+                stats["errors"].append(f"@{username}: compte introuvable")
                 continue
             user_pk = user["_pk"]
             source = await _upsert_source(db, username, user, stats)
-            await db.flush()
 
             items = await _fetch_feed_items(feed, user_pk, per_source)
             await _process_items(db, source, items, cutoff, stats)
+            stats["sources_scanned"] += 1
             _scan_logger.info("wave 0: @%s → %d items", username, len(items))
+
+            # Commit after each source so results appear progressively
+            await db.commit()
+
+            # Qualify this source
+            await _qualify_source_inline(db, source.id)
 
             # Fetch following for discovery
             if explorer_following > 0:
@@ -590,7 +647,6 @@ async def run_scan(
                 for fu in new_following:
                     fu_name = fu.get("username", "").lower()
                     fu_pk = str(fu.get("pk", ""))
-                    # Upsert as source (light — no full info yet)
                     fq = select(VeilleSource).where(VeilleSource.handle == fu_name, VeilleSource.plateforme == "ig")
                     fe = (await db.execute(fq)).scalar_one_or_none()
                     if not fe:
@@ -603,14 +659,23 @@ async def run_scan(
                         ))
                         stats["sources_created"] += 1
                     next_wave_pool.append({"username": fu_name, "user_pk": fu_pk})
+                await db.commit()
                 _scan_logger.info("wave 0: @%s → %d new following discovered", username, len(new_following))
 
             await asyncio.sleep(2)
         except Exception as e:
             _scan_logger.error("wave 0: @%s error: %s", username, str(e)[:120])
-            errors.append(f"@{username}: {str(e)[:80]}")
+            stats["errors"].append(f"@{username}: {str(e)[:80]}")
+            try:
+                await db.rollback()
+            except Exception:
+                pass
 
-    await db.flush()
+    # Update total for progress calculation
+    total_to_scan = len(seeds)
+    for wave in range(1, expansion + 1):
+        total_to_scan += min(len(next_wave_pool), sources_per_wave)
+    stats["sources_total"] = total_to_scan
 
     # --- Waves 1 to N (expansion) ---
     waves_completed = 0
@@ -619,29 +684,35 @@ async def run_scan(
             _scan_logger.info("wave %d: no candidates, stopping", wave)
             break
 
-        # Pick sources_per_wave from pool for this wave
+        stats["wave"] = wave
         wave_seeds = next_wave_pool[:sources_per_wave]
         remaining = next_wave_pool[sources_per_wave:]
-        # Remaining accounts are already added as sources, they'll be scanned later
         next_wave_pool = []
 
         _scan_logger.info("wave %d: scanning %d accounts (%d remaining for later)", wave, len(wave_seeds), len(remaining))
 
         for ws in wave_seeds:
             username = ws["username"]
+            stats["current_source"] = username
             try:
                 scraper, feed = pool.next()
                 user = await _resolve_user(scraper, username)
                 if not user:
-                    errors.append(f"wave {wave} @{username}: introuvable")
+                    stats["errors"].append(f"wave {wave} @{username}: introuvable")
                     continue
                 user_pk = user["_pk"]
                 source = await _upsert_source(db, username, user, stats)
-                await db.flush()
 
                 items = await _fetch_feed_items(feed, user_pk, per_source)
                 await _process_items(db, source, items, cutoff, stats)
+                stats["sources_scanned"] += 1
                 _scan_logger.info("wave %d: @%s → %d items (scraper: %s)", wave, username, len(items), scraper.ds_user_id[:8] if scraper.ds_user_id else '?')
+
+                # Commit after each source
+                await db.commit()
+
+                # Qualify this source
+                await _qualify_source_inline(db, source.id)
 
                 # Fetch following for next wave
                 if wave < expansion and comptes_per_source > 0:
@@ -661,29 +732,64 @@ async def run_scan(
                             ))
                             stats["sources_created"] += 1
                         next_wave_pool.append({"username": fu_name, "user_pk": fu_pk})
+                    await db.commit()
 
                 await asyncio.sleep(2)
             except Exception as e:
                 _scan_logger.error("wave %d: @%s error: %s", wave, username, str(e)[:120])
-                errors.append(f"wave {wave} @{username}: {str(e)[:80]}")
+                stats["errors"].append(f"wave {wave} @{username}: {str(e)[:80]}")
+                try:
+                    await db.rollback()
+                except Exception:
+                    pass
 
         waves_completed = wave
-        await db.flush()
 
-    await db.commit()
+    stats["phase"] = "done"
+    stats["current_source"] = ""
     _scan_logger.info(
-        "✓ scan terminé — %d waves, %d sources créées, %d mises à jour, %d posts trouvés (%d nouveaux)%s",
-        waves_completed, stats["sources_created"], stats["sources_updated"],
-        stats["posts_found"], stats["posts_new"],
-        f", {len(errors)} erreurs" if errors else "",
+        "✓ scan terminé — %d waves, %d sources créées, %d posts trouvés (%d nouveaux), %d qualifiés%s",
+        waves_completed, stats["sources_created"],
+        stats["posts_found"], stats["posts_new"], stats["qualified"],
+        f", {len(stats['errors'])} erreurs" if stats["errors"] else "",
     )
+
+
+async def _qualify_source_inline(db: AsyncSession, source_id):
+    """Qualify a source inline during scan (non-blocking on failure)."""
+    global _active_scan
+    try:
+        from app.services.qualify import qualify_account
+        result = await qualify_account(db, source_id)
+        if result.get("is_model"):
+            if _active_scan:
+                _active_scan["qualified"] += 1
+    except Exception as e:
+        _scan_logger.warning("inline qualify failed for %s: %s", source_id, str(e)[:80])
+
+
+# Legacy sync wrapper (kept for backward compat if needed)
+async def run_scan(
+    db: AsyncSession,
+    seeds: list[str],
+    period: int = 7,
+    per_source: int = 12,
+    explorer_following: int = 0,
+    expansion: int = 0,
+    sources_per_wave: int = 20,
+    comptes_per_source: int = 10,
+) -> dict:
+    """Synchronous scan (blocks until done). Use run_scan_background for progressive results."""
+    await _run_scan_inner(db, seeds, period, per_source, explorer_following,
+                          expansion, sources_per_wave, comptes_per_source)
+    s = _active_scan or {}
     return {
-        "sources_created": stats["sources_created"],
-        "sources_updated": stats["sources_updated"],
-        "posts_found": stats["posts_found"],
-        "posts_new": stats["posts_new"],
-        "waves_completed": waves_completed,
-        "errors": errors,
+        "sources_created": s.get("sources_created", 0),
+        "sources_updated": 0,
+        "posts_found": s.get("posts_found", 0),
+        "posts_new": s.get("posts_new", 0),
+        "waves_completed": s.get("wave", 0),
+        "errors": s.get("errors", []),
     }
 
 

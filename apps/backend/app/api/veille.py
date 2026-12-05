@@ -139,11 +139,19 @@ async def qualify_source(source_id: UUID, db: AsyncSession = Depends(get_db)):
 
 # --- Scan -------------------------------------------------------------------
 
-@router.post("/scan", response_model=ScanResult)
-async def scan(data: ScanRequest, db: AsyncSession = Depends(get_db)):
-    """Launch a veille scan: fetch IG feeds for the given usernames."""
-    result = await service.run_scan(
-        db,
+@router.post("/scan")
+async def scan(data: ScanRequest, background_tasks: "BackgroundTasks" = None):
+    """Launch a veille scan in the background. Returns immediately."""
+    import asyncio
+    from fastapi import BackgroundTasks as _BT
+
+    # Check if scan already running
+    status = service.get_scan_status()
+    if status and status.get("phase") in ("starting", "scanning"):
+        raise HTTPException(409, "Un scan est déjà en cours")
+
+    # Launch in background
+    asyncio.ensure_future(service.run_scan_background(
         seeds=data.seeds,
         period=data.period,
         per_source=data.per_source,
@@ -151,8 +159,18 @@ async def scan(data: ScanRequest, db: AsyncSession = Depends(get_db)):
         expansion=data.expansion,
         sources_per_wave=data.sources_per_wave,
         comptes_per_source=data.comptes_per_source,
-    )
-    return ScanResult(**result)
+    ))
+
+    return {"status": "started", "seeds": len(data.seeds), "waves": data.expansion}
+
+
+@router.get("/scan-status")
+async def scan_status():
+    """Poll scan progress. Returns current state or null if no scan."""
+    status = service.get_scan_status()
+    if not status:
+        return {"phase": "idle"}
+    return status
 
 
 # --- Overview ---------------------------------------------------------------

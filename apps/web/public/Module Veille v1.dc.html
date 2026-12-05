@@ -1515,7 +1515,7 @@ class Component extends DCLogic {
     const SD = window.SCALE_DATA;
     const L = this.state.launch;
     if (!SD || !SD._live || !L) { this._startRunFake(); return; }
-    // Real scan via API
+    // Real scan via API (background + polling)
     const seeds = L.seeds || [];
     const period = L.period || 7;
     const perSource = L.perSource || 12;
@@ -1524,33 +1524,35 @@ class Component extends DCLogic {
     const sourcesPerWave = L.sourcesMax ? 200 : (L.sources || 20);
     const comptesPerSource = L.perSourceMax ? 400 : (L.perSource || 10);
     clearInterval(this._run);
-    let fakePct = 0;
+    // Fire-and-forget: launch scan in background
+    SD.apiAsync('POST', '/veille/scan', { seeds, period, per_source: perSource, explorer_following: explorerFollowing, expansion: expansionWaves, sources_per_wave: sourcesPerWave, comptes_per_source: comptesPerSource }).then(res => {
+      if (res && res.error) { this.toastMsg('Erreur : ' + (res.detail || res.error)); clearInterval(this._run); this.setState(x => ({ launch: { ...x.launch, phase: 'done', pct: 100, result: { posts: 0, accs: 0, qualified: 0 } } })); }
+    }).catch(err => { this.toastMsg('Erreur réseau : ' + String(err).slice(0, 60)); });
+    // Poll scan-status every 2s for real progress
     this._run = setInterval(() => {
       const cur = this.state.launch; if (!cur || cur.phase !== 'run') { clearInterval(this._run); return; }
-      fakePct = Math.min(90, fakePct + 0.3 + Math.random() * (expansionWaves > 0 ? 0.5 : 1.5));
-      this.setState(x => ({ launch: { ...x.launch, pct: fakePct } }));
-    }, 300);
-    SD.apiAsync('POST', '/veille/scan', { seeds, period, per_source: perSource, explorer_following: explorerFollowing, expansion: expansionWaves, sources_per_wave: sourcesPerWave, comptes_per_source: comptesPerSource }).then(res => {
-      clearInterval(this._run);
-      if (!res || res.error) {
-        this.setState(x => ({ launch: { ...x.launch, phase: 'done', pct: 100, result: { posts: 0, accs: 0, qualified: 0 } } }));
-        this.toastMsg('Erreur : ' + ((res && res.errors && res.errors[0]) || 'scan échoué'));
-        return;
-      }
-      SD.refreshModule('veille');
-      const hue = id => Math.abs(('' + id).split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0)) % 360;
-      const accs = SD.veilleSources.map(s => ({ id: s.id, u: s.u, name: s.name || s.u, plat: s.plat || 'ig', niche: s.niche || null, followers: s.followers || 0, impr: 0, score: 50, bio: s.bio || '', pic: s.pic || '', verified: s.verified || false, hidden: !s.active, hue: hue(s.id) }));
-      const mtMap = { reel: 'reel', video: 'reel', photo: 'image', carousel: 'carousel' };
-      const posts = SD.inspirations.map(ins => { const src = SD.veilleSources.find(s => s.id === ins.source) || {}; const kind = mtMap[ins.mediaType] || 'image'; const isVid = kind === 'reel' || ins.mediaType === 'video'; const isCar = ins.mediaType === 'carousel'; const nMedia = isCar && ins.carouselUrls ? ins.carouselUrls.length : 1; const avgLikes = src.followers ? Math.max(1, Math.round(src.followers * 0.03)) : Math.max(1, ins.likes || 1); const perf = Math.min(9.9, Math.max(0.1, (ins.likes || 0) / avgLikes)); const hoursAgo = ins.takenAt ? Math.max(1, Math.round((Date.now() / 1000 - ins.takenAt) / 3600)) : 24; return { id: ins.id, plat: src.plat || 'ig', acc: ins.source, text: ins.caption || '', url: ins.url || '', media: { n: nMedia, video: isVid, kind: kind, hue: hue(ins.id), dur: '0:15', thumb: ins.thumbnailUrl || '', videoUrl: ins.videoUrl || '', carousel: ins.carouselUrls || null }, views: ins.views || 0, likes: ins.likes || 0, replies: ins.comments || 0, reposts: ins.shares || 0, hours: hoursAgo, perf: perf, fav: SD.vFavorites.some(f => f.inspiration === ins.id), isNew: ins.status === 'new', audio: ins.audioTitle ? { id: ins.audioClusterId, title: ins.audioTitle, artist: ins.audioArtist || '', orig: ins.isOriginalAudio || false } : null }; });
-      const h = { id: 'h' + Date.now(), plat: 'ig', ago: 0, kind: 'manual', seeds: seeds, waves: res.waves_completed || 0, analysed: seeds.length, qualified: res.sources_created + res.sources_updated, posts: res.posts_found, dur: '-' };
-      try { SD.apiPost('/logs/events', { module: 'veille', event_type: 'veille.scan', level: 'info', message: 'Scan manual: ' + seeds.length + ' seeds, ' + res.posts_found + ' posts found, ' + res.posts_new + ' new', meta: { kind: 'manual', seeds: seeds, waves: 0, analysed: seeds.length, qualified: res.sources_created + res.sources_updated, posts: res.posts_found, dur: '-', plat: 'ig' } }); } catch(e) {}
-      this.setState(x => ({ accs, posts, history: [h].concat(x.history), launch: { ...x.launch, phase: 'done', pct: 100, result: { posts: res.posts_new, accs: res.sources_created, qualified: res.sources_updated } } }));
-      if (this.state.launchHidden) this.toastMsg('Veille terminée · ' + res.posts_new + ' nouvelles inspirations');
-    }).catch(err => {
-      clearInterval(this._run);
-      this.setState(x => ({ launch: { ...x.launch, phase: 'done', pct: 100, result: { posts: 0, accs: 0, qualified: 0 } } }));
-      this.toastMsg('Erreur réseau : ' + String(err).slice(0, 60));
-    });
+      SD.apiAsync('GET', '/veille/scan-status').then(st => {
+        if (!st || st.phase === 'idle') return;
+        const total = Math.max(1, st.sources_total || 1);
+        const pct = Math.min(95, Math.round(st.sources_scanned / total * 100));
+        this.setState(x => ({ launch: { ...x.launch, pct, _scanStatus: st } }));
+        if (st.phase === 'done' || st.phase === 'error') {
+          clearInterval(this._run);
+          // Refresh all data
+          SD.refreshModule('veille');
+          setTimeout(() => {
+            const hue = id => Math.abs(('' + id).split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0)) % 360;
+            const accs = SD.veilleSources.map(s => ({ id: s.id, u: s.u, name: s.name || s.u, plat: s.plat || 'ig', niche: s.niche || null, followers: s.followers || 0, impr: 0, score: 50, bio: s.bio || '', pic: s.pic || '', verified: s.verified || false, hidden: !s.active, hue: hue(s.id) }));
+            const mtMap = { reel: 'reel', video: 'reel', photo: 'image', carousel: 'carousel' };
+            const posts = SD.inspirations.map(ins => { const src = SD.veilleSources.find(s => s.id === ins.source) || {}; const kind = mtMap[ins.mediaType] || 'image'; const isVid = kind === 'reel' || ins.mediaType === 'video'; const isCar = ins.mediaType === 'carousel'; const nMedia = isCar && ins.carouselUrls ? ins.carouselUrls.length : 1; const avgLikes = src.followers ? Math.max(1, Math.round(src.followers * 0.03)) : Math.max(1, ins.likes || 1); const perf = Math.min(9.9, Math.max(0.1, (ins.likes || 0) / avgLikes)); const hoursAgo = ins.takenAt ? Math.max(1, Math.round((Date.now() / 1000 - ins.takenAt) / 3600)) : 24; return { id: ins.id, plat: src.plat || 'ig', acc: ins.source, text: ins.caption || '', url: ins.url || '', media: { n: nMedia, video: isVid, kind: kind, hue: hue(ins.id), dur: '0:15', thumb: ins.thumbnailUrl || '', videoUrl: ins.videoUrl || '', carousel: ins.carouselUrls || null }, views: ins.views || 0, likes: ins.likes || 0, replies: ins.comments || 0, reposts: ins.shares || 0, hours: hoursAgo, perf: perf, fav: SD.vFavorites.some(f => f.inspiration === ins.id), isNew: ins.status === 'new', audio: ins.audioTitle ? { id: ins.audioClusterId, title: ins.audioTitle, artist: ins.audioArtist || '', orig: ins.isOriginalAudio || false } : null }; });
+            const h = { id: 'h' + Date.now(), plat: 'ig', ago: 0, kind: 'manual', seeds, waves: st.wave || 0, analysed: st.sources_scanned || 0, qualified: st.qualified || 0, posts: st.posts_found || 0, dur: '-' };
+            try { SD.apiPost('/logs/events', { module: 'veille', event_type: 'veille.scan', level: 'info', message: 'Scan: ' + seeds.length + ' seeds, ' + (st.posts_found || 0) + ' posts, ' + (st.qualified || 0) + ' qualifiés', meta: { kind: 'manual', seeds, waves: st.wave || 0, posts: st.posts_found || 0, qualified: st.qualified || 0, plat: 'ig' } }); } catch(e) {}
+            this.setState(x => ({ accs, posts, history: [h].concat(x.history), launch: { ...x.launch, phase: 'done', pct: 100, result: { posts: st.posts_new || 0, accs: st.sources_created || 0, qualified: st.qualified || 0 } } }));
+            if (this.state.launchHidden) this.toastMsg('Veille terminée · ' + (st.posts_new || 0) + ' nouvelles inspirations · ' + (st.qualified || 0) + ' qualifiés');
+          }, 1500); // small delay for refreshModule to fetch
+        }
+      }).catch(() => {});
+    }, 2000);
   }
   _startRunFake() {
     clearInterval(this._run);
@@ -1632,7 +1634,8 @@ class Component extends DCLogic {
       const stepDef = [['following', 'Explorer les following', 'Comptes suivis analysés par seed', 10, 400, 10, '', true], ['waves', 'Expansion · profondeur', 'Vagues : on repart des comptes trouvés pour explorer leurs following', 0, 5, 1, '', false], ['sources', 'Sources / vague', 'Comptes qui servent de départ à chaque vague', 5, 200, 5, '', true], ['perSource', 'Comptes / source', 'Comptes max récupérés par source', 10, 400, 10, '', true], ['period', 'Période', 'Ancienneté max des publications récupérées', 1, 30, 1, ' j', false]];
       const est = this.lcEst(L); const total = L.waves + 2; const idx = Math.min(total - 1, Math.floor(L.pct / 100 * total));
       const seed0 = L.seeds[0] || '';
-      const detail = idx === 0 ? 'Lecture des following de @' + (L.seeds[Math.min(L.seeds.length - 1, Math.floor(L.pct / (100 / total) * L.seeds.length))] || seed0) + '…' : idx <= L.waves ? 'Vague ' + idx + ' / ' + L.waves + ' · exploration de ' + (L.sourcesMax ? 200 : L.sources) + ' sources · ' + this.fmt(Math.round(est * L.pct / 100)) + ' comptes trouvés' : 'Scoring des publications des ' + L.period + ' derniers jours…';
+      const ss = L._scanStatus;
+      const detail = ss ? (ss.phase === 'scanning' ? 'Vague ' + (ss.wave || 0) + ' · @' + (ss.current_source || '…') + ' · ' + this.fmt(ss.posts_found || 0) + ' posts · ' + this.fmt(ss.sources_created || 0) + ' comptes' + (ss.qualified ? ' · ' + ss.qualified + ' qualifiés' : '') : ss.phase === 'done' ? 'Finalisation…' : 'Démarrage…') : (idx === 0 ? 'Lecture des following de @' + (L.seeds[Math.min(L.seeds.length - 1, Math.floor(L.pct / (100 / total) * L.seeds.length))] || seed0) + '…' : idx <= L.waves ? 'Vague ' + idx + ' / ' + L.waves + ' · exploration de ' + (L.sourcesMax ? 200 : L.sources) + ' sources · ' + this.fmt(Math.round(est * L.pct / 100)) + ' comptes trouvés' : 'Scoring des publications des ' + L.period + ' derniers jours…');
       const phases = [['Seeds', L.seeds.length + ' compte' + (L.seeds.length > 1 ? 's' : '')]].concat(Array.from({ length: L.waves }, (_, w) => ['Vague ' + (w + 1), (L.sourcesMax ? 200 : L.sources) + ' sources'])).concat([['Scoring et qualification', L.period + ' jours']]);
       Object.assign(out, {
         lcOpen: true, lcClose: () => { if (L.phase === 'run') this.setState({ launchHidden: true }); else this.setState({ launch: null }); },
@@ -1651,9 +1654,9 @@ class Component extends DCLogic {
           estimate: L.seeds.length ? '≈ ' + this.fmt(est) + ' comptes à analyser sur ' + (L.waves + 1) + ' niveau' + (L.waves ? 'x' : '') + ', publications des ' + L.period + ' derniers jours. Durée estimée ~' + Math.max(2, Math.round(est / 130)) + ' min.' : 'Ajoute au moins un compte de départ pour estimer le volume.',
           startStyle: this.primary(L.seeds.length > 0),
           start: () => { if (!L.seeds.length) { this.toastMsg('Ajoute au moins un seed'); return; } lu({ phase: 'run', pct: 0 }); setTimeout(() => this.startRun(), 0); },
-          pct: Math.floor(L.pct) + ' %', eta: L.phase === 'run' ? 'environ ' + Math.max(1, Math.round((100 - L.pct) / 100 * Math.max(2, est / 130))) + ' min restantes' : '',
+          pct: Math.floor(L.pct) + ' %', eta: L.phase === 'run' ? (ss ? ss.sources_scanned + ' / ' + (ss.sources_total || '?') + ' sources' : 'environ ' + Math.max(1, Math.round((100 - L.pct) / 100 * Math.max(2, est / 130))) + ' min restantes') : '',
           bar: { width: L.pct + '%', height: '100%', borderRadius: 99, background: 'linear-gradient(90deg,#6d5ef0,#4b7bf5)', boxShadow: '0 0 12px rgba(99,102,241,.6)', transition: 'width .12s linear' }, detail,
-          phases: phases.map((p, i) => { const done = i < idx || L.phase === 'done'; const cur = i === idx && L.phase === 'run'; return { label: p[0], meta: p[1], done, labelStyle: { fontSize: 12.5, fontWeight: cur ? 600 : 500, color: done || cur ? '#f2f3fa' : '#6b7289' }, dot: { width: 20, height: 20, borderRadius: 99, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', background: done ? '#7c6cf6' : 'transparent', border: '1.5px solid ' + (done ? '#7c6cf6' : cur ? '#a5a0f5' : 'rgba(255,255,255,.2)'), boxShadow: cur ? '0 0 10px rgba(165,160,245,.6)' : 'none' } }; }),
+          phases: phases.map((p, i) => { const ssWave = ss ? ss.wave : -1; const done = ss ? (i === 0 ? ssWave >= 1 : i <= ssWave) || ss.phase === 'done' : (i < idx || L.phase === 'done'); const cur = ss ? (i === 0 ? ssWave === 0 : i === ssWave) && ss.phase === 'scanning' : (i === idx && L.phase === 'run'); return { label: p[0], meta: ss && cur ? (ss.sources_scanned || 0) + ' scannés' : p[1], done, labelStyle: { fontSize: 12.5, fontWeight: cur ? 600 : 500, color: done || cur ? '#f2f3fa' : '#6b7289' }, dot: { width: 20, height: 20, borderRadius: 99, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', background: done ? '#7c6cf6' : 'transparent', border: '1.5px solid ' + (done ? '#7c6cf6' : cur ? '#a5a0f5' : 'rgba(255,255,255,.2)'), boxShadow: cur ? '0 0 10px rgba(165,160,245,.6)' : 'none' } }; }),
           cancel: () => { clearInterval(this._run); this.setState({ launch: null }); this.toastMsg('Veille annulée'); }, hide: () => this.setState({ launchHidden: true }),
           results: L.result ? [['Nouvelles inspirations', L.result.posts], ['Nouveaux comptes qualifiés', L.result.qualified], ['Comptes ajoutés à la veille', L.result.accs]].map(k => ({ label: k[0], v: k[1] })) : [],
           see: () => this.setState({ launch: null, sub: 'insp', sort: 'recent' })
