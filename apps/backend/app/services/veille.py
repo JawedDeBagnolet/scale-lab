@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from sqlalchemy.orm.attributes import flag_modified
 
-from app.models.veille import Album, Favorite, Fusion, Inspiration, Snipe, VeilleSource
+from app.models.veille import Album, AlbumItem, Favorite, Fusion, Inspiration, Snipe, VeilleSource
 from app.schemas.veille import (
     AlbumCreate,
     FavoriteCreate,
@@ -233,12 +233,39 @@ async def list_albums(
     db: AsyncSession,
     *,
     persona_id: UUID | None = None,
-) -> Sequence[Album]:
+) -> list[dict]:
     q = select(Album).order_by(Album.name)
     if persona_id is not None:
         q = q.where(Album.persona_id == persona_id)
     result = await db.execute(q)
-    return result.scalars().all()
+    albums = result.scalars().all()
+    # Fetch all items in one query
+    album_ids = [a.id for a in albums]
+    if album_ids:
+        items_q = select(AlbumItem).where(
+            AlbumItem.album_id.in_(album_ids)
+        ).order_by(AlbumItem.created_at)
+        items_result = await db.execute(items_q)
+        all_items = items_result.scalars().all()
+    else:
+        all_items = []
+    items_by_album: dict[UUID, list] = {}
+    for item in all_items:
+        items_by_album.setdefault(item.album_id, []).append(item)
+    # Build response with items
+    out = []
+    for a in albums:
+        d = {
+            "id": a.id,
+            "name": a.name,
+            "description": a.description,
+            "persona_id": a.persona_id,
+            "items": items_by_album.get(a.id, []),
+            "created_at": a.created_at,
+            "updated_at": a.updated_at,
+        }
+        out.append(d)
+    return out
 
 
 async def get_album(db: AsyncSession, album_id: UUID) -> Album | None:
@@ -262,8 +289,73 @@ async def update_album(db: AsyncSession, album: Album, data: dict) -> Album:
 
 
 async def delete_album(db: AsyncSession, album: Album) -> None:
+    # Delete items first
+    await db.execute(
+        select(AlbumItem).where(AlbumItem.album_id == album.id)
+    )
+    from sqlalchemy import delete as sql_delete
+    await db.execute(
+        sql_delete(AlbumItem).where(AlbumItem.album_id == album.id)
+    )
     await db.delete(album)
     await db.commit()
+
+
+# --- Album Items ------------------------------------------------------------
+
+async def add_album_item(
+    db: AsyncSession, album_id: UUID, kind: str, ref: str
+) -> AlbumItem:
+    # Check if already exists
+    existing = await db.execute(
+        select(AlbumItem).where(
+            AlbumItem.album_id == album_id,
+            AlbumItem.kind == kind,
+            AlbumItem.ref == ref,
+        )
+    )
+    item = existing.scalars().first()
+    if item:
+        return item  # Already in album
+    obj = AlbumItem(album_id=album_id, kind=kind, ref=ref)
+    db.add(obj)
+    await db.commit()
+    await db.refresh(obj)
+    return obj
+
+
+async def remove_album_item(
+    db: AsyncSession, album_id: UUID, kind: str, ref: str
+) -> bool:
+    result = await db.execute(
+        select(AlbumItem).where(
+            AlbumItem.album_id == album_id,
+            AlbumItem.kind == kind,
+            AlbumItem.ref == ref,
+        )
+    )
+    item = result.scalars().first()
+    if not item:
+        return False
+    await db.delete(item)
+    await db.commit()
+    return True
+
+
+async def mark_album_items_sent(
+    db: AsyncSession, album_id: UUID
+) -> int:
+    result = await db.execute(
+        select(AlbumItem).where(
+            AlbumItem.album_id == album_id,
+            AlbumItem.sent == False,  # noqa: E712
+        )
+    )
+    items = result.scalars().all()
+    for item in items:
+        item.sent = True
+    await db.commit()
+    return len(items)
 
 
 # --- Scan (IG) --------------------------------------------------------------

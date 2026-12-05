@@ -162,3 +162,20 @@ class Album(Base):
         default=lambda: datetime.now(UTC),
         onupdate=lambda: datetime.now(UTC),
     )
+
+
+class AlbumItem(Base):
+    __tablename__ = "album_items"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    album_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(10))  # 'fav' or 'fus'
+    ref: Mapped[str] = mapped_column(String(200))  # inspiration_id or fusion_id
+    sent: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
+    )

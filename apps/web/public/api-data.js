@@ -872,6 +872,9 @@ if ('serviceWorker' in navigator) {
       name: a.name,
       desc: a.description || '',
       persona: a.persona_id || null,
+      items: (a.items || []).map(function(it) {
+        return { id: it.id, kind: it.kind, ref: it.ref, sent: it.sent || false };
+      }),
       created: a.created_at,
       updated: a.updated_at
     };

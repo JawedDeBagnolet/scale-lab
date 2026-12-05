@@ -183,8 +183,24 @@ class AlbumUpdate(BaseModel):
     persona_id: UUID | None = None
 
 
+class AlbumItemOut(BaseModel):
+    id: UUID
+    album_id: UUID
+    kind: str
+    ref: str
+    sent: bool
+    created_at: datetime
+    model_config = {"from_attributes": True}
+
+
+class AlbumItemCreate(BaseModel):
+    kind: str  # 'fav' or 'fus'
+    ref: str   # inspiration_id or fusion_id as string
+
+
 class AlbumOut(AlbumBase):
     id: UUID
+    items: list[AlbumItemOut] = []
     created_at: datetime
     updated_at: datetime
     model_config = {"from_attributes": True}

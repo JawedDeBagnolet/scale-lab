@@ -6,6 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_db
 from app.schemas.veille import (
     AlbumCreate,
+    AlbumItemCreate,
+    AlbumItemOut,
     AlbumOut,
     AlbumUpdate,
     FavoriteCreate,
@@ -354,19 +356,29 @@ async def list_albums(
     return await service.list_albums(db, persona_id=persona_id)
 
 
-@router.post("/albums", response_model=AlbumOut, status_code=201)
+@router.post("/albums", status_code=201)
 async def create_album(data: AlbumCreate, db: AsyncSession = Depends(get_db)):
-    return await service.create_album(db, data)
+    album = await service.create_album(db, data)
+    return {
+        "id": album.id, "name": album.name, "description": album.description,
+        "persona_id": album.persona_id, "items": [],
+        "created_at": album.created_at, "updated_at": album.updated_at,
+    }
 
 
-@router.patch("/albums/{album_id}", response_model=AlbumOut)
+@router.patch("/albums/{album_id}")
 async def update_album(
     album_id: UUID, data: AlbumUpdate, db: AsyncSession = Depends(get_db)
 ):
     album = await service.get_album(db, album_id)
     if not album:
         raise HTTPException(404, "album not found")
-    return await service.update_album(db, album, data.model_dump(exclude_unset=True))
+    album = await service.update_album(db, album, data.model_dump(exclude_unset=True))
+    return {
+        "id": album.id, "name": album.name, "description": album.description,
+        "persona_id": album.persona_id, "items": [],
+        "created_at": album.created_at, "updated_at": album.updated_at,
+    }
 
 
 @router.delete("/albums/{album_id}", status_code=204)
@@ -375,3 +387,37 @@ async def delete_album(album_id: UUID, db: AsyncSession = Depends(get_db)):
     if not album:
         raise HTTPException(404, "album not found")
     await service.delete_album(db, album)
+
+
+@router.post("/albums/{album_id}/items", response_model=AlbumItemOut, status_code=201)
+async def add_album_item(
+    album_id: UUID, data: AlbumItemCreate, db: AsyncSession = Depends(get_db)
+):
+    album = await service.get_album(db, album_id)
+    if not album:
+        raise HTTPException(404, "album not found")
+    return await service.add_album_item(db, album_id, data.kind, data.ref)
+
+
+@router.delete("/albums/{album_id}/items")
+async def remove_album_item(
+    album_id: UUID,
+    kind: str = Query(...),
+    ref: str = Query(...),
+    db: AsyncSession = Depends(get_db),
+):
+    removed = await service.remove_album_item(db, album_id, kind, ref)
+    if not removed:
+        raise HTTPException(404, "item not found in album")
+    return {"ok": True}
+
+
+@router.post("/albums/{album_id}/mark-sent")
+async def mark_album_sent(
+    album_id: UUID, db: AsyncSession = Depends(get_db)
+):
+    album = await service.get_album(db, album_id)
+    if not album:
+        raise HTTPException(404, "album not found")
+    count = await service.mark_album_items_sent(db, album_id)
+    return {"marked": count}
