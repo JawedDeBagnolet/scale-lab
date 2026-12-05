@@ -671,6 +671,12 @@ async def run_scan(
         await db.flush()
 
     await db.commit()
+    _scan_logger.info(
+        "✓ scan terminé — %d waves, %d sources créées, %d mises à jour, %d posts trouvés (%d nouveaux)%s",
+        waves_completed, stats["sources_created"], stats["sources_updated"],
+        stats["posts_found"], stats["posts_new"],
+        f", {len(errors)} erreurs" if errors else "",
+    )
     return {
         "sources_created": stats["sources_created"],
         "sources_updated": stats["sources_updated"],
