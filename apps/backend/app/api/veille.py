@@ -186,10 +186,13 @@ async def list_sources(
     plateforme: str | None = Query(None),
     niche_id: int | None = Query(None),
     active: bool | None = Query(None),
+    limit: int = Query(150, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
 ):
     return await service.list_sources(
-        db, plateforme=plateforme, niche_id=niche_id, active=active
+        db, plateforme=plateforme, niche_id=niche_id, active=active,
+        limit=limit, offset=offset,
     )
 
 
@@ -223,10 +226,13 @@ async def list_inspirations(
     source_id: UUID | None = Query(None),
     status: str | None = Query(None),
     media_type: str | None = Query(None),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
 ):
     return await service.list_inspirations(
-        db, source_id=source_id, status=status, media_type=media_type
+        db, source_id=source_id, status=status, media_type=media_type,
+        limit=limit, offset=offset,
     )
 
 

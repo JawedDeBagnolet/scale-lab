@@ -22,6 +22,8 @@ async def list_sources(
     plateforme: str | None = None,
     niche_id: int | None = None,
     active: bool | None = None,
+    limit: int = 150,
+    offset: int = 0,
 ) -> Sequence[VeilleSource]:
     q = select(VeilleSource).order_by(VeilleSource.handle)
     if plateforme:
@@ -30,6 +32,7 @@ async def list_sources(
         q = q.where(VeilleSource.niche_id == niche_id)
     if active is not None:
         q = q.where(VeilleSource.active == active)
+    q = q.limit(limit).offset(offset)
     result = await db.execute(q)
     return result.scalars().all()
 
@@ -67,6 +70,8 @@ async def list_inspirations(
     source_id: UUID | None = None,
     status: str | None = None,
     media_type: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
 ) -> Sequence[Inspiration]:
     q = select(Inspiration).order_by(Inspiration.saved_at.desc())
     if source_id is not None:
@@ -75,6 +80,7 @@ async def list_inspirations(
         q = q.where(Inspiration.status == status)
     if media_type:
         q = q.where(Inspiration.media_type == media_type)
+    q = q.limit(limit).offset(offset)
     result = await db.execute(q)
     return result.scalars().all()
 
