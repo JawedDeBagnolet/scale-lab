@@ -561,6 +561,7 @@ async def run_scan_background(
         "sources_scanned": 0,
         "sources_total": len(seeds),
         "sources_created": 0,
+        "sources_updated": 0,
         "posts_found": 0,
         "posts_new": 0,
         "qualified": 0,
