@@ -559,7 +559,7 @@ async def run_scan_background(
         "total_waves": expansion + 1,  # wave 0 + expansion waves
         "current_source": "",
         "sources_scanned": 0,
-        "sources_total": len(seeds),
+        "sources_total": len(seeds) + expansion * sources_per_wave,
         "sources_created": 0,
         "sources_updated": 0,
         "posts_found": 0,
