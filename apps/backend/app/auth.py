@@ -7,8 +7,8 @@ from app.config import settings
 
 
 async def auth_middleware(request: Request, call_next):
-    # Health check et preflight CORS : pas d'auth
-    if request.url.path == "/health" or request.method == "OPTIONS":
+    # Health check, preflight CORS, static media : pas d'auth
+    if request.url.path == "/health" or request.method == "OPTIONS" or request.url.path.startswith("/media/"):
         return await call_next(request)
 
     # Le gateway envoie le token dans X-Scale-Token.

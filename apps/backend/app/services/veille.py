@@ -1,3 +1,4 @@
+import os
 from collections.abc import Sequence
 from uuid import UUID
 
@@ -12,6 +13,10 @@ from app.schemas.veille import (
     VeilleOverview,
     VeilleSourceCreate,
 )
+
+# Media storage directory
+_MEDIA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "media", "thumbs")
+os.makedirs(_MEDIA_DIR, exist_ok=True)
 
 
 # --- Sources ----------------------------------------------------------------
@@ -338,6 +343,38 @@ async def _fetch_feed_items(feed_client, user_pk: str, per_source: int) -> list[
     return all_items
 
 
+async def _download_thumb(url: str, filename: str) -> str | None:
+    """Download an image from IG CDN and save to media/thumbs/. Returns local path or None."""
+    if not url:
+        return None
+    path = os.path.join(_MEDIA_DIR, filename)
+    if os.path.exists(path):
+        return f"/media/thumbs/{filename}"
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=8, follow_redirects=True) as client:
+            resp = await client.get(url)
+            if resp.status_code == 200 and len(resp.content) > 500:
+                with open(path, "wb") as f:
+                    f.write(resp.content)
+                return f"/media/thumbs/{filename}"
+    except Exception:
+        pass
+    return None
+
+
+async def _save_media(pk: str, thumb_url: str, carousel_urls: list[str] | None) -> tuple[str, list[str] | None]:
+    """Download thumbnail + carousel images, return local paths."""
+    import asyncio
+    local_thumb = await _download_thumb(thumb_url, f"{pk}.jpg") or thumb_url
+    local_carousel = None
+    if carousel_urls:
+        tasks = [_download_thumb(u, f"{pk}_{i}.jpg") for i, u in enumerate(carousel_urls)]
+        results = await asyncio.gather(*tasks)
+        local_carousel = [r or carousel_urls[i] for i, r in enumerate(results)]
+    return local_thumb, local_carousel
+
+
 async def _process_items(db, source, all_items: list[dict], cutoff: int, stats: dict):
     """Process feed items: upsert inspirations + extract audio."""
     from app.models.posting import Sound
@@ -433,13 +470,16 @@ async def _process_items(db, source, all_items: list[dict], cutoff: int, stats: 
         _audio_artist = _ma.get("display_artist", "") if not _is_original else ""
         if _is_original:
             _audio_id = None
+        # Download and store media locally (no more expired CDN URLs)
+        local_thumb, local_carousel = await _save_media(pk, thumb, carousel)
+
         db.add(Inspiration(
             source_id=source.id, url=url, media_type=mt, caption=caption_text,
             media_pk=pk, shortcode=code,
             views=item.get("play_count", 0) or 0, likes=item.get("like_count", 0) or 0,
             comments=item.get("comment_count", 0) or 0, shares=item.get("reshare_count", 0) or 0,
             engagement=item.get("like_count", 0) or 0,
-            thumbnail_url=thumb, video_url=vid_url, carousel_urls=carousel, taken_at=taken_at,
+            thumbnail_url=local_thumb, video_url=vid_url, carousel_urls=local_carousel, taken_at=taken_at,
             audio_cluster_id=_audio_id, audio_title=_audio_title or None,
             audio_artist=_audio_artist or None, is_original_audio=_is_original, status="new",
         ))

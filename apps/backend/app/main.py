@@ -79,6 +79,13 @@ async def integrity_error_handler(request: Request, exc: IntegrityError):
     return JSONResponse(status_code=409, content={"error": "integrity constraint violated"})
 
 
+# Serve stored media (thumbnails, carousel images) as static files
+import os
+_media_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "media")
+os.makedirs(os.path.join(_media_dir, "thumbs"), exist_ok=True)
+from fastapi.staticfiles import StaticFiles
+app.mount("/media", StaticFiles(directory=_media_dir), name="media")
+
 app.include_router(health.router, tags=["health"])
 app.include_router(dashboard.router, prefix="/api/dashboard", tags=["dashboard"])
 app.include_router(personas.router, prefix="/api/personas", tags=["personas"])
