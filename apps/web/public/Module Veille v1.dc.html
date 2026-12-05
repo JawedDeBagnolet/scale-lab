@@ -1052,7 +1052,7 @@ class Component extends DCLogic {
   inPlat(p) { return this.plp(p) === this.state.plat; }
   score(p, coef) { const m = this.metr(p); const base = coef === 'rep' ? Math.min(1, m.rep / this.repNorm(p)) : Math.min(1, m.eng / this.engNorm(p)); return Math.round(Math.min(99, base * 60 + Math.min(p.perf, 6) / 6 * 39)); }
   ini(s) { return String(s || '').replace(/[^a-zA-ZÀ-ÿ]/g, '').slice(0, 2).toUpperCase(); }
-  acc(id) { return this.state.accs.find(a => a.id === id) || this.state.accs[0]; }
+  acc(id) { return this.state.accs.find(a => a.id === id) || { id: id, u: '…', name: '…', plat: 'ig', niche: null, niches: [], followers: 0, impr: 0, score: 0, bio: '', pic: '', verified: false, hidden: false, hue: 0 }; }
   post(id) { return this.state.posts.find(p => p.id === id); }
   av(a, size, r) { const base = { width: size, height: size, flex: 'none', borderRadius: r == null ? 99 : r, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: Math.round(size * .36), fontWeight: 700, color: '#ffffff', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.12)' }; if (a.pic) return { ...base, background: 'url(' + a.pic + ') center/cover', fontSize: 0 }; return { ...base, background: 'linear-gradient(135deg,hsl(' + a.hue + ' 55% 52%),hsl(' + ((a.hue + 40) % 360) + ' 50% 28%))' }; }
   mbg(h, k) { return 'radial-gradient(120% 80% at 30% 18%,rgba(255,255,255,.16),transparent 55%),linear-gradient(' + (150 + k * 22) + 'deg,hsl(' + ((h + k * 28) % 360) + ' 42% 36%),hsl(' + ((h + 40 + k * 28) % 360) + ' 48% 15%))'; }

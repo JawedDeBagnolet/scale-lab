@@ -1408,26 +1408,27 @@ if ('serviceWorker' in navigator) {
           break;
 
         case 'veille':
-          // Load first page sync (fast boot), rest async in background
-          populate(veilleSources, safe(apiFetchSync('/veille/sources?limit=150&offset=0')).map(xVeilleSource));
+          // Sources are lightweight — load ALL sync (needed for inspiration display)
+          populate(veilleSources, safe(apiFetchSync('/veille/sources?limit=500&offset=0')).map(xVeilleSource));
+          if (veilleSources.length >= 500) {
+            // Load remaining sources sync (still fast, they're small)
+            var _srcOff = 500;
+            while (true) {
+              var _more = safe(apiFetchSync('/veille/sources?limit=500&offset=' + _srcOff)).map(xVeilleSource);
+              _more.forEach(function(x) { veilleSources.push(x); });
+              if (_more.length < 500) break;
+              _srcOff += 500;
+            }
+          }
+          // Inspirations: load first page sync, rest in background
           populate(inspirations,  safe(apiFetchSync('/veille/inspirations?limit=100&offset=0')).map(xInspiration));
           populate(vFavorites,    safe(apiFetchSync('/veille/favorites')).map(xFavorite));
           populate(snipes,        safe(apiFetchSync('/veille/snipes')).map(xSnipe));
           populate(veilleAlbums,  safe(apiFetchSync('/veille/albums')).map(xAlbum));
-          console.log('[Scale Lab] Module veille :', veilleSources.length, 'sources (page 1),', inspirations.length, 'inspirations (page 1)');
-          // Background load remaining pages
+          console.log('[Scale Lab] Module veille :', veilleSources.length, 'sources,', inspirations.length, 'inspirations (page 1)');
+          // Background load remaining inspirations
           (function loadRest() {
-            var srcOffset = 150, insOffset = 100, srcDone = veilleSources.length < 150, insDone = inspirations.length < 100;
-            function nextSrc() {
-              if (srcDone) return checkDone();
-              apiAsync('GET', '/veille/sources?limit=150&offset=' + srcOffset).then(function(r) {
-                var items = safe(r).map(xVeilleSource);
-                items.forEach(function(x) { veilleSources.push(x); });
-                srcOffset += 150;
-                if (items.length < 150) srcDone = true;
-                nextSrc();
-              }).catch(function() { srcDone = true; checkDone(); });
-            }
+            var insOffset = 100, insDone = inspirations.length < 100;
             function nextIns() {
               if (insDone) return checkDone();
               apiAsync('GET', '/veille/inspirations?limit=100&offset=' + insOffset).then(function(r) {
@@ -1439,12 +1440,12 @@ if ('serviceWorker' in navigator) {
               }).catch(function() { insDone = true; checkDone(); });
             }
             function checkDone() {
-              if (srcDone && insDone) {
+              if (insDone) {
                 console.log('[Scale Lab] Module veille fully loaded:', veilleSources.length, 'sources,', inspirations.length, 'inspirations');
                 if (D._moduleReady) D._moduleReady('veille');
               }
             }
-            nextSrc(); nextIns();
+            nextIns();
           })();
           break;
 
