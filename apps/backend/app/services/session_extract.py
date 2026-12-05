@@ -15,10 +15,9 @@ from app.services.dispatch import mcp_call, _ssh_exec, DEFAULT_MCP_PORT, DEFAULT
 
 logger = logging.getLogger("session_extract")
 
-# Default IG version + build (update when upgrading IG on iPhones)
-# Checked from real iPhone X: IG 457.1.0 (build 1129899303), iOS 16.7.16
-_DEFAULT_IG_VERSION = "457.1.0"
-_DEFAULT_IG_BUILD = "1129899303"
+# Fallback IG version + build (used only if live detection fails)
+_FALLBACK_IG_VERSION = "457.1.0"
+_FALLBACK_IG_BUILD = "1129899303"
 
 # iPhone model → (identifier, scale, resolution)
 _IPHONE_SPECS: dict[str, tuple[str, str, str]] = {
@@ -36,8 +35,56 @@ _IPHONE_SPECS: dict[str, tuple[str, str, str]] = {
 }
 
 
-def _build_user_agent(iphone) -> str:
-    """Build an IG-matching User-Agent from iPhone DB record."""
+async def _detect_ig_version(ssh_port: int, host: str = "127.0.0.1") -> tuple[str, str]:
+    """Read the real IG version + build from the iPhone's installed app.
+
+    Parses CFBundleShortVersionString and CFBundleVersion from Info.plist
+    via SSH. Returns (version, build) or fallbacks if detection fails.
+    """
+    cmd = (
+        "for d in /var/containers/Bundle/Application/*/Instagram.app/Info.plist; do "
+        "cat \"$d\" 2>/dev/null | grep -a -A1 CFBundleShortVersionString | tail -1; "
+        "cat \"$d\" 2>/dev/null | grep -a -A1 CFBundleVersion | tail -1; "
+        "break; done"
+    )
+    try:
+        ok, output = await _ssh_exec(ssh_port, cmd, host=host, timeout=10)
+        if ok and output:
+            text = output if isinstance(output, str) else output.decode()
+            lines = [l.strip() for l in text.strip().split("\n") if l.strip()]
+            version, build = _FALLBACK_IG_VERSION, _FALLBACK_IG_BUILD
+            for line in lines:
+                # Extract value from XML: <string>457.1.0</string>
+                if "<string>" in line:
+                    val = line.split("<string>")[1].split("</string>")[0].strip()
+                    if "." in val and not val.isdigit():
+                        version = val  # CFBundleShortVersionString (e.g. "457.1.0")
+                    elif val.isdigit():
+                        build = val    # CFBundleVersion (e.g. "1129899303")
+            if version != _FALLBACK_IG_VERSION or build != _FALLBACK_IG_BUILD:
+                logger.info("ig_version detected: %s (build %s)", version, build)
+            return version, build
+    except Exception as e:
+        logger.warning("ig_version detection failed: %s", e)
+    return _FALLBACK_IG_VERSION, _FALLBACK_IG_BUILD
+
+
+async def _detect_ios_version(ssh_port: int, host: str = "127.0.0.1") -> str:
+    """Read the real iOS version from the iPhone via SSH."""
+    try:
+        ok, output = await _ssh_exec(ssh_port, "sw_vers -productVersion", host=host, timeout=10)
+        if ok and output:
+            text = (output if isinstance(output, str) else output.decode()).strip()
+            if text and text[0].isdigit():
+                logger.info("ios_version detected: %s", text)
+                return text.replace(".", "_")
+    except Exception as e:
+        logger.warning("ios_version detection failed: %s", e)
+    return "16_7_16"
+
+
+def _build_user_agent(iphone, ig_version: str = "", ig_build: str = "", ios_ver: str = "") -> str:
+    """Build an IG-matching User-Agent from iPhone DB record + detected versions."""
     # Try to match iphone.name to a known model (e.g. "iPhone X #1" → "iPhone X")
     identifier, scale, resolution = "iPhone10,6", "3.00", "1125x2436"
     name = (iphone.name or "").strip()
@@ -46,14 +93,18 @@ def _build_user_agent(iphone) -> str:
             identifier, scale, resolution = specs
             break
 
-    ios_ver = (iphone.ios_version or "").strip().replace(".", "_")
+    if not ios_ver:
+        ios_ver = (iphone.ios_version or "").strip().replace(".", "_")
     if not ios_ver or ios_ver == "-":
-        ios_ver = "16_7_16"  # fallback matching our default
+        ios_ver = "16_7_16"
+
+    v = ig_version or _FALLBACK_IG_VERSION
+    b = ig_build or _FALLBACK_IG_BUILD
 
     return (
-        f"Instagram {_DEFAULT_IG_VERSION} "
+        f"Instagram {v} "
         f"({identifier}; iOS {ios_ver}; fr_FR; fr; "
-        f"scale={scale}; {resolution}; {_DEFAULT_IG_BUILD})"
+        f"scale={scale}; {resolution}; {b})"
     )
 
 
@@ -355,22 +406,29 @@ async def extract_and_store(
         session["csrftoken"] = check["csrftoken"]
         logger.info("csrftoken extracted from API response for %s", compte_id)
 
-    # Ensure user_agent is stored so all API calls use a consistent UA.
-    # ScaleTweak doesn't export it, so we build it from the iPhone model.
-    if not session.get("user_agent"):
-        try:
-            async with AsyncSessionLocal() as db_ua:
-                from app.models.iphone import IPhone
-                compte_tmp = await db_ua.get(Compte, UUID(str(compte_id)))
-                if compte_tmp and compte_tmp.device_id:
-                    from sqlalchemy import String, func
-                    iphone = await db_ua.get(IPhone, UUID(str(compte_tmp.device_id)))
-                    if iphone:
-                        ua = _build_user_agent(iphone)
-                        session["user_agent"] = ua
-                        logger.info("user_agent built from iPhone %s: %s", iphone.name, ua[:60])
-        except Exception as e:
-            logger.warning("Failed to build user_agent for %s: %s", compte_id, e)
+    # Build user_agent from live device info (IG version, iOS version, model).
+    # Detected fresh each time so IG updates are picked up automatically.
+    try:
+        # Detect real IG version + iOS version from the iPhone
+        ig_version, ig_build = await _detect_ig_version(ssh_port, host=host)
+        ios_ver = await _detect_ios_version(ssh_port, host=host)
+
+        async with AsyncSessionLocal() as db_ua:
+            from app.models.iphone import IPhone
+            compte_tmp = await db_ua.get(Compte, UUID(str(compte_id)))
+            if compte_tmp and compte_tmp.device_id:
+                iphone = await db_ua.get(IPhone, UUID(str(compte_tmp.device_id)))
+                if iphone:
+                    # Update iOS version in DB if we detected a real one
+                    if ios_ver and ios_ver != "-":
+                        iphone.ios_version = ios_ver.replace("_", ".")
+                        await db_ua.commit()
+
+                    ua = _build_user_agent(iphone, ig_version=ig_version, ig_build=ig_build, ios_ver=ios_ver)
+                    session["user_agent"] = ua
+                    logger.info("user_agent built: %s", ua)
+    except Exception as e:
+        logger.warning("Failed to build user_agent for %s: %s", compte_id, e)
 
     # Store in DB (update the compte's session_data field if it exists)
     try:
