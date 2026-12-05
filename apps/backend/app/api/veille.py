@@ -140,10 +140,9 @@ async def qualify_source(source_id: UUID, db: AsyncSession = Depends(get_db)):
 # --- Scan -------------------------------------------------------------------
 
 @router.post("/scan")
-async def scan(data: ScanRequest, background_tasks: "BackgroundTasks" = None):
+async def scan(data: ScanRequest):
     """Launch a veille scan in the background. Returns immediately."""
     import asyncio
-    from fastapi import BackgroundTasks as _BT
 
     # Check if scan already running
     status = service.get_scan_status()
