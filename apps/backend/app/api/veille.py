@@ -751,12 +751,17 @@ async def ai_fusion_concept(
         media_idx = src_data.get("media", 0)
         cur_fields = fav_meta.get("fields", {}) if media_idx == 0 else fav_meta.get("mf", {}).get(str(media_idx), {})
 
+        # Get the right description for this specific media
+        descs = fav_meta.get("descs", [])
+        desc = descs[media_idx] if media_idx < len(descs) else fav_meta.get("desc", "")
+
         sources_data.append({
             "handle": src_acc.handle if src_acc else "?",
             "media_index": media_idx,
             "fields": cur_fields,
-            "description": fav_meta.get("desc", ""),
+            "description": desc,
             "takes": src_data.get("takes", []),
+            "notes": src_data.get("notes", {}),
         })
 
     concept = await generate_fusion_concept(sources_data, fusion_name=fusion.name)

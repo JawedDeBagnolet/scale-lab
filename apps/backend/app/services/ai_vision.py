@@ -131,39 +131,43 @@ async def generate_fusion_concept(
         logger.warning("CF credentials not configured")
         return None
 
-    # Build prompt from sources
+    FIELD_LABELS = {
+        "hook": "Hook", "pose": "Pose", "angle": "Angle/cadrage",
+        "ambiance": "Ambiance lumineuse", "decor": "Décor/lieu", "cta": "Call to action",
+        "montage": "Montage", "format": "Format", "why": "Pourquoi ça marche",
+    }
+
+    # Build prompt from sources — only takes + descriptions
     src_parts = []
     for i, src in enumerate(sources):
-        lines = [f"Média {i + 1} (source: @{src.get('handle', '?')})"]
-        fields = src.get("fields", {})
-        for k, v in fields.items():
-            if v and str(v).strip():
-                lines.append(f"  - {k}: {v}")
+        lines = [f"Média {i + 1}"]
+        # Description visuelle (from AI vision)
         desc = src.get("description", "")
         if desc:
-            lines.append(f"  - Description visuelle: {desc}")
+            lines.append(f"  Ce qu'on voit : {desc}")
+        # Only the takes (selected consignes for this fusion)
         takes = src.get("takes", [])
-        if takes:
-            lines.append(f"  - Éléments à reprendre: {', '.join(takes)}")
+        fields = src.get("fields", {})
+        notes = src.get("notes", {})
+        for take in takes:
+            label = FIELD_LABELS.get(take, take)
+            # Note specific to fusion overrides the original field value
+            val = notes.get(take, "") or fields.get(take, "")
+            if val:
+                lines.append(f"  → {label} : {val}")
+            else:
+                lines.append(f"  → {label} : (à reprendre de ce média)")
         src_parts.append("\n".join(lines))
 
     sources_text = "\n\n".join(src_parts)
 
-    prompt = f"""Tu es un directeur créatif pour des créatrices de contenu sur Instagram.
+    prompt = f"""Tu dois produire un brief pour un nouveau média Instagram qui fusionne les points forts de {len(sources)} médias existants.
 
-On te donne {len(sources)} médias sources d'inspirations différentes. L'objectif est de créer UN SEUL nouveau média qui fusionne les meilleurs éléments de chaque source.
+Chaque média source a une description visuelle et des consignes spécifiques à reprendre (marquées →). Tu dois combiner UNIQUEMENT ces éléments pour décrire le média final.
 
-Nom de la fusion : {fusion_name or 'Sans nom'}
-
-Sources :
 {sources_text}
 
-Génère un concept créatif pour ce nouveau média fusionné. Réponds en JSON avec exactement ces clés :
-- "concept": description complète du concept en 2-3 phrases (comment combiner les éléments)
-- "hook": la première chose que le viewer voit/lit (1 phrase)
-- "format": le format recommandé (ex: Reel 9:16, Carrousel 3 slides, Photo portrait)
-
-Réponds UNIQUEMENT avec le JSON, sans markdown, sans commentaire."""
+Écris le brief du média final en 3-5 phrases. Sois concret et direct : décris exactement ce que la créatrice doit reproduire en combinant les éléments ci-dessus. Pas de blabla, pas d'introduction, pas de "voici le concept". Juste le brief."""
 
     payload = {
         "messages": [{"role": "user", "content": prompt}],
@@ -195,24 +199,8 @@ Réponds UNIQUEMENT avec le JSON, sans markdown, sans commentaire."""
         if not text:
             return None
 
-        # Parse JSON from response (handle markdown code blocks)
-        if text.startswith("```"):
-            text = text.split("```")[1]
-            if text.startswith("json"):
-                text = text[4:]
-        text = text.strip()
-
-        import json
-        try:
-            result = json.loads(text)
-            return {
-                "concept": result.get("concept", ""),
-                "hook": result.get("hook", ""),
-                "format": result.get("format", ""),
-            }
-        except json.JSONDecodeError:
-            # Fallback: use raw text as concept
-            return {"concept": text, "hook": "", "format": ""}
+        # Return as plain concept text
+        return {"concept": text}
 
     except Exception as e:
         logger.error("CF Text AI error: %s", e)
