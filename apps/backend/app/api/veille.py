@@ -475,80 +475,146 @@ async def send_album_briefs(
 
     results = []
     base_url = "https://api.scalelab.win"
+    FIELD_LABELS = {
+        "hook": "Hook", "pose": "Pose", "angle": "Angle",
+        "ambiance": "Ambiance", "decor": "Décor", "cta": "CTA",
+        "montage": "Montage", "format": "Format", "why": "Pourquoi ça marche",
+    }
 
     for item in unsent_items:
         try:
             if item.kind == "fav":
-                # Get inspiration
                 ins = await db.get(Inspiration, UUID(item.ref))
                 if not ins:
                     results.append({"ref": item.ref, "ok": False, "error": "inspiration not found"})
                     continue
 
-                # Get favorite meta (consignes)
                 fav_q = select(Favorite).where(Favorite.inspiration_id == UUID(item.ref))
-                fav_result = await db.execute(fav_q)
-                fav = fav_result.scalars().first()
+                fav = (await db.execute(fav_q)).scalars().first()
                 meta = (fav.meta if fav else None) or {}
-                fields = meta.get("fields", {})
 
-                # Get source account
                 src = await db.get(VeilleSource, ins.source_id) if ins.source_id else None
                 handle = src.handle if src else "?"
 
-                # Build caption
+                # Collect all media URLs (thumb + carousel)
+                media_urls = []
+                carousel = ins.carousel_urls or []
+                n_media = len(carousel) if carousel else (1 if ins.thumbnail_url else 0)
+
+                if carousel:
+                    for k, curl in enumerate(carousel):
+                        media_urls.append({"url": curl, "type": "photo", "tag": k + 1})
+                elif ins.thumbnail_url:
+                    media_urls.append({"url": ins.thumbnail_url, "type": "photo", "tag": 1})
+
+                # Add video if present
+                if ins.video_url:
+                    media_urls.append({"url": ins.video_url, "type": "video", "tag": n_media + 1 if carousel else 1})
+
+                # Build caption with per-media consignes
                 lines = [f"<b>📌 Inspiration · @{handle}</b>"]
                 if ins.caption:
-                    cap = ins.caption[:200] + ("…" if len(ins.caption) > 200 else "")
+                    cap = ins.caption[:150] + ("…" if len(ins.caption) > 150 else "")
                     lines.append(f"<i>{cap}</i>")
                 lines.append("")
-                if fields:
-                    for k, v in fields.items():
+
+                # Per-media consignes
+                fields_0 = meta.get("fields", {})
+                mf = meta.get("mf", {})
+                descs = meta.get("descs", [])
+
+                for k in range(max(1, n_media)):
+                    if n_media > 1:
+                        lines.append(f"<b>#{k + 1}</b>")
+                    cur_fields = fields_0 if k == 0 else mf.get(str(k), {})
+                    has_any = False
+                    for fk, fl in FIELD_LABELS.items():
+                        v = cur_fields.get(fk, "")
                         if v and str(v).strip():
-                            label = k.replace("_", " ").capitalize()
-                            lines.append(f"• <b>{label}</b>: {v}")
-                desc = meta.get("desc") or meta.get("descs", [None])[0] if meta.get("descs") else None
-                if desc:
-                    lines.append(f"\n📝 {desc}")
+                            lines.append(f"  • <b>{fl}</b>: {v}")
+                            has_any = True
+                    desc_k = descs[k] if k < len(descs) else (meta.get("desc") if k == 0 else "")
+                    if desc_k:
+                        lines.append(f"  📝 {desc_k}")
+                        has_any = True
+                    if not has_any and n_media > 1:
+                        lines.append("  <i>Pas de consignes</i>")
+
                 if ins.url:
                     lines.append(f"\n🔗 {ins.url}")
 
                 caption = "\n".join(lines)
 
-                # Send with photo if available
-                thumb = ins.thumbnail_url
-                if thumb and thumb.startswith("/media/"):
-                    thumb = base_url + thumb
-
-                if thumb:
-                    r = await tg_svc.send_photo(
-                        db, chat_id=chat_id, photo=thumb,
-                        caption=caption, topic_id=topic_id,
-                    )
+                # Tag media with ffmpeg and send as group
+                if len(media_urls) > 1:
+                    from app.services.media_tag import prepare_tagged_media
+                    tagged = await prepare_tagged_media(media_urls)
+                    if tagged:
+                        tg_media = []
+                        for i, t in enumerate(tagged):
+                            m = {"type": t["type"], "media": t["path"]}
+                            if i == 0:
+                                m["caption"] = caption[:1024]
+                                m["parse_mode"] = "HTML"
+                            tg_media.append(m)
+                        r = await tg_svc.send_media_group(
+                            db, chat_id=chat_id, media=tg_media, topic_id=topic_id,
+                        )
+                        # Cleanup temp files
+                        import shutil, os
+                        tmp_dir = os.path.dirname(tagged[0]["path"])
+                        shutil.rmtree(tmp_dir, ignore_errors=True)
+                        results.append({"ref": item.ref, "kind": "fav_group", **r})
+                    else:
+                        r = await tg_svc.send_message(
+                            db, chat_id=chat_id, text=caption, topic_id=topic_id,
+                        )
+                        results.append({"ref": item.ref, "kind": "fav_text", **r})
+                elif media_urls:
+                    # Single media
+                    url = media_urls[0]["url"]
+                    if url.startswith("/media/"):
+                        url = base_url + url
+                    if media_urls[0]["type"] == "video":
+                        r = await tg_svc.send_video(
+                            db, chat_id=chat_id, video=url,
+                            caption=caption[:1024], topic_id=topic_id,
+                        )
+                    else:
+                        r = await tg_svc.send_photo(
+                            db, chat_id=chat_id, photo=url,
+                            caption=caption[:1024], topic_id=topic_id,
+                        )
+                    results.append({"ref": item.ref, "kind": "fav", **r})
                 else:
                     r = await tg_svc.send_message(
                         db, chat_id=chat_id, text=caption, topic_id=topic_id,
                     )
-                results.append({"ref": item.ref, "kind": "fav", **r})
-
-                # Send video if present
-                if ins.video_url:
-                    vid_url = ins.video_url
-                    if vid_url.startswith("/media/"):
-                        vid_url = base_url + vid_url
-                    vr = await tg_svc.send_video(
-                        db, chat_id=chat_id, video=vid_url,
-                        caption=f"🎬 Vidéo · @{handle}", topic_id=topic_id,
-                    )
-                    results.append({"ref": item.ref, "kind": "fav_video", **vr})
+                    results.append({"ref": item.ref, "kind": "fav_text", **r})
 
             elif item.kind == "fus":
-                # Get fusion
                 fusion = await db.get(Fusion, UUID(item.ref))
                 if not fusion:
                     results.append({"ref": item.ref, "ok": False, "error": "fusion not found"})
                     continue
 
+                # Collect source media
+                media_urls = []
+                for i, src_data in enumerate(fusion.sources or []):
+                    post_id = src_data.get("post")
+                    if not post_id:
+                        continue
+                    ins = await db.get(Inspiration, UUID(post_id))
+                    if not ins:
+                        continue
+                    media_idx = src_data.get("media", 0)
+                    carousel = ins.carousel_urls or []
+                    if carousel and media_idx < len(carousel):
+                        media_urls.append({"url": carousel[media_idx], "type": "photo", "tag": i + 1})
+                    elif ins.thumbnail_url:
+                        media_urls.append({"url": ins.thumbnail_url, "type": "photo", "tag": i + 1})
+
+                # Build caption
                 lines = [f"<b>🔀 Fusion · {fusion.name}</b>"]
                 lines.append(f"{len(fusion.sources or [])} médias sources → 1 média à produire")
                 lines.append("")
@@ -556,29 +622,60 @@ async def send_album_briefs(
                 idea = fusion.idea or {}
                 if idea.get("concept"):
                     lines.append(f"📋 <b>Concept</b>: {idea['concept']}")
-                if idea.get("hook"):
-                    lines.append(f"🎣 <b>Hook</b>: {idea['hook']}")
-                if idea.get("format"):
-                    lines.append(f"📐 <b>Format</b>: {idea['format']}")
+                lines.append("")
 
-                # Source details
                 for i, src_data in enumerate(fusion.sources or []):
                     post_id = src_data.get("post")
-                    if post_id:
-                        ins = await db.get(Inspiration, UUID(post_id))
-                        src_acc = await db.get(VeilleSource, ins.source_id) if ins and ins.source_id else None
-                        handle = src_acc.handle if src_acc else "?"
-                        lines.append(f"\n📎 Média {i + 1} · @{handle}")
-                        for take in src_data.get("takes", []):
-                            note = (src_data.get("notes") or {}).get(take, "")
-                            if note:
-                                lines.append(f"  • <b>{take}</b>: {note}")
+                    if not post_id:
+                        continue
+                    ins = await db.get(Inspiration, UUID(post_id))
+                    src_acc = await db.get(VeilleSource, ins.source_id) if ins and ins.source_id else None
+                    h = src_acc.handle if src_acc else "?"
+                    lines.append(f"<b>#{i + 1} · @{h}</b>")
+                    # Consignes from takes
+                    fav_q2 = select(Favorite).where(Favorite.inspiration_id == UUID(post_id))
+                    fav2 = (await db.execute(fav_q2)).scalars().first()
+                    fav_meta = (fav2.meta if fav2 else None) or {}
+                    media_idx = src_data.get("media", 0)
+                    cur_fields = fav_meta.get("fields", {}) if media_idx == 0 else fav_meta.get("mf", {}).get(str(media_idx), {})
+                    for take in src_data.get("takes", []):
+                        note = (src_data.get("notes") or {}).get(take, "")
+                        val = note or cur_fields.get(take, "")
+                        label = FIELD_LABELS.get(take, take)
+                        if val:
+                            lines.append(f"  • <b>{label}</b>: {val}")
 
                 caption = "\n".join(lines)
-                r = await tg_svc.send_message(
-                    db, chat_id=chat_id, text=caption, topic_id=topic_id,
-                )
-                results.append({"ref": item.ref, "kind": "fus", **r})
+
+                # Send fusion with tagged media group
+                if len(media_urls) > 1:
+                    from app.services.media_tag import prepare_tagged_media
+                    tagged = await prepare_tagged_media(media_urls)
+                    if tagged:
+                        tg_media = []
+                        for i, t in enumerate(tagged):
+                            m = {"type": t["type"], "media": t["path"]}
+                            if i == 0:
+                                m["caption"] = caption[:1024]
+                                m["parse_mode"] = "HTML"
+                            tg_media.append(m)
+                        r = await tg_svc.send_media_group(
+                            db, chat_id=chat_id, media=tg_media, topic_id=topic_id,
+                        )
+                        import shutil, os
+                        tmp_dir = os.path.dirname(tagged[0]["path"])
+                        shutil.rmtree(tmp_dir, ignore_errors=True)
+                        results.append({"ref": item.ref, "kind": "fus_group", **r})
+                    else:
+                        r = await tg_svc.send_message(
+                            db, chat_id=chat_id, text=caption, topic_id=topic_id,
+                        )
+                        results.append({"ref": item.ref, "kind": "fus_text", **r})
+                else:
+                    r = await tg_svc.send_message(
+                        db, chat_id=chat_id, text=caption, topic_id=topic_id,
+                    )
+                    results.append({"ref": item.ref, "kind": "fus_text", **r})
 
         except Exception as e:
             logger.error("Error sending brief for item %s: %s", item.ref, e)

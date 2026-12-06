@@ -512,6 +512,81 @@ async def send_video(
     return {"ok": True, "message_id": result["result"]["message_id"]}
 
 
+async def send_media_group(
+    db: AsyncSession,
+    *,
+    chat_id: int,
+    media: list[dict],
+    topic_id: int | None = None,
+) -> dict:
+    """Send a media group (multiple photos/videos in one message).
+
+    Each item: {"type": "photo"|"video", "media": url_or_path, "caption": "...", "parse_mode": "HTML"}
+    If media starts with "/" it's treated as a local file path and uploaded via multipart.
+    Caption only on first item (Telegram rule).
+    """
+    import json as json_mod
+
+    token = await _get_bot_token(db)
+    if not token:
+        return {"ok": False, "error": "bot_token_not_configured"}
+
+    # Check if any media are local files
+    has_files = any(m.get("media", "").startswith("/") for m in media)
+
+    try:
+        async with httpx.AsyncClient(timeout=120) as client:
+            if has_files:
+                # Multipart upload for local files
+                files_dict = {}
+                media_json = []
+                for i, m in enumerate(media):
+                    attach_name = f"file{i}"
+                    if m["media"].startswith("/"):
+                        files_dict[attach_name] = open(m["media"], "rb")
+                        media_json.append({
+                            "type": m["type"],
+                            "media": f"attach://{attach_name}",
+                            "caption": m.get("caption", ""),
+                            "parse_mode": m.get("parse_mode", "HTML"),
+                        })
+                    else:
+                        media_json.append(m)
+
+                data = {"chat_id": str(chat_id), "media": json_mod.dumps(media_json)}
+                if topic_id:
+                    data["message_thread_id"] = str(topic_id)
+
+                resp = await client.post(
+                    f"{TG_API}/bot{token}/sendMediaGroup",
+                    data=data,
+                    files={k: v for k, v in files_dict.items()},
+                )
+                # Close file handles
+                for fh in files_dict.values():
+                    fh.close()
+            else:
+                # URL-based, simple JSON
+                payload: dict = {"chat_id": chat_id, "media": media}
+                if topic_id:
+                    payload["message_thread_id"] = topic_id
+                resp = await client.post(
+                    f"{TG_API}/bot{token}/sendMediaGroup",
+                    json=payload,
+                )
+
+            result = resp.json()
+    except Exception as e:
+        logger.error("Telegram sendMediaGroup error: %s", e)
+        return {"ok": False, "error": f"api_error: {str(e)[:100]}"}
+
+    if not result.get("ok"):
+        logger.warning("Telegram sendMediaGroup failed: %s", result)
+        return {"ok": False, "error": result.get("description", "unknown")}
+
+    return {"ok": True, "message_ids": [m["message_id"] for m in result["result"]]}
+
+
 async def send_alert(
     db: AsyncSession,
     *,
