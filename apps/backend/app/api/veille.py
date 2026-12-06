@@ -677,3 +677,95 @@ async def send_album_briefs(
         "sent": sent_count,
         "results": results,
     }
+
+
+# --- AI endpoints -----------------------------------------------------------
+
+
+@router.post("/ai/describe-media")
+async def ai_describe_media(
+    inspiration_id: UUID = Query(...),
+    media_index: int = Query(0),
+    db: AsyncSession = Depends(get_db),
+):
+    """Describe a media using AI vision (Llama 3.2 Vision).
+
+    Returns a text description of the image for brief consignes.
+    """
+    from app.services.ai_vision import describe_media
+
+    ins = await db.get(Inspiration, inspiration_id)
+    if not ins:
+        raise HTTPException(404, "inspiration not found")
+
+    # Get the right image URL
+    carousel = ins.carousel_urls or []
+    if carousel and media_index < len(carousel):
+        image_url = carousel[media_index]
+    elif ins.thumbnail_url:
+        image_url = ins.thumbnail_url
+    else:
+        raise HTTPException(400, "no media available for this inspiration")
+
+    # Get source for context
+    src = await db.get(VeilleSource, ins.source_id) if ins.source_id else None
+    context = ""
+    if src and src.niche_labels:
+        context = ", ".join(src.niche_labels[:3])
+
+    description = await describe_media(image_url, context=context)
+    if not description:
+        raise HTTPException(502, "AI vision service unavailable")
+
+    return {"ok": True, "description": description}
+
+
+@router.post("/ai/fusion-concept")
+async def ai_fusion_concept(
+    fusion_id: UUID = Query(...),
+    db: AsyncSession = Depends(get_db),
+):
+    """Generate a creative concept for a fusion using AI (Llama 3.1 8B)."""
+    from app.services.ai_vision import generate_fusion_concept
+    from sqlalchemy.orm.attributes import flag_modified
+
+    fusion = await db.get(Fusion, fusion_id)
+    if not fusion:
+        raise HTTPException(404, "fusion not found")
+
+    # Build source data for the AI
+    sources_data = []
+    for src_data in (fusion.sources or []):
+        post_id = src_data.get("post")
+        if not post_id:
+            continue
+        ins = await db.get(Inspiration, UUID(post_id))
+        if not ins:
+            continue
+        src_acc = await db.get(VeilleSource, ins.source_id) if ins and ins.source_id else None
+
+        # Get favorite meta for consignes
+        fav_q = select(Favorite).where(Favorite.inspiration_id == UUID(post_id))
+        fav = (await db.execute(fav_q)).scalars().first()
+        fav_meta = (fav.meta if fav else None) or {}
+        media_idx = src_data.get("media", 0)
+        cur_fields = fav_meta.get("fields", {}) if media_idx == 0 else fav_meta.get("mf", {}).get(str(media_idx), {})
+
+        sources_data.append({
+            "handle": src_acc.handle if src_acc else "?",
+            "media_index": media_idx,
+            "fields": cur_fields,
+            "description": fav_meta.get("desc", ""),
+            "takes": src_data.get("takes", []),
+        })
+
+    concept = await generate_fusion_concept(sources_data, fusion_name=fusion.name)
+    if not concept:
+        raise HTTPException(502, "AI service unavailable")
+
+    # Save concept to fusion
+    fusion.idea = concept
+    flag_modified(fusion, "idea")
+    await db.commit()
+
+    return {"ok": True, "idea": concept}
