@@ -45,41 +45,37 @@ async def _probe_width(path: str) -> int:
 async def tag_image(input_path: str, tag_number: int, output_path: str) -> bool:
     """Overlay a numbered tag on the top-left corner of an image using ffmpeg.
 
-    Tag size is proportional to image width (~4.5%).
+    Tag size is proportional to image width (~5%). Rendered as a filled circle with Pillow.
     """
-    w = await _probe_width(input_path)
-    pad = max(6, int(w * 0.015))
-    box = max(20, int(w * 0.045))
-    fs = max(12, int(w * 0.03))
-    tx = pad + (box - fs) // 2 + 2
-    ty = pad + (box - fs) // 2 - 1
-    filter_str = (
-        f"drawbox=x={pad}:y={pad}:w={box}:h={box}:color=black@0.7:t=fill,"
-        f"drawtext=text='{tag_number}':"
-        f"fontsize={fs}:fontcolor=white:"
-        f"x={tx}:y={ty}:"
-        f"fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-    )
-    cmd = [
-        "ffmpeg", "-y", "-i", input_path,
-        "-vf", filter_str,
-        "-q:v", "2",
-        output_path,
-    ]
+    from PIL import Image, ImageDraw, ImageFont
+
+    img = Image.open(input_path).convert("RGBA")
+    w, h = img.size
+    r = max(14, int(w * 0.025))  # radius
+    d = r * 2
+    pad = max(8, int(w * 0.018))
+    fs = max(10, int(r * 1.2))
+
+    # Create circle badge with transparency
+    badge = Image.new("RGBA", (d, d), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(badge)
+    draw.ellipse([0, 0, d - 1, d - 1], fill=(0, 0, 0, 180))
+
+    # Draw number centered
     try:
-        proc = await asyncio.create_subprocess_exec(
-            *cmd,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        _, stderr = await asyncio.wait_for(proc.communicate(), timeout=15)
-        if proc.returncode != 0:
-            logger.warning("ffmpeg tag failed: %s", stderr.decode()[-200:])
-            return False
-        return True
-    except Exception as e:
-        logger.error("ffmpeg error: %s", e)
-        return False
+        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", fs)
+    except Exception:
+        font = ImageFont.load_default()
+    text = str(tag_number)
+    bbox = draw.textbbox((0, 0), text, font=font)
+    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    draw.text(((d - tw) / 2 - bbox[0], (d - th) / 2 - bbox[1]), text, fill="white", font=font)
+
+    # Composite onto original
+    img.paste(badge, (pad, pad), badge)
+    img = img.convert("RGB")
+    img.save(output_path, "JPEG", quality=92)
+    return True
 
 
 async def tag_video(input_path: str, tag_number: int, output_path: str) -> bool:
