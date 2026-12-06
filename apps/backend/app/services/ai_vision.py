@@ -66,11 +66,12 @@ async def describe_media(image_url: str, context: str = "") -> str | None:
 
     ctx = f" Ce compte est dans la niche {context}." if context else ""
     prompt = (
+        "IMPORTANT : réponds UNIQUEMENT en français.\n"
         "Décris cette image en 2-3 phrases concises pour un brief créatif. "
         "Concentre-toi sur : la pose du sujet, le cadrage/angle, le décor/lieu, "
         "l'ambiance lumineuse, les vêtements/style, et l'émotion dégagée."
         f"{ctx} "
-        "Réponds uniquement avec la description, sans introduction ni commentaire."
+        "Réponds uniquement avec la description en français, sans introduction ni commentaire."
     )
 
     payload = {
