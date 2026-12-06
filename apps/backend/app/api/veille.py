@@ -478,7 +478,7 @@ async def send_album_briefs(
     FIELD_LABELS = {
         "hook": "Hook", "pose": "Pose", "angle": "Angle",
         "ambiance": "Ambiance", "decor": "Décor", "cta": "CTA",
-        "montage": "Montage", "format": "Format", "why": "Why",
+        "montage": "Montage", "format": "Format", "why": "Pourquoi ça marche",
     }
     CIRCLED = ["⓪", "①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"]
 
