@@ -478,8 +478,9 @@ async def send_album_briefs(
     FIELD_LABELS = {
         "hook": "Hook", "pose": "Pose", "angle": "Angle",
         "ambiance": "Ambiance", "decor": "Décor", "cta": "CTA",
-        "montage": "Montage", "format": "Format", "why": "Pourquoi ça marche",
+        "montage": "Montage", "format": "Format", "why": "Why",
     }
+    CIRCLED = ["⓪", "①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"]
 
     for item in unsent_items:
         try:
@@ -512,36 +513,26 @@ async def send_album_briefs(
                     media_urls.append({"url": ins.video_url, "type": "video", "tag": n_media + 1 if carousel else 1})
 
                 # Build caption with per-media consignes
-                lines = [f"<b>📌 Inspiration · @{handle}</b>"]
-                if ins.caption:
-                    cap = ins.caption[:150] + ("…" if len(ins.caption) > 150 else "")
-                    lines.append(f"<i>{cap}</i>")
+                media_label = f"{n_media} média{'s' if n_media > 1 else ''}" if n_media else ""
+                lines = [f"<b>@{handle}</b>" + (f" · {media_label}" if media_label else "")]
                 lines.append("")
 
-                # Per-media consignes
+                # Per-media consignes — each line prefixed with circled number
                 fields_0 = meta.get("fields", {})
                 mf = meta.get("mf", {})
-                descs = meta.get("descs", [])
 
                 for k in range(max(1, n_media)):
-                    if n_media > 1:
-                        lines.append(f"<b>#{k + 1}</b>")
+                    tag = CIRCLED[k + 1] if k + 1 < len(CIRCLED) else f"#{k + 1}"
                     cur_fields = fields_0 if k == 0 else mf.get(str(k), {})
-                    has_any = False
                     for fk, fl in FIELD_LABELS.items():
                         v = cur_fields.get(fk, "")
                         if v and str(v).strip():
-                            lines.append(f"  • <b>{fl}</b>: {v}")
-                            has_any = True
-                    desc_k = descs[k] if k < len(descs) else (meta.get("desc") if k == 0 else "")
-                    if desc_k:
-                        lines.append(f"  📝 {desc_k}")
-                        has_any = True
-                    if not has_any and n_media > 1:
-                        lines.append("  <i>Pas de consignes</i>")
+                            lines.append(f"{tag} <b>{fl}</b> · {v}")
 
                 if ins.url:
-                    lines.append(f"\n🔗 {ins.url}")
+                    # Clean URL for display
+                    short_url = ins.url.replace("https://www.", "").replace("https://", "")
+                    lines.append(f"\n↗ {short_url}")
 
                 caption = "\n".join(lines)
 
@@ -615,23 +606,20 @@ async def send_album_briefs(
                         media_urls.append({"url": ins.thumbnail_url, "type": "photo", "tag": i + 1})
 
                 # Build caption
-                lines = [f"<b>🔀 Fusion · {fusion.name}</b>"]
-                lines.append(f"{len(fusion.sources or [])} médias sources → 1 média à produire")
-                lines.append("")
+                n_src = len(fusion.sources or [])
+                lines = [f"<b>Fusion · {fusion.name}</b> · {n_src} sources"]
 
                 idea = fusion.idea or {}
                 if idea.get("concept"):
-                    lines.append(f"📋 <b>Concept</b>: {idea['concept']}")
+                    lines.append(f"\n{idea['concept']}")
                 lines.append("")
 
                 for i, src_data in enumerate(fusion.sources or []):
                     post_id = src_data.get("post")
                     if not post_id:
                         continue
+                    tag = CIRCLED[i + 1] if i + 1 < len(CIRCLED) else f"#{i + 1}"
                     ins = await db.get(Inspiration, UUID(post_id))
-                    src_acc = await db.get(VeilleSource, ins.source_id) if ins and ins.source_id else None
-                    h = src_acc.handle if src_acc else "?"
-                    lines.append(f"<b>#{i + 1} · @{h}</b>")
                     # Consignes from takes
                     fav_q2 = select(Favorite).where(Favorite.inspiration_id == UUID(post_id))
                     fav2 = (await db.execute(fav_q2)).scalars().first()
@@ -643,7 +631,7 @@ async def send_album_briefs(
                         val = note or cur_fields.get(take, "")
                         label = FIELD_LABELS.get(take, take)
                         if val:
-                            lines.append(f"  • <b>{label}</b>: {val}")
+                            lines.append(f"{tag} <b>{label}</b> · {val}")
 
                 caption = "\n".join(lines)
 
