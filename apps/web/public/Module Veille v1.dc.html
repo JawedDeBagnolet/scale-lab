@@ -1521,7 +1521,7 @@ class Component extends DCLogic {
     if (out.abL1) out.abPers = this.PERS.map(pp => { const p = this.per(pp[0]); const als = s.albums.filter(a => a.persona === p.id); const items = [].concat.apply([], als.map(a => a.items)); const pend = items.filter(i => !i.sent).length; const th = items.slice(0, 5).map(i => ({ style: { flex: 1, minWidth: 0, borderRadius: 8, background: thumb(i), border: '1px solid rgba(255,255,255,.06)' } })); while (th.length < 5) th.push({ style: { flex: 1, borderRadius: 8, background: 'rgba(255,255,255,.025)', border: '1px dashed rgba(255,255,255,.06)' } }); return {
       name: p.name, ini: p.name.split(' ').map(w => w[0]).join(''), av: this.perAv(p.id, 40), sub: als.length + ' album' + (als.length > 1 ? 's' : '') + ' · ' + items.length + ' élément' + (items.length > 1 ? 's' : ''), thumbs: th,
       hasPending: pend > 0, pending: pend + ' à envoyer', pendStyle: { ...this.badge('#f5c77e'), height: 22, fontSize: 11 },
-      tg: p.tg ? 'Groupe ' + p.tg + ' › topic veille' : 'Topic veille non configuré dans la persona', tgStyle: { color: p.tg ? '#aab0c5' : '#fda4af' }, tgIcon: { fontSize: 14, color: p.tg ? '#8db4fd' : '#fda4af' },
+      tg: p.tg && p.tg.groupe ? (p.tg.groupe_title || 'Groupe') + ' › veille' : 'Telegram non configuré', tgStyle: { color: p.tg && p.tg.groupe ? '#aab0c5' : '#fda4af' }, tgIcon: { fontSize: 14, color: p.tg && p.tg.groupe ? '#8db4fd' : '#fda4af' },
       open: () => this.setState({ abPersona: p.id, abAlbum: null, abPlat: 'all' }) }; });
     if (out.abL2) {
       const list = s.albums.filter(a => a.persona === s.abPersona).sort((a, b) => (a.kind === 'weekly' ? -1 : 1) - (b.kind === 'weekly' ? -1 : 1));
