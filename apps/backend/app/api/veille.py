@@ -100,6 +100,98 @@ async def ig_search(q: str = Query(..., min_length=2), db: AsyncSession = Depend
     return []
 
 
+# --- Threads Search (autocomplete) -----------------------------------------
+
+@router.get("/th-search")
+async def th_search(q: str = Query(..., min_length=2), db: AsyncSession = Depends(get_db)):
+    """Search users for Threads (uses IG scraper sessions — same API)."""
+    import asyncio
+    import base64
+    import httpx
+    from app.services.th_scraper import ThreadsScraperClient
+
+    exclude_ids: list = []
+    for attempt in range(3):
+        client = await ThreadsScraperClient.from_db(db, exclude_ids=exclude_ids or None)
+        if not client:
+            logger.warning("th-search: no scraper available (attempt %d)", attempt + 1)
+            return []
+        try:
+            results = await client.search_users(q.strip(), count=6)
+            items = results[:6]
+
+            async def fetch_pic(pic_url: str) -> str:
+                if not pic_url:
+                    return ""
+                try:
+                    async with httpx.AsyncClient(timeout=3) as http:
+                        resp = await http.get(pic_url)
+                        if resp.status_code == 200:
+                            ct = resp.headers.get("content-type", "image/jpeg")
+                            return f"data:{ct};base64,{base64.b64encode(resp.content).decode()}"
+                except Exception:
+                    pass
+                return ""
+
+            pics = await asyncio.gather(*[fetch_pic(u.get("profile_pic_url", "")) for u in items])
+
+            return [
+                {
+                    "username": u.get("username", ""),
+                    "full_name": u.get("full_name", ""),
+                    "pic": pics[i],
+                    "followers": u.get("follower_count", 0),
+                    "verified": u.get("is_verified", False),
+                    "private": u.get("is_private", False),
+                }
+                for i, u in enumerate(items)
+            ]
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code in (401, 403) and client.account_id:
+                logger.warning("th-search: scraper %s got %d, trying next…",
+                               client.account_id, e.response.status_code)
+                exclude_ids.append(client.account_id)
+                continue
+            logger.error("th-search error for q=%s: %s", q, e)
+            return []
+        except Exception as e:
+            logger.error("th-search error for q=%s: %s", q, e)
+            return []
+    return []
+
+
+# --- Threads Scan -----------------------------------------------------------
+
+@router.post("/scan-th")
+async def scan_th(data: ScanRequest):
+    """Launch a Threads veille scan in the background."""
+    import asyncio
+
+    status = service.get_scan_status_th()
+    if status and status.get("phase") in ("starting", "scanning"):
+        raise HTTPException(409, "Un scan Threads est déjà en cours")
+
+    asyncio.ensure_future(service.run_scan_th_background(
+        seeds=data.seeds,
+        period=data.period,
+        per_source=data.per_source,
+        explorer_following=data.explorer_following,
+        expansion=data.expansion,
+        sources_per_wave=data.sources_per_wave,
+    ))
+
+    return {"status": "started", "seeds": len(data.seeds), "waves": data.expansion}
+
+
+@router.get("/scan-status-th")
+async def scan_status_th():
+    """Poll Threads scan progress."""
+    status = service.get_scan_status_th()
+    if not status:
+        return {"phase": "idle"}
+    return status
+
+
 # --- Auto Config ------------------------------------------------------------
 
 @router.get("/auto-config")

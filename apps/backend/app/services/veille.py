@@ -1036,6 +1036,480 @@ async def run_scan(
     }
 
 
+# --- Scan (Threads) ---------------------------------------------------------
+
+_active_scan_th: dict | None = None
+
+
+def get_scan_status_th() -> dict | None:
+    """Return current Threads scan progress for the status endpoint."""
+    return _active_scan_th
+
+
+async def _build_th_scraper_pool(db):
+    """Load all available Threads scraper clients (uses IG scraper sessions)."""
+    from sqlalchemy import select as sa_select
+    from app.models.compte import Compte
+    from app.services.th_scraper import ThreadsScraperClient
+
+    # Threads uses the same session as IG, so we query IG scrapers
+    stmt = (
+        sa_select(Compte)
+        .where(
+            Compte.is_scraper.is_(True),
+            Compte.plateforme == "ig",
+            Compte.status == "ok",
+            Compte.session_data.isnot(None),
+        )
+        .order_by(Compte.updated_at.asc().nullsfirst())
+    )
+    result = await db.execute(stmt)
+    comptes = result.scalars().all()
+
+    clients = []
+    for compte in comptes:
+        client = ThreadsScraperClient.from_compte(compte)
+        if not client:
+            continue
+        # Attach proxy
+        from app.services.scrapigo import get_scrapigo_client
+        scrapigo = await get_scrapigo_client()
+        if scrapigo:
+            env = compte.env or {}
+            country = env.get("proxy_country", "FR")
+            proxy = await scrapigo.get_proxy_for_account(
+                account_id=str(compte.id), country=country,
+            )
+            if proxy:
+                client.proxy_url = proxy.url
+        clients.append({"scraper": client, "handle": compte.handle})
+
+    return clients
+
+
+class _ThScraperPool:
+    """Round-robin pool of Threads scraper clients."""
+
+    def __init__(self, pool: list[dict]):
+        self._pool = pool
+        self._idx = 0
+
+    def __len__(self):
+        return len(self._pool)
+
+    def next(self):
+        if not self._pool:
+            return None
+        entry = self._pool[self._idx % len(self._pool)]
+        self._idx += 1
+        return entry["scraper"]
+
+    @property
+    def handles(self):
+        return [e["handle"] for e in self._pool]
+
+
+async def _resolve_user_th(client, username: str) -> dict | None:
+    """Resolve username → user dict with pk (for Threads)."""
+    results = await client.search_users(username, count=1)
+    user = None
+    for r in results:
+        if r.get("username", "").lower() == username:
+            user = r
+            break
+    if not user and results:
+        user = results[0]
+    if not user:
+        return None
+    user_pk = str(user.get("pk", ""))
+    if not user_pk:
+        return None
+    try:
+        full_info = await client.get_user_info(user_pk)
+        if full_info:
+            user = {**user, **full_info}
+    except Exception as e:
+        _scan_logger.warning("th get_user_info failed for @%s: %s", username, str(e)[:80])
+    user["_pk"] = user_pk
+    return user
+
+
+async def _upsert_source_th(db, username: str, user: dict, stats: dict) -> VeilleSource:
+    """Upsert a VeilleSource for Threads."""
+    q = select(VeilleSource).where(
+        VeilleSource.handle == username, VeilleSource.plateforme == "th"
+    )
+    existing = (await db.execute(q)).scalar_one_or_none()
+    profile_pic = user.get("profile_pic_url", "")
+    user_pk = user["_pk"]
+
+    if existing:
+        existing.user_pk = user_pk
+        existing.full_name = user.get("full_name", "")
+        existing.profile_pic_url = profile_pic
+        existing.follower_count = user.get("follower_count", 0)
+        existing.following_count = user.get("following_count", 0)
+        existing.is_verified = user.get("is_verified", False)
+        existing.biography = user.get("biography", "")
+        existing.last_checked = datetime.now(timezone.utc)
+        existing.active = True
+        stats["sources_updated"] += 1
+        return existing
+    else:
+        source = VeilleSource(
+            handle=username, plateforme="th", user_pk=user_pk,
+            full_name=user.get("full_name", ""),
+            profile_pic_url=profile_pic,
+            follower_count=user.get("follower_count", 0),
+            following_count=user.get("following_count", 0),
+            is_verified=user.get("is_verified", False),
+            biography=user.get("biography", ""),
+            last_checked=datetime.now(timezone.utc), active=True,
+        )
+        db.add(source)
+        stats["sources_created"] += 1
+        return source
+
+
+async def _process_items_th(db, source, posts: list[dict], cutoff: int, stats: dict):
+    """Process Threads posts: upsert inspirations.
+
+    Threads posts are primarily text-based with optional media.
+    Key differences from IG:
+    - media_type can be "text" (no media at all)
+    - engagement = likes + replies + reposts + quotes
+    - no audio metadata
+    """
+    existing_pks_q = select(Inspiration.media_pk).where(Inspiration.source_id == source.id)
+    existing_pks_r = await db.execute(existing_pks_q)
+    existing_pks = {str(r) for r in existing_pks_r.scalars().all() if r}
+
+    for post in posts:
+        pk = str(post.get("pk", ""))
+        taken_at = post.get("taken_at", 0)
+        if not pk or taken_at < cutoff:
+            continue
+        stats["posts_found"] += 1
+
+        # Thread-specific metadata
+        tpai = post.get("text_post_app_info", {}) or {}
+
+        # Skip replies in veille (we want original posts only)
+        if tpai.get("is_reply"):
+            continue
+
+        if pk in existing_pks:
+            # Update stats for existing post
+            upd_q = select(Inspiration).where(Inspiration.media_pk == pk)
+            upd_r = await db.execute(upd_q)
+            existing_insp = upd_r.scalar_one_or_none()
+            if existing_insp:
+                existing_insp.likes = post.get("like_count", 0) or 0
+                existing_insp.comments = tpai.get("direct_reply_count", 0)
+                existing_insp.shares = tpai.get("repost_count", 0)
+                # Store quotes in views field (repurposed for Threads)
+                existing_insp.views = tpai.get("quote_count", 0)
+            continue
+
+        # Extract content
+        caption_obj = post.get("caption") or {}
+        text = caption_obj.get("text", "") if isinstance(caption_obj, dict) else ""
+        code = post.get("code", "")
+
+        # Media (optional on Threads)
+        media_type = post.get("media_type", 0)
+        thumb = ""
+        candidates = post.get("image_versions2", {}).get("candidates", [])
+        if candidates:
+            thumb = candidates[0].get("url", "")
+
+        vid_url = None
+        if post.get("video_versions"):
+            vid_url = post["video_versions"][0].get("url")
+
+        carousel = None
+        if post.get("carousel_media"):
+            carousel = [
+                c.get("image_versions2", {}).get("candidates", [{}])[0].get("url", "")
+                for c in post["carousel_media"]
+                if c.get("image_versions2", {}).get("candidates")
+            ]
+
+        # Determine media type
+        if media_type == 8:
+            mt = "carousel"
+        elif media_type == 2 or vid_url:
+            mt = "video"
+        elif media_type == 1 and thumb:
+            mt = "photo"
+        else:
+            mt = "text"
+
+        url = f"https://www.threads.net/t/{code}" if code else ""
+
+        # Download media locally (if any)
+        local_thumb, local_carousel, local_video = thumb, carousel, vid_url
+        if thumb or carousel:
+            local_thumb, local_carousel, local_video = await _save_media(
+                pk, thumb, carousel, vid_url
+            )
+
+        # Engagement for Threads: likes + replies + reposts + quotes
+        engagement = (
+            (post.get("like_count", 0) or 0)
+            + tpai.get("direct_reply_count", 0)
+            + tpai.get("repost_count", 0)
+            + tpai.get("quote_count", 0)
+        )
+
+        db.add(Inspiration(
+            source_id=source.id, url=url, media_type=mt, caption=text,
+            media_pk=pk, shortcode=code,
+            views=tpai.get("quote_count", 0),  # quotes stored in views
+            likes=post.get("like_count", 0) or 0,
+            comments=tpai.get("direct_reply_count", 0),
+            shares=tpai.get("repost_count", 0),
+            engagement=engagement,
+            thumbnail_url=local_thumb, video_url=local_video,
+            carousel_urls=local_carousel, taken_at=taken_at,
+            status="new",
+        ))
+        stats["posts_new"] += 1
+
+
+async def run_scan_th_background(
+    seeds: list[str],
+    period: int = 7,
+    per_source: int = 20,
+    explorer_following: int = 0,
+    expansion: int = 0,
+    sources_per_wave: int = 20,
+) -> None:
+    """Background Threads scan with progressive commits."""
+    global _active_scan_th
+    from app.db import AsyncSessionLocal
+
+    _active_scan_th = {
+        "phase": "starting",
+        "wave": 0,
+        "total_waves": expansion + 1,
+        "current_source": "",
+        "sources_scanned": 0,
+        "sources_total": len(seeds) + expansion * sources_per_wave,
+        "sources_created": 0,
+        "sources_updated": 0,
+        "posts_found": 0,
+        "posts_new": 0,
+        "qualified": 0,
+        "errors": [],
+    }
+
+    try:
+        async with AsyncSessionLocal() as db:
+            await _run_scan_th_inner(
+                db, seeds, period, per_source,
+                explorer_following, expansion, sources_per_wave,
+            )
+    except Exception as e:
+        _scan_logger.error("th scan background fatal: %s", str(e)[:200])
+        if _active_scan_th:
+            _active_scan_th["phase"] = "error"
+            _active_scan_th["errors"].append(str(e)[:120])
+
+
+async def _run_scan_th_inner(
+    db,
+    seeds: list[str],
+    period: int = 7,
+    per_source: int = 20,
+    explorer_following: int = 0,
+    expansion: int = 0,
+    sources_per_wave: int = 20,
+) -> None:
+    """Core Threads scan logic."""
+    global _active_scan_th
+
+    pool_entries = await _build_th_scraper_pool(db)
+    if not pool_entries:
+        _active_scan_th["phase"] = "error"
+        _active_scan_th["errors"].append("Aucun compte scraper IG disponible (requis pour Threads)")
+        return
+
+    pool = _ThScraperPool(pool_entries)
+    _scan_logger.info("th scan pool: %d scrapers available (%s)", len(pool), ", ".join(pool.handles))
+
+    cutoff = int(time.time()) - period * 86400
+    stats = _active_scan_th
+    stats["phase"] = "scanning"
+
+    # Build set of known Threads handles
+    known_q = select(VeilleSource.handle).where(VeilleSource.plateforme == "th")
+    known_r = await db.execute(known_q)
+    known_handles = {h for h in known_r.scalars().all() if h}
+
+    for s in seeds:
+        known_handles.add(s.strip().lower().replace("@", ""))
+
+    # --- Wave 0: scan seeds ---
+    next_wave_pool = []
+    stats["wave"] = 0
+
+    for raw_username in seeds:
+        username = raw_username.strip().lower().replace("@", "")
+        if not username:
+            continue
+        stats["current_source"] = username
+        try:
+            scraper = pool.next()
+            user = await _resolve_user_th(scraper, username)
+            if not user:
+                stats["errors"].append(f"@{username}: compte introuvable")
+                continue
+            user_pk = user["_pk"]
+            source = await _upsert_source_th(db, username, user, stats)
+
+            # Fetch Threads posts
+            posts = await scraper.get_user_threads_all(user_pk, max_posts=per_source)
+            await _process_items_th(db, source, posts, cutoff, stats)
+            stats["sources_scanned"] += 1
+            _scan_logger.info("th wave 0: @%s → %d posts", username, len(posts))
+
+            await db.commit()
+
+            # Fetch following for discovery
+            if explorer_following > 0:
+                new_following = await _fetch_new_following_th(
+                    scraper, user_pk, explorer_following, known_handles
+                )
+                for fu in new_following:
+                    fu_name = fu.get("username", "").lower()
+                    fu_pk = str(fu.get("pk", ""))
+                    fq = select(VeilleSource).where(
+                        VeilleSource.handle == fu_name, VeilleSource.plateforme == "th"
+                    )
+                    fe = (await db.execute(fq)).scalar_one_or_none()
+                    if not fe:
+                        db.add(VeilleSource(
+                            handle=fu_name, plateforme="th", user_pk=fu_pk,
+                            full_name=fu.get("full_name", ""),
+                            profile_pic_url=fu.get("profile_pic_url", ""),
+                            is_verified=fu.get("is_verified", False),
+                            last_checked=datetime.now(timezone.utc), active=True,
+                        ))
+                        stats["sources_created"] += 1
+                    next_wave_pool.append({"username": fu_name, "user_pk": fu_pk})
+                await db.commit()
+
+            await asyncio.sleep(2)
+        except Exception as e:
+            _scan_logger.error("th wave 0: @%s error: %s", username, str(e)[:120])
+            stats["errors"].append(f"@{username}: {str(e)[:80]}")
+            try:
+                await db.rollback()
+            except Exception:
+                pass
+
+    # --- Expansion waves ---
+    total_to_scan = len(seeds)
+    for wave in range(1, expansion + 1):
+        total_to_scan += min(len(next_wave_pool), sources_per_wave)
+    stats["sources_total"] = total_to_scan
+
+    waves_completed = 0
+    for wave in range(1, expansion + 1):
+        if not next_wave_pool:
+            break
+        stats["wave"] = wave
+        wave_seeds = next_wave_pool[:sources_per_wave]
+        next_wave_pool = next_wave_pool[sources_per_wave:]
+
+        for ws in wave_seeds:
+            username = ws["username"]
+            stats["current_source"] = username
+            try:
+                scraper = pool.next()
+                user = await _resolve_user_th(scraper, username)
+                if not user:
+                    continue
+                user_pk = user["_pk"]
+                source = await _upsert_source_th(db, username, user, stats)
+
+                posts = await scraper.get_user_threads_all(user_pk, max_posts=per_source)
+                await _process_items_th(db, source, posts, cutoff, stats)
+                stats["sources_scanned"] += 1
+
+                await db.commit()
+                await asyncio.sleep(2)
+            except Exception as e:
+                _scan_logger.error("th wave %d: @%s error: %s", wave, username, str(e)[:120])
+                stats["errors"].append(f"wave {wave} @{username}: {str(e)[:80]}")
+                try:
+                    await db.rollback()
+                except Exception:
+                    pass
+
+        waves_completed = wave
+
+    stats["phase"] = "done"
+    stats["current_source"] = ""
+    _scan_logger.info(
+        "✓ th scan terminé — %d waves, %d sources créées, %d posts trouvés (%d nouveaux)",
+        waves_completed, stats["sources_created"], stats["posts_found"], stats["posts_new"],
+    )
+
+    # Persist scan history
+    try:
+        from app.models.log import Event
+        from app.db import AsyncSessionLocal
+        async with AsyncSessionLocal() as log_db:
+            log_db.add(Event(
+                module="veille",
+                event_type="veille.scan",
+                level="info",
+                message=f"Threads scan: {len(seeds)} seeds, {stats['posts_found']} posts",
+                meta={
+                    "kind": "manual",
+                    "seeds": seeds,
+                    "waves": waves_completed,
+                    "analysed": stats["sources_scanned"],
+                    "posts": stats["posts_found"],
+                    "posts_new": stats["posts_new"],
+                    "sources_created": stats["sources_created"],
+                    "plat": "th",
+                },
+            ))
+            await log_db.commit()
+    except Exception as e:
+        _scan_logger.warning("failed to persist th scan history: %s", str(e)[:80])
+
+
+async def _fetch_new_following_th(client, user_pk: str, count: int, known_handles: set) -> list[dict]:
+    """Fetch following list via Threads scraper, return NEW users."""
+    new_users = []
+    max_id = None
+    while len(new_users) < count:
+        try:
+            result = await client.get_following(user_pk, count=50, max_id=max_id)
+        except Exception as e:
+            _scan_logger.warning("th get_following failed pk=%s: %s", user_pk, str(e)[:80])
+            break
+        users = result.get("users", [])
+        if not users:
+            break
+        for u in users:
+            uname = u.get("username", "").lower()
+            if uname and uname not in known_handles and not u.get("is_private", False):
+                new_users.append(u)
+                known_handles.add(uname)
+                if len(new_users) >= count:
+                    break
+        if not result.get("has_more"):
+            break
+        max_id = result.get("next_max_id")
+        await asyncio.sleep(1)
+    return new_users
+
+
 # --- Overview ---------------------------------------------------------------
 
 async def get_overview(db: AsyncSession) -> VeilleOverview:
