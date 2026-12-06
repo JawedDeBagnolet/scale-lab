@@ -183,7 +183,15 @@ Réponds UNIQUEMENT avec le JSON, sans markdown, sans commentaire."""
             logger.warning("CF Text AI failed: %s", data.get("errors"))
             return None
 
-        text = data.get("result", {}).get("response", "").strip()
+        result = data.get("result", {})
+        if isinstance(result, str):
+            text = result.strip()
+        elif isinstance(result, dict):
+            resp_val = result.get("response", "")
+            text = resp_val if isinstance(resp_val, str) else str(resp_val)
+            text = text.strip()
+        else:
+            text = str(result).strip()
         if not text:
             return None
 
