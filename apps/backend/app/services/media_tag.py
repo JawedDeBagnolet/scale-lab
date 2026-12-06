@@ -34,12 +34,19 @@ async def tag_image(input_path: str, tag_number: int, output_path: str) -> bool:
 
     Creates a white rounded rectangle with the number.
     """
-    # ffmpeg drawtext filter: white circle background with number
+    # Proportional tag: ~4% of image width for the box, centered text
+    # Uses ffmpeg expressions: iw = input width, ih = input height
+    pad = "iw*0.015"       # margin from edge
+    box_w = "iw*0.045"     # box width ~4.5% of image
+    box_h = "iw*0.045"     # box height (square)
+    fs = "iw*0.03"         # font size ~3% of width
+    text_x = f"({pad}+({box_w}-text_w)/2)"  # center text in box
+    text_y = f"({pad}+({box_h}-text_h)/2)"
     filter_str = (
-        f"drawbox=x=16:y=16:w=36:h=36:color=black@0.65:t=fill,"
+        f"drawbox=x={pad}:y={pad}:w={box_w}:h={box_h}:color=black@0.7:t=fill,"
         f"drawtext=text='{tag_number}':"
-        f"fontsize=22:fontcolor=white:"
-        f"x=28:y=20:"
+        f"fontsize={fs}:fontcolor=white:"
+        f"x={text_x}:y={text_y}:"
         f"fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
     )
     cmd = [
@@ -66,11 +73,17 @@ async def tag_image(input_path: str, tag_number: int, output_path: str) -> bool:
 
 async def tag_video(input_path: str, tag_number: int, output_path: str) -> bool:
     """Overlay a numbered tag on the top-left corner of a video."""
+    pad = "iw*0.015"
+    box_w = "iw*0.045"
+    box_h = "iw*0.045"
+    fs = "iw*0.03"
+    text_x = f"({pad}+({box_w}-text_w)/2)"
+    text_y = f"({pad}+({box_h}-text_h)/2)"
     filter_str = (
-        f"drawbox=x=16:y=16:w=36:h=36:color=black@0.65:t=fill,"
+        f"drawbox=x={pad}:y={pad}:w={box_w}:h={box_h}:color=black@0.7:t=fill,"
         f"drawtext=text='{tag_number}':"
-        f"fontsize=22:fontcolor=white:"
-        f"x=28:y=20:"
+        f"fontsize={fs}:fontcolor=white:"
+        f"x={text_x}:y={text_y}:"
         f"fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
     )
     cmd = [
