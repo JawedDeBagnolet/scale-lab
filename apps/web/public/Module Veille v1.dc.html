@@ -1528,7 +1528,7 @@ class Component extends DCLogic {
       out.abPlatSeg = this.seg([['all', 'Toutes'], ['x', 'X'], ['th', 'Threads'], ['ig', 'Instagram']], s.abPlat, x => this.setState({ abPlat: x }));
       out.abNoAlb = !list.length;
       out.abAlbums = list.map(a => { const sent = a.items.filter(i => i.sent).length; const tot = a.items.length; const th = a.items.slice(0, 4).map(i => ({ style: { background: thumb(i) } })); while (th.length < 4) th.push({ style: { background: 'rgba(255,255,255,.03)' } }); const pend = tot - sent; return {
-        name: a.name, weekly: a.kind === 'weekly', custom: a.kind === 'custom', kindStyle: { ...this.badge('#2dd4a8'), height: 20, fontSize: 10.5, flex: 'none' }, platIcon: this.PLATS[a.plat][1], sub: tot + ' média' + (tot > 1 ? 's' : '') + ' à produire', thumbs: th,
+        name: a.name, weekly: a.kind === 'weekly', custom: a.kind === 'custom', kindStyle: { ...this.badge('#2dd4a8'), height: 20, fontSize: 10.5, flex: 'none' }, platIcon: (this.PLATS[a.plat || 'ig'] || this.PLATS.ig)[1], sub: tot + ' média' + (tot > 1 ? 's' : '') + ' à produire', thumbs: th,
         bar: { width: (tot ? Math.round(sent / tot * 100) : 0) + '%', height: '100%', borderRadius: 99, background: pend ? 'linear-gradient(90deg,#6d5ef0,#4b7bf5)' : '#4ade80' },
         status: !tot ? 'Vide' : pend ? pend + ' non envoyé' + (pend > 1 ? 's' : '') : 'Tout envoyé', stStyle: { fontSize: 11.5, fontWeight: 600, whiteSpace: 'nowrap', color: !tot ? '#6b7289' : pend ? '#f5c77e' : '#4ade80' },
         open: () => this.setState({ abAlbum: a.id, abSeg: 'all' }), rename: e => { e.stopPropagation(); this.setState({ albEd: { id: a.id, name: a.name, persona: a.persona, pending: null } }); },
@@ -1538,7 +1538,7 @@ class Component extends DCLogic {
     if (al) {
       const p = this.per(al.persona); const unsent = al.items.filter(i => !i.sent); const sending = s.sending === al.id;
       const shown = al.items.filter(i => s.abSeg === 'all' || (s.abSeg === 'sent' ? i.sent : !i.sent));
-      out.ab = { name: al.name, weekly: al.kind === 'weekly', kindStyle: { ...this.badge('#2dd4a8'), height: 20, fontSize: 10.5 }, av: this.perAv(p.id, 42), ini: p.name.split(' ').map(w => w[0]).join(''), platIcon: this.PLATS[al.plat][1],
+      out.ab = { name: al.name, weekly: al.kind === 'weekly', kindStyle: { ...this.badge('#2dd4a8'), height: 20, fontSize: 10.5 }, av: this.perAv(p.id, 42), ini: p.name.split(' ').map(w => w[0]).join(''), platIcon: (this.PLATS[al.plat || 'ig'] || this.PLATS.ig)[1],
         sub: p.name + ' · ' + al.items.length + ' éléments · ' + (al.items.length - unsent.length) + ' envoyés', tg: p.tg ? p.tg + ' › veille' : 'Telegram non configuré',
         sendLabel: sending ? 'Envoi…' : unsent.length ? 'Envoyer les briefs (' + unsent.length + ')' : 'Tout est envoyé', sendIcon: sending ? 'ph ph-circle-notch' : 'ph ph-telegram-logo', sendStyle: { ...this.primary(unsent.length > 0 && !sending), whiteSpace: 'nowrap' },
         send: () => { if (sending || !unsent.length) return; if (!p.tg) { this.setState({ albConfirm: { kind: 'notg', id: al.id } }); return; } const withC = unsent.filter(i => this.itemHasCons(i)).length; if (!withC) { this.setState({ albConfirm: { kind: 'nocons', id: al.id } }); return; } if (withC < unsent.length) { this.setState({ albConfirm: { kind: 'partial', id: al.id, n: unsent.length - withC } }); return; } this.setState({ albPreview: al.id }); },
