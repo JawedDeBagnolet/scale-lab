@@ -1,5 +1,7 @@
 """AI services for media description (vision) and fusion concept generation."""
+import base64
 import logging
+import os
 
 import httpx
 
@@ -13,24 +15,54 @@ CF_VISION_MODEL = "@cf/meta/llama-3.2-11b-vision-instruct"
 CF_TEXT_MODEL = "@cf/meta/llama-3.1-8b-instruct"
 CF_BASE = f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT}/ai/run"
 BASE_URL = "https://api.scalelab.win"
+MEDIA_DIR = "/root/scale-lab/media"
+
+
+async def _load_image_b64(image_url: str) -> str | None:
+    """Load an image and return as base64 data URI.
+
+    Tries local file first (for /media/ paths), then HTTP download.
+    """
+    # Try local file first
+    if image_url.startswith("/media/"):
+        local_path = os.path.join(MEDIA_DIR, image_url.replace("/media/", ""))
+        if os.path.exists(local_path):
+            with open(local_path, "rb") as f:
+                data = f.read()
+            ext = local_path.rsplit(".", 1)[-1].lower()
+            mime = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp"}.get(ext, "image/jpeg")
+            return f"data:{mime};base64,{base64.b64encode(data).decode()}"
+
+    # Download from URL
+    url = image_url
+    if url.startswith("/media/"):
+        url = BASE_URL + url
+
+    try:
+        async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
+            resp = await client.get(url)
+            if resp.status_code == 200:
+                ct = resp.headers.get("content-type", "image/jpeg")
+                return f"data:{ct};base64,{base64.b64encode(resp.content).decode()}"
+    except Exception as e:
+        logger.warning("Failed to download image %s: %s", url, e)
+
+    return None
 
 
 async def describe_media(image_url: str, context: str = "") -> str | None:
     """Describe an image using Llama 3.2 Vision.
 
-    Args:
-        image_url: URL of the image (can be /media/... path or full URL)
-        context: Optional context (e.g. account handle, niche)
-
-    Returns:
-        Description string or None on error
+    Downloads the image and sends as base64 to CF Workers AI.
     """
     if not CF_ACCOUNT or not CF_TOKEN:
         logger.warning("CF credentials not configured")
         return None
 
-    if image_url.startswith("/media/"):
-        image_url = BASE_URL + image_url
+    b64 = await _load_image_b64(image_url)
+    if not b64:
+        logger.warning("Could not load image: %s", image_url)
+        return None
 
     ctx = f" Ce compte est dans la niche {context}." if context else ""
     prompt = (
@@ -47,7 +79,7 @@ async def describe_media(image_url: str, context: str = "") -> str | None:
                 "role": "user",
                 "content": [
                     {"type": "text", "text": prompt},
-                    {"type": "image_url", "image_url": {"url": image_url}},
+                    {"type": "image_url", "image_url": {"url": b64}},
                 ],
             }
         ],
@@ -55,7 +87,7 @@ async def describe_media(image_url: str, context: str = "") -> str | None:
     }
 
     try:
-        async with httpx.AsyncClient(timeout=30) as client:
+        async with httpx.AsyncClient(timeout=45) as client:
             resp = await client.post(
                 f"{CF_BASE}/{CF_VISION_MODEL}",
                 headers={"Authorization": f"Bearer {CF_TOKEN}"},
@@ -71,7 +103,6 @@ async def describe_media(image_url: str, context: str = "") -> str | None:
         result = data.get("result", {})
         text = result.get("response", "")
         if not text and isinstance(result, dict):
-            # Some models return in different formats
             choices = result.get("choices", [])
             if choices:
                 text = choices[0].get("message", {}).get("content", "")
