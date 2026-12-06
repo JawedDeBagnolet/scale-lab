@@ -29,24 +29,35 @@ async def download_media(url: str, dest: str) -> bool:
     return False
 
 
+async def _probe_width(path: str) -> int:
+    """Get image/video width using ffprobe."""
+    cmd = ["ffprobe", "-v", "error", "-select_streams", "v:0",
+           "-show_entries", "stream=width", "-of", "csv=p=0", path]
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=5)
+        return int(stdout.decode().strip())
+    except Exception:
+        return 1080  # fallback
+
+
 async def tag_image(input_path: str, tag_number: int, output_path: str) -> bool:
     """Overlay a numbered tag on the top-left corner of an image using ffmpeg.
 
-    Creates a white rounded rectangle with the number.
+    Tag size is proportional to image width (~4.5%).
     """
-    # Proportional tag: ~4% of image width for the box, centered text
-    # Uses ffmpeg expressions: iw = input width, ih = input height
-    pad = "iw*0.015"       # margin from edge
-    box_w = "iw*0.045"     # box width ~4.5% of image
-    box_h = "iw*0.045"     # box height (square)
-    fs = "iw*0.03"         # font size ~3% of width
-    text_x = f"({pad}+({box_w}-text_w)/2)"  # center text in box
-    text_y = f"({pad}+({box_h}-text_h)/2)"
+    w = await _probe_width(input_path)
+    pad = max(6, int(w * 0.015))
+    box = max(20, int(w * 0.045))
+    fs = max(12, int(w * 0.03))
+    tx = pad + (box - fs) // 2 + 2
+    ty = pad + (box - fs) // 2 - 1
     filter_str = (
-        f"drawbox=x={pad}:y={pad}:w={box_w}:h={box_h}:color=black@0.7:t=fill,"
+        f"drawbox=x={pad}:y={pad}:w={box}:h={box}:color=black@0.7:t=fill,"
         f"drawtext=text='{tag_number}':"
         f"fontsize={fs}:fontcolor=white:"
-        f"x={text_x}:y={text_y}:"
+        f"x={tx}:y={ty}:"
         f"fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
     )
     cmd = [
@@ -73,17 +84,17 @@ async def tag_image(input_path: str, tag_number: int, output_path: str) -> bool:
 
 async def tag_video(input_path: str, tag_number: int, output_path: str) -> bool:
     """Overlay a numbered tag on the top-left corner of a video."""
-    pad = "iw*0.015"
-    box_w = "iw*0.045"
-    box_h = "iw*0.045"
-    fs = "iw*0.03"
-    text_x = f"({pad}+({box_w}-text_w)/2)"
-    text_y = f"({pad}+({box_h}-text_h)/2)"
+    w = await _probe_width(input_path)
+    pad = max(6, int(w * 0.015))
+    box = max(20, int(w * 0.045))
+    fs = max(12, int(w * 0.03))
+    tx = pad + (box - fs) // 2 + 2
+    ty = pad + (box - fs) // 2 - 1
     filter_str = (
-        f"drawbox=x={pad}:y={pad}:w={box_w}:h={box_h}:color=black@0.7:t=fill,"
+        f"drawbox=x={pad}:y={pad}:w={box}:h={box}:color=black@0.7:t=fill,"
         f"drawtext=text='{tag_number}':"
         f"fontsize={fs}:fontcolor=white:"
-        f"x={text_x}:y={text_y}:"
+        f"x={tx}:y={ty}:"
         f"fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
     )
     cmd = [
