@@ -1609,15 +1609,20 @@ static void scaleEarlyInit(void) {
             CFRelease(midResult);
         }
         
-        // Save session.json
+        // Save session.json — per-container + global (compat)
         if (session[@"authorization"]) {
-            NSString *path = @"/tmp/scale_session.json";
+            session[@"container_uuid"] = _containerUUID ?: @"";
             NSData *json = [NSJSONSerialization dataWithJSONObject:session options:NSJSONWritingPrettyPrinted error:nil];
-            [json writeToFile:path atomically:YES];
-            scaleLog([NSString stringWithFormat:@"[SESSION-EXTRACT] Saved: ds_user=%@ mid=%@ sessionid=%@",
+            // Per-container file: /tmp/scale_session_{uuid}.json
+            NSString *perContainerPath = [NSString stringWithFormat:@"/tmp/scale_session_%@.json", _containerUUID ?: @"default"];
+            [json writeToFile:perContainerPath atomically:YES];
+            // Global file (backward compat): /tmp/scale_session.json
+            [json writeToFile:@"/tmp/scale_session.json" atomically:YES];
+            scaleLog([NSString stringWithFormat:@"[SESSION-EXTRACT] Saved: ds_user=%@ mid=%@ sessionid=%@ container=%@",
                 session[@"ds_user_id"] ?: @"?",
                 session[@"mid"] ? @"YES" : @"NO",
-                session[@"sessionid"] ? [session[@"sessionid"] substringToIndex:MIN(10, [session[@"sessionid"] length])] : @"NONE"]);
+                session[@"sessionid"] ? [session[@"sessionid"] substringToIndex:MIN(10, [session[@"sessionid"] length])] : @"NONE",
+                _containerUUID ?: @"?"]);
         }
     });
 

@@ -113,45 +113,58 @@ async def extract_session(
     ssh_port: int = DEFAULT_SSH_PORT,
     *,
     host: str = "127.0.0.1",
+    container_uuid: str | None = None,
 ) -> dict | None:
     """Read the session JSON extracted by ScaleTweak on the iPhone.
+
+    If container_uuid is given, reads the per-container file first
+    (/tmp/scale_session_{uuid}.json), then falls back to the global file.
 
     Returns dict with: sessionid, csrftoken, ds_user_id, mid, ig_did,
     authorization (Bearer IGT:2:...) or None if not found.
     """
-    # Method 1: Read via MCP run_command (faster, no SSH needed for this)
-    result = await mcp_call(
-        mcp_port, "run_command",
-        {"command": "cat /tmp/scale_session.json 2>/dev/null || echo '{}'"},
-        timeout=10, host=host,
-    )
-    if result:
-        try:
-            content = result.get("content", [{}])
-            if content and isinstance(content, list):
-                raw = content[0].get("text", "{}")
-                data = json.loads(raw)
-                if data.get("sessionid") or data.get("authorization"):
-                    logger.info("session extracted via MCP: user=%s", data.get("ds_user_id", "?"))
-                    return data
-        except (json.JSONDecodeError, Exception) as e:
-            logger.warning("Failed to parse session JSON via MCP: %s", e)
+    # Build list of files to try: per-container first, then global
+    files_to_try = []
+    if container_uuid:
+        files_to_try.append(f"/tmp/scale_session_{container_uuid}.json")
+    files_to_try.append("/tmp/scale_session.json")
 
-    # Method 2: Read via SSH (fallback)
-    ok, output = await _ssh_exec(
-        ssh_port,
-        "cat /tmp/scale_session.json 2>/dev/null || echo '{}'",
-        host=host, timeout=10,
-    )
-    if ok and output:
-        try:
-            text = output if isinstance(output, str) else output.decode()
-            data = json.loads(text.strip())
-            if data.get("sessionid") or data.get("authorization"):
-                logger.info("session extracted via SSH: user=%s", data.get("ds_user_id", "?"))
-                return data
-        except (json.JSONDecodeError, Exception) as e:
-            logger.warning("Failed to parse session JSON via SSH: %s", e)
+    for session_file in files_to_try:
+        # Method 1: Read via MCP run_command (faster, no SSH needed for this)
+        result = await mcp_call(
+            mcp_port, "run_command",
+            {"command": f"cat {session_file} 2>/dev/null || echo '{{}}'"},
+            timeout=10, host=host,
+        )
+        if result:
+            try:
+                content = result.get("content", [{}])
+                if content and isinstance(content, list):
+                    raw = content[0].get("text", "{}")
+                    data = json.loads(raw)
+                    if data.get("sessionid") or data.get("authorization"):
+                        logger.info("session extracted via MCP from %s: user=%s",
+                                    session_file, data.get("ds_user_id", "?"))
+                        return data
+            except (json.JSONDecodeError, Exception) as e:
+                logger.warning("Failed to parse session JSON via MCP (%s): %s", session_file, e)
+
+        # Method 2: Read via SSH (fallback)
+        ok, output = await _ssh_exec(
+            ssh_port,
+            f"cat {session_file} 2>/dev/null || echo '{{}}'",
+            host=host, timeout=10,
+        )
+        if ok and output:
+            try:
+                text = output if isinstance(output, str) else output.decode()
+                data = json.loads(text.strip())
+                if data.get("sessionid") or data.get("authorization"):
+                    logger.info("session extracted via SSH from %s: user=%s",
+                                session_file, data.get("ds_user_id", "?"))
+                    return data
+            except (json.JSONDecodeError, Exception) as e:
+                logger.warning("Failed to parse session JSON via SSH (%s): %s", session_file, e)
 
     logger.warning("No session found on device (mcp_port=%d, ssh_port=%d)", mcp_port, ssh_port)
     return None
@@ -387,7 +400,17 @@ async def extract_and_store(
     from app.db import AsyncSessionLocal
     from app.models.compte import Compte
 
-    session = await extract_session(mcp_port, ssh_port, host=host)
+    # Try to get container_uuid from the compte's env for per-container file
+    container_uuid = None
+    try:
+        async with AsyncSessionLocal() as db_uuid:
+            c = await db_uuid.get(Compte, UUID(str(compte_id)))
+            if c and c.env:
+                container_uuid = c.env.get("container_uuid")
+    except Exception:
+        pass
+
+    session = await extract_session(mcp_port, ssh_port, host=host, container_uuid=container_uuid)
     if not session:
         return None
 
