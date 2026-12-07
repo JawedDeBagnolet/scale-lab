@@ -1,18 +1,20 @@
-"""Threads Private API scraper client — uses IG scraper sessions.
+"""Threads Private API scraper client — uses dedicated Threads bearer tokens.
 
-Threads shares the same auth as IG (same bearer IGT:2, same sessionid).
-So we reuse IG scraper Compte sessions but hit Threads-specific endpoints.
+Threads bearer ≠ IG bearer. They share the same base URL (i.instagram.com)
+but require DIFFERENT bearer tokens, different user PKs, and a Threads-specific
+App-ID. Threads bearer tokens are extracted via Frida from the Threads app
+and stored on the VPS at /root/threads_tokens/{threads_pk}.json.
 
-Endpoints (from binary analysis):
+Endpoints:
   - text_feed/{uid}/profile/        → user posts
   - feed/text_post_app_timeline/    → home timeline
-  - users/search/                   → search users (same as IG)
+  - users/search/                   → search users
   - media/{id}/comments/            → comments on a thread
-  - friendships/{uid}/following/    → following list (same as IG)
+  - friendships/{uid}/following/    → following list
 
 Usage:
     client = await ThreadsScraperClient.from_db(db)
-    posts = await client.get_user_threads("12345678")
+    posts = await client.get_user_threads("77561764106")
     users = await client.search_users("nike")
 """
 
@@ -20,6 +22,7 @@ import asyncio
 import json
 import logging
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
@@ -28,8 +31,11 @@ import httpx
 logger = logging.getLogger("th_scraper")
 
 TH_BASE = "https://i.instagram.com"
-# Threads uses the SAME App ID as IG (confirmed from binary analysis)
-TH_APP_ID = "124024574287414"
+# Threads App-ID (different from IG's 124024574287414)
+TH_APP_ID = "1546306509211461"
+
+# Path to Threads bearer tokens on VPS (extracted via Frida)
+TH_TOKENS_DIR = Path("/root/threads_tokens")
 
 
 @dataclass
@@ -37,11 +43,12 @@ class ThreadsScraperClient:
     """API client for Threads private API using IG scraper sessions + Scrapigo proxy."""
 
     authorization: str
-    mid: str
-    ig_did: str
     ds_user_id: str
     user_agent: str
+    ig_did: str = ""
+    mid: str = ""
     www_claim: str = "0"
+    sessionid: str = ""
     extra_headers: dict = field(default_factory=dict)
 
     # Scraper account tracking
@@ -51,41 +58,99 @@ class ThreadsScraperClient:
     # ── Factory ──────────────────────────────────────────────────────────
 
     @classmethod
-    def from_compte(cls, compte) -> "ThreadsScraperClient | None":
-        """Build Threads client from an IG scraper Compte.
+    def from_token_file(cls, token_path: Path | str) -> "ThreadsScraperClient | None":
+        """Build client from a Frida-extracted Threads token JSON file.
 
-        Since Threads inherits the IG session via SSO, we use the same
-        session_data from IG scraper accounts.
+        Token files are at /root/threads_tokens/{threads_pk}.json with:
+        {
+            "bearer": "Bearer IGT:2:...",
+            "ds_user_id": "77561764106",
+            "username": "cassiexgarcia619",
+            "device_id": "...",
+            "app_id": "1546306509211461",
+            "proxy": "http://...",
+            "updated": "2026-12-07"
+        }
+        """
+        path = Path(token_path)
+        if not path.exists():
+            logger.warning("th_scraper: token file not found: %s", path)
+            return None
+
+        try:
+            data = json.loads(path.read_text())
+        except (json.JSONDecodeError, OSError) as e:
+            logger.warning("th_scraper: failed to read token file %s: %s", path, e)
+            return None
+
+        bearer = data.get("bearer", "")
+        if not bearer:
+            logger.warning("th_scraper: no bearer in token file %s", path)
+            return None
+
+        # Extract sessionid from bearer token (base64 → JSON → sessionid)
+        sessionid = ""
+        try:
+            import base64
+            token_part = bearer.replace("Bearer IGT:2:", "")
+            decoded = json.loads(base64.b64decode(token_part))
+            sessionid = decoded.get("sessionid", "")
+        except Exception:
+            pass
+
+        # Barcelona user agent (must match the real app version)
+        th_ua = data.get("user_agent", (
+            "Barcelona 457.0.0.35.70 (iPhone10,6; iOS 16_7_16; fr_FR; fr; "
+            "scale=3.00; 1125x2436; 1120612652)"
+        ))
+
+        client = cls(
+            authorization=bearer,
+            ds_user_id=data.get("ds_user_id", ""),
+            user_agent=th_ua,
+            ig_did=data.get("device_id", ""),
+            mid=data.get("mid", ""),
+            sessionid=sessionid,
+            proxy_url=data.get("proxy"),
+        )
+        return client
+
+    @classmethod
+    def from_all_tokens(cls) -> list["ThreadsScraperClient"]:
+        """Build clients from all available Threads token files."""
+        clients = []
+        if not TH_TOKENS_DIR.exists():
+            return clients
+        for f in TH_TOKENS_DIR.glob("*.json"):
+            c = cls.from_token_file(f)
+            if c:
+                clients.append(c)
+        return clients
+
+    @classmethod
+    def from_compte(cls, compte) -> "ThreadsScraperClient | None":
+        """Build Threads client from a Compte with Threads session_data.
+
+        The session_data must contain a Threads-specific bearer token
+        (extracted via Frida), NOT an IG bearer.
         """
         session = compte.session_data
         if not session or not session.get("authorization"):
             return None
 
-        www_claim = "0"
-        claims_raw = session.get("logging_claims", "")
-        if claims_raw:
-            try:
-                claims = json.loads(claims_raw) if isinstance(claims_raw, str) else claims_raw
-                ds = session.get("ds_user_id", "")
-                www_claim = claims.get(ds, "0")
-            except (json.JSONDecodeError, AttributeError):
-                pass
-
-        # Barcelona user agent (Threads app) instead of Instagram
+        # Barcelona user agent (Threads app)
         ua = session.get("user_agent", "")
-        # Convert IG UA to Threads (Barcelona) UA
-        th_ua = ua.replace("Instagram ", "Barcelona ") if "Instagram" in ua else (
-            "Barcelona 448.0.0.29.66 (iPhone12,1; iOS 16.5; fr_FR; fr; "
-            "scale=3.00; 828x1792; 1071656538) AppleWebKit/420+"
+        th_ua = ua if "Barcelona" in ua else (
+            "Barcelona 345.0.0.49.106 (iPhone10,6; iOS 16.7.16; fr_FR; fr; "
+            "scale=3.00; 1125x2436; 1071656538) AppleWebKit/420+"
         )
 
         return cls(
             authorization=session.get("authorization", ""),
             mid=session.get("mid", ""),
-            ig_did=session.get("ig_did", session.get("unique_id", "")),
+            ig_did=session.get("ig_did", session.get("device_id", "")),
             ds_user_id=session.get("ds_user_id", ""),
             user_agent=th_ua,
-            www_claim=www_claim,
             extra_headers=session.get("request_headers", {}),
             account_id=compte.id,
         )
@@ -97,10 +162,21 @@ class ThreadsScraperClient:
         account_id: UUID | None = None,
         exclude_ids: list[UUID] | None = None,
     ) -> "ThreadsScraperClient | None":
-        """Pick an IG scraper compte and build a Threads client.
+        """Build a Threads client.
 
-        Threads uses the same session as IG, so we query IG scrapers.
+        Priority:
+        1. Token files from /root/threads_tokens/ (Frida-extracted)
+        2. Compte with plateforme == "th" and valid session_data
         """
+        # 1. Try token files first (fastest, no DB)
+        if not account_id:
+            clients = cls.from_all_tokens()
+            if clients:
+                client = clients[0]
+                logger.info("th_scraper: using token file for pk=%s", client.ds_user_id)
+                return client
+
+        # 2. Try Threads comptes from DB
         from sqlalchemy import select
         from app.models.compte import Compte
 
@@ -111,7 +187,7 @@ class ThreadsScraperClient:
                 select(Compte)
                 .where(
                     Compte.is_scraper.is_(True),
-                    Compte.plateforme == "ig",  # IG session = Threads session
+                    Compte.plateforme == "th",
                     Compte.status == "ok",
                     Compte.session_data.isnot(None),
                 )
@@ -123,8 +199,13 @@ class ThreadsScraperClient:
             result = await db.execute(stmt)
             compte = result.scalar_one_or_none()
 
+        # 3. Fallback: try token files even if DB query failed
         if not compte:
-            logger.warning("th_scraper: no active IG scraper for Threads")
+            clients = cls.from_all_tokens()
+            if clients:
+                logger.info("th_scraper: no DB compte, using token file")
+                return clients[0]
+            logger.warning("th_scraper: no Threads scraper available")
             return None
 
         client = cls.from_compte(compte)
@@ -132,7 +213,7 @@ class ThreadsScraperClient:
             logger.warning("th_scraper: invalid session for @%s", compte.handle)
             return None
 
-        # Attach Scrapigo proxy
+        # Attach Scrapigo proxy if available
         from app.services.scrapigo import get_scrapigo_client
         scrapigo = await get_scrapigo_client()
         if scrapigo:
@@ -159,24 +240,34 @@ class ThreadsScraperClient:
             "User-Agent": self.user_agent,
             "Authorization": self.authorization,
             "X-IG-App-ID": TH_APP_ID,
-            "X-IG-Device-ID": self.ig_did,
-            "X-MID": self.mid,
-            "X-IG-WWW-Claim": self.www_claim,
             "X-IG-Connection-Type": "WiFi",
             "X-IG-App-Locale": "fr_FR",
             "X-IG-Device-Locale": "fr_FR",
             "X-IG-Timezone-Offset": "3600",
             "Accept-Language": "fr-FR,fr;q=0.9",
             "X-IG-Capabilities": "36r/Bw==",
-            "X-IG-Connection-Speed": "3700kbps",
-            "X-Bloks-Version-Id": "85a53ac59f5ac1faab02cfbf1155266ef84037c7228ef176da7de1342b675612",
             "Accept-Encoding": "gzip, deflate",
             "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
         }
+        if self.ig_did:
+            h["X-IG-Device-ID"] = self.ig_did
+        if self.mid:
+            h["X-MID"] = self.mid
+        if self.www_claim and self.www_claim != "0":
+            h["X-IG-WWW-Claim"] = self.www_claim
         for k, v in self.extra_headers.items():
             if k not in h:
                 h[k] = v
         return h
+
+    def _cookies(self) -> dict:
+        """Build cookies dict for requests that need session cookies."""
+        cookies = {}
+        if self.sessionid:
+            cookies["sessionid"] = self.sessionid
+        if self.ds_user_id:
+            cookies["ds_user_id"] = self.ds_user_id
+        return cookies
 
     async def _get(self, path: str, params: dict | None = None, retries: int = 2) -> dict:
         """GET request through Scrapigo proxy with retry on 429."""
@@ -190,6 +281,7 @@ class ThreadsScraperClient:
                 resp = await client.get(
                     f"{TH_BASE}{path}",
                     headers=self._headers(),
+                    cookies=self._cookies(),
                     params=params,
                 )
                 if resp.status_code in (401, 403):
@@ -220,6 +312,7 @@ class ThreadsScraperClient:
                 f"{TH_BASE}{path}",
                 content=body,
                 headers=headers,
+                cookies=self._cookies(),
             )
             if resp.status_code in (401, 403):
                 await self._mark_expired(f"session expired ({resp.status_code})")
