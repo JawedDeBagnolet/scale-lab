@@ -430,6 +430,36 @@ async def extract_and_store(
     except Exception as e:
         logger.warning("Failed to build user_agent for %s: %s", compte_id, e)
 
+    # ── Safety check: verify extracted session belongs to this compte ──
+    # /tmp/scale_session.json is a global file. If the container switch failed
+    # or ScaleTweak didn't have time to extract, the file still contains the
+    # PREVIOUS account's session. Storing it would corrupt this compte's data.
+    session_username = session.get("username", "")
+    session_uid = session.get("ds_user_id", "")
+    try:
+        async with AsyncSessionLocal() as db_check:
+            compte_check = await db_check.get(Compte, UUID(str(compte_id)))
+            if compte_check:
+                handle = (compte_check.handle or "").lower()
+                # Check 1: if session has a username, it must match the compte handle
+                if session_username and session_username.lower() != handle:
+                    logger.warning(
+                        "session mismatch for %s: extracted username=%s but compte handle=%s — SKIPPING",
+                        compte_id, session_username, handle,
+                    )
+                    return None
+                # Check 2: if compte already has session_data with a different ds_user_id,
+                # and the new session has a different uid, warn (but allow first extraction)
+                existing = compte_check.session_data or {}
+                existing_uid = existing.get("ds_user_id", "")
+                if existing_uid and session_uid and existing_uid != session_uid:
+                    logger.warning(
+                        "session uid changed for %s: was %s, now %s — updating",
+                        handle, existing_uid, session_uid,
+                    )
+    except Exception as e:
+        logger.warning("session safety check failed for %s: %s", compte_id, e)
+
     # Store in DB (update the compte's session_data field if it exists)
     try:
         async with AsyncSessionLocal() as db:
@@ -437,7 +467,7 @@ async def extract_and_store(
             if compte and hasattr(compte, "session_data"):
                 compte.session_data = session
                 await db.commit()
-                logger.info("session stored for compte %s", compte_id)
+                logger.info("session stored for compte %s (uid=%s)", compte_id, session_uid)
     except Exception as e:
         logger.warning("Failed to store session for %s: %s", compte_id, e)
 
