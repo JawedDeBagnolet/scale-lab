@@ -1744,7 +1744,7 @@ class Component extends DCLogic {
     const A = s.autoDraft;
     if (A) {
       const au = p => this.setState(x => ({ autoDraft: { ...x.autoDraft, ...p } }));
-      const dayChips = key => this.DAYS.map((d, i) => { const on = A[key].indexOf(i) >= 0; return { label: d, go: () => au({ [key]: on ? A[key].filter(x => x !== i) : A[key].concat([i]).sort() }), style: { flex: 1, height: 34, borderRadius: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 600, cursor: 'pointer', color: on ? '#f7f7fb' : '#6b7289', background: on ? 'rgba(124,108,246,.18)' : 'transparent', border: '1px solid ' + (on ? 'rgba(124,108,246,.55)' : 'rgba(255,255,255,.08)') } }; });
+      const dayChips = key => { const arr = A[key] || []; return this.DAYS.map((d, i) => { const on = arr.indexOf(i) >= 0; return { label: d, go: () => { if (!A[key]) A[key] = []; au({ [key]: on ? A[key].filter(x => x !== i) : (A[key] || []).concat([i]).sort() }); }, style: { flex: 1, height: 34, borderRadius: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 600, cursor: 'pointer', color: on ? '#f7f7fb' : '#6b7289', background: on ? 'rgba(124,108,246,.18)' : 'transparent', border: '1px solid ' + (on ? 'rgba(124,108,246,.55)' : 'rgba(255,255,255,.08)') } }; }); };
       const names = arr => arr.map(i => ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'][i]);
       const join = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' et ' + a[a.length - 1] : a[0] || '';
       Object.assign(out, {
