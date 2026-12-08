@@ -308,12 +308,17 @@ async def _ensure_inspiration(db, source: VeilleSource, post: dict, plateforme: 
 async def _send_snipe_alert(pool, username: str, post: dict, score: float, ratio: float, inspiration):
     """Send Telegram alert for a detected snipe."""
     from app.services.telegram import TG_API
-    from app.config import settings
     import httpx
 
-    bot_token = getattr(settings, "telegram_bot_token", None)
-    alert_chat_id = getattr(settings, "telegram_alert_chat_id", None)
+    # Read bot token and chat_id from workspace_settings in DB
+    from app.db import AsyncSessionLocal
+    from app.models.settings import WorkspaceSettings
+    async with AsyncSessionLocal() as db:
+        ws = await db.get(WorkspaceSettings, 1)
+    bot_token = ws.tg_bot_token if ws else None
+    alert_chat_id = ws.tg_chat_id if ws else None
     if not bot_token or not alert_chat_id:
+        logger.info("snipe: telegram alert skipped (no bot_token or chat_id configured)")
         return
 
     tpai = post.get("text_post_app_info", {}) or {}
