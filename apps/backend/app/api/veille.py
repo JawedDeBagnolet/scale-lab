@@ -192,6 +192,40 @@ async def scan_status_th():
     return status
 
 
+@router.get("/th-scrapers")
+async def list_th_scrapers():
+    """List available Threads scrapers (from Frida-extracted token files).
+
+    These are separate from DB comptes — they come from /root/threads_tokens/.
+    The frontend uses this to show Threads scrapers in the pool modal.
+    """
+    from app.services.th_scraper import ThreadsScraperClient, TH_TOKENS_DIR
+    import json
+    from pathlib import Path
+
+    scrapers = []
+    if TH_TOKENS_DIR.exists():
+        for f in TH_TOKENS_DIR.glob("*.json"):
+            try:
+                data = json.loads(f.read_text())
+                scrapers.append({
+                    "id": f"th_token_{data.get('ds_user_id', f.stem)}",
+                    "handle": data.get("username", f.stem),
+                    "plateforme": "th",
+                    "is_scraper": True,
+                    "has_session": True,
+                    "status": "ok",
+                    "profile_pic": None,
+                    "persona_id": None,
+                    "source": "token_file",
+                    "ds_user_id": data.get("ds_user_id", ""),
+                    "updated": data.get("updated", data.get("captured_at", "")),
+                })
+            except Exception:
+                continue
+    return scrapers
+
+
 # --- Auto Config ------------------------------------------------------------
 
 @router.get("/auto-config")

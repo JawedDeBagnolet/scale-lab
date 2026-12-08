@@ -1284,7 +1284,7 @@ class Component extends DCLogic {
       subtitle: s.plat === 'albums' ? 'Médias à produire, regroupés par persona' : qualified + ' comptes qualifiés · ' + pPosts.length + ' inspirations · ' + ((pHist[0] || s.history[0]) ? 'dernière veille il y a ' + this.ago((pHist[0] || s.history[0]).ago) : 'aucune veille lancée') + ' · auto ' + (this.autoCfg().on ? 'activée' : 'désactivée'),
       runPill: running && s.launchHidden, runPct: running ? Math.floor(L.pct) + ' %' : '', runBar: { width: (running ? L.pct : 0) + '%', height: '100%', background: 'linear-gradient(90deg,#6d5ef0,#4b7bf5)' }, reopenLaunch: () => this.setState({ launchHidden: false }),
       autoBtn: { position: 'relative', width: 38, height: 38, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid rgba(255,255,255,.1)', color: '#c5c9d8', cursor: 'pointer' }, autoDot: { position: 'absolute', top: 7, right: 7, width: 7, height: 7, borderRadius: 99, background: this.autoCfg().on ? '#2dd4a8' : '#5b6175', boxShadow: this.autoCfg().on ? '0 0 8px #2dd4a8' : 'none' },
-      openAuto: () => this.setState({ autoDraft: JSON.parse(JSON.stringify(this.autoCfg())) }), openScr: () => { this.setState({ scrOpen: true }); }, scrCount: (function() { const SD = window.SCALE_DATA; if (!SD || !SD.accounts) return 0; return SD.accounts.filter(c => c.plateforme === s.plat && c.is_scraper).length; })(),
+      openAuto: () => this.setState({ autoDraft: JSON.parse(JSON.stringify(this.autoCfg())) }), openScr: () => { this.setState({ scrOpen: true }); }, scrCount: (function() { const SD = window.SCALE_DATA; if (!SD || !SD.accounts) return 0; const db = SD.accounts.filter(c => c.plateforme === s.plat && c.is_scraper).length; if (s.plat === 'th' && !db && this._thScrapers) return this._thScrapers.length; return db; }).call(this),
       openLaunch: () => { if (running) this.setState({ launchHidden: false }); else this.setState({ launch: { phase: 'config', seeds: [], q: '', following: 120, followingMax: false, waves: 2, sources: 20, sourcesMax: false, perSource: 50, perSourceMax: false, period: this.autoCfg().period }, launchHidden: false }); },
       platTabs, subTabs, isX, isOther: false, isAlb: s.plat === 'albums', goX: () => this.setState({ plat: 'x' }),
       other: { icon: s.plat === 'ig' ? 'ph ph-instagram-logo' : 'ph ph-threads-logo', title: s.plat === 'ig' ? 'Veille Instagram' : 'Veille Threads', tabs: s.plat === 'ig' ? ['Inspirations', 'Comptes', 'Favoris', 'Fusion', 'Historique'] : ['Inspirations', 'Comptes', 'Favoris', 'Fusion', 'Snipe', 'Historique'] },
@@ -1763,18 +1763,23 @@ class Component extends DCLogic {
       const SD = window.SCALE_DATA || {};
       const plat = s.plat === 'ig' ? 'ig' : s.plat;
       const allComptes = (SD.accounts || []).filter(c => c.plateforme === plat);
-      const scraperComptes = allComptes.filter(c => c.is_scraper);
+      let scraperComptes = allComptes.filter(c => c.is_scraper);
+      // For Threads: also include token-file scrapers loaded from /veille/th-scrapers
+      if (plat === 'th' && !scraperComptes.length) {
+        if (!this._thScrapers) { this._thScrapers = []; SD.apiAsync && SD.apiAsync('GET', '/veille/th-scrapers').then(r => { if (Array.isArray(r)) { this._thScrapers = r; this.setState({ _scrRefresh: Date.now() }); } }).catch(() => {}); }
+        scraperComptes = this._thScrapers || [];
+      }
       const personas = SD.personas || [];
       const ST = { ok: ['Actif', '#2dd4a8'], active: ['Actif', '#2dd4a8'], idle: ['Inactif', '#8a91a8'], rate: ['Rate limit', '#f5b04c'], expired: ['Expiré', '#fb7185'], challenge: ['Vérification', '#f5b04c'], error: ['Erreur', '#fb7185'] };
       const perName = pid => { const p = personas.find(x => x.id === pid); return p ? p.name : '—'; };
       Object.assign(out, {
         scOpen: true, scClose: () => this.setState({ scrOpen: false }), scInner: this.panel(700),
-        scRows: scraperComptes.map(c => { const st = ST[c.status] || ST.ok; return {
-          handle: c.handle, persona: perName(c.persona_id),
+        scRows: scraperComptes.map(c => { const st = ST[c.status] || ST.ok; const isToken = c.source === 'token_file'; return {
+          handle: c.handle, persona: isToken ? 'Token Frida' : perName(c.persona_id),
           av: { width: 34, height: 34, flex: 'none', borderRadius: 10, background: c.profile_pic ? 'url(' + c.profile_pic + ') center/cover' : 'rgba(124,108,246,.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid rgba(255,255,255,.08)' },
           meta: c.has_session ? 'Session active' : 'Pas de session',
           status: st[0], stStyle: { ...this.badge(st[1]), height: 22, fontSize: 11 }, stDot: { width: 6, height: 6, borderRadius: 99, background: st[1] },
-          remove: () => { const SD2 = window.SCALE_DATA; if (SD2 && SD2._live) SD2.apiPatch('/comptes/' + c.id, { is_scraper: false }); c.is_scraper = false; this.setState({ _scrRefresh: Date.now() }); this.toastMsg('@' + c.handle + ' retiré du pool scraper'); }
+          remove: isToken ? () => {} : () => { const SD2 = window.SCALE_DATA; if (SD2 && SD2._live) SD2.apiPatch('/comptes/' + c.id, { is_scraper: false }); c.is_scraper = false; this.setState({ _scrRefresh: Date.now() }); this.toastMsg('@' + c.handle + ' retiré du pool scraper'); }
         }; }),
         scEmpty: !scraperComptes.length
       });
