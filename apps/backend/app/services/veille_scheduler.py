@@ -195,20 +195,25 @@ async def _run_qualify(plat: str, period: int, batch_size: int = 25):
 
     logger.info("auto qualify %s: qualifying %d pending accounts", plat, len(pending))
 
+    # Qualify with 1s pause between each (LLM calls, not IG API — but be nice)
     qualified_handles = []
     async with AsyncSessionLocal() as db:
         from app.services.qualify import qualify_account
-        for source in pending:
+        for i, source in enumerate(pending):
             try:
                 r = await qualify_account(db, source.id)
                 if r.get("is_model"):
                     qualified_handles.append(source.handle)
             except Exception as e:
                 logger.warning("auto qualify %s: @%s failed: %s", plat, source.handle, str(e)[:80])
+            if i < len(pending) - 1:
+                await asyncio.sleep(1)
 
     logger.info("auto qualify %s: %d qualified as models out of %d", plat, len(qualified_handles), len(pending))
 
     # 2. Scan newly qualified models to fetch their posts
+    # The scan itself uses the scraper pool (round-robin across all scrapers)
+    # so the load is distributed — but we keep per_source low to avoid rate limits
     if qualified_handles:
         logger.info("auto qualify %s: scanning %d new models for posts", plat, len(qualified_handles))
         if plat == "th":
@@ -216,7 +221,7 @@ async def _run_qualify(plat: str, period: int, batch_size: int = 25):
             await run_scan_th_background(
                 seeds=qualified_handles,
                 period=period,
-                per_source=20,
+                per_source=15,
                 explorer_following=0,
                 expansion=0,
             )
