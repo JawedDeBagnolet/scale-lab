@@ -1047,17 +1047,42 @@ def get_scan_status_th() -> dict | None:
 
 
 async def _build_th_scraper_pool(db):
-    """Load all available Threads scraper clients (uses IG scraper sessions)."""
-    from sqlalchemy import select as sa_select
-    from app.models.compte import Compte
+    """Load all available Threads scraper clients.
+
+    Priority:
+    1. Token files from /root/threads_tokens/ (Frida-extracted, real Threads bearers)
+    2. Comptes with plateforme == "th" and valid session_data
+
+    IMPORTANT: Threads bearer ≠ IG bearer. We MUST use dedicated Threads tokens,
+    NOT IG scraper sessions.
+    """
     from app.services.th_scraper import ThreadsScraperClient
 
-    # Threads uses the same session as IG, so we query IG scrapers
+    clients = []
+
+    # 1. Token files (primary source — Frida-extracted Threads bearers)
+    token_clients = ThreadsScraperClient.from_all_tokens()
+    for tc in token_clients:
+        # Attach proxy if Scrapigo is configured
+        from app.services.scrapigo import get_scrapigo_client
+        scrapigo = await get_scrapigo_client()
+        if scrapigo:
+            proxy = await scrapigo.get_proxy_for_account(
+                account_id=tc.ds_user_id, country="FR",
+            )
+            if proxy:
+                tc.proxy_url = proxy.url
+        clients.append({"scraper": tc, "handle": f"token:{tc.ds_user_id}"})
+
+    # 2. DB comptes with plateforme == "th" (future: mass-created Threads accounts)
+    from sqlalchemy import select as sa_select
+    from app.models.compte import Compte
+
     stmt = (
         sa_select(Compte)
         .where(
             Compte.is_scraper.is_(True),
-            Compte.plateforme == "ig",
+            Compte.plateforme == "th",
             Compte.status == "ok",
             Compte.session_data.isnot(None),
         )
@@ -1066,12 +1091,15 @@ async def _build_th_scraper_pool(db):
     result = await db.execute(stmt)
     comptes = result.scalars().all()
 
-    clients = []
+    # Avoid duplicates (same ds_user_id from token file and DB)
+    token_pks = {tc.ds_user_id for tc in token_clients}
     for compte in comptes:
+        sd = compte.session_data or {}
+        if sd.get("ds_user_id") in token_pks:
+            continue  # already loaded from token file
         client = ThreadsScraperClient.from_compte(compte)
         if not client:
             continue
-        # Attach proxy
         from app.services.scrapigo import get_scrapigo_client
         scrapigo = await get_scrapigo_client()
         if scrapigo:

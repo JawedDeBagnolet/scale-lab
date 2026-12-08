@@ -44,17 +44,27 @@ async def _run_refresh(plat: str, period: int):
 
     logger.info("auto refresh %s: scanning %d qualified accounts (period=%dd)", plat, len(handles), period)
 
-    from app.services.veille import run_scan
-
-    async with AsyncSessionLocal() as db:
-        result = await run_scan(
-            db,
+    if plat == "th":
+        from app.services.veille import run_scan_th_background, get_scan_status_th
+        await run_scan_th_background(
             seeds=handles,
             period=period,
-            per_source=12,
+            per_source=20,
             explorer_following=0,
             expansion=0,
         )
+        result = get_scan_status_th() or {}
+    else:
+        from app.services.veille import run_scan
+        async with AsyncSessionLocal() as db:
+            result = await run_scan(
+                db,
+                seeds=handles,
+                period=period,
+                per_source=12,
+                explorer_following=0,
+                expansion=0,
+            )
 
     logger.info(
         "auto refresh %s done: %d posts found, %d new, %d errors",
@@ -97,19 +107,30 @@ async def _run_discover(plat: str, period: int):
     seeds = handles[:10]
     logger.info("auto discover %s: exploring following of %d accounts (period=%dd)", plat, len(seeds), period)
 
-    from app.services.veille import run_scan
-
-    async with AsyncSessionLocal() as db:
-        result = await run_scan(
-            db,
+    if plat == "th":
+        from app.services.veille import run_scan_th_background, get_scan_status_th
+        await run_scan_th_background(
             seeds=seeds,
             period=period,
-            per_source=12,
+            per_source=20,
             explorer_following=20,
             expansion=1,
             sources_per_wave=10,
-            comptes_per_source=5,
         )
+        result = get_scan_status_th() or {}
+    else:
+        from app.services.veille import run_scan
+        async with AsyncSessionLocal() as db:
+            result = await run_scan(
+                db,
+                seeds=seeds,
+                period=period,
+                per_source=12,
+                explorer_following=20,
+                expansion=1,
+                sources_per_wave=10,
+                comptes_per_source=5,
+            )
 
     logger.info(
         "auto discover %s done: %d sources created, %d posts new, %d waves",
