@@ -15,6 +15,11 @@ ScaleTweak_LDFLAGS = -framework IOKit -framework SystemConfiguration
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 
+# Fix plist permissions — must be 644 so libinjector (running as mobile)
+# can read the filter plist. Theos defaults to 600 which blocks injection.
+after-ScaleTweak-stage::
+	chmod 644 $(THEOS_STAGING_DIR)/Library/MobileSubstrate/DynamicLibraries/ScaleTweak.plist
+
 SUBPROJECTS += scalectl
 SUBPROJECTS += scaleprefs
 include $(THEOS_MAKE_PATH)/aggregate.mk

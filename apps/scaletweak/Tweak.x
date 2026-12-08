@@ -390,10 +390,10 @@ static void *hook_dlopen(const char *path, int mode) {
 // --- SecItem* (keychain scoping) ---
 static BOOL isSharedKC(NSDictionary *q) {
     NSString *grp = q[(__bridge id)kSecAttrAccessGroup];
-    if (grp && ([grp containsString:@"facebook.family"] ||
-                [grp containsString:@"burbn.family"] ||
-                [grp containsString:@"platformFamily"] ||
-                [grp containsString:@".shared"]))
+    if (grp && ([grp isEqualToString:@"group.com.facebook.family"] ||
+                [grp isEqualToString:@"group.com.burbn.family"] ||
+                [grp isEqualToString:@"MH9GU9K5PX.platformFamily"] ||
+                [grp isEqualToString:@"MH9GU9K5PX.shared"]))
         return YES;
     NSString *svc = q[(__bridge id)kSecAttrService];
     if (svc && ([svc containsString:@"MachineID"] || [svc containsString:@"familydeviceid"]))
@@ -401,27 +401,9 @@ static BOOL isSharedKC(NSDictionary *q) {
     return NO;
 }
 
-// Normalize cross-app keychain access groups so IG (MH9GU9K5PX) and Threads (T84QZS65DQ)
-// always use the same canonical prefix. Without this, IG writes to MH9GU9K5PX.platformFamily
-// but Threads reads from T84QZS65DQ.platformFamily → keychain returns nothing.
-static NSString *normalizeAccessGroup(NSString *grp) {
-    if (!grp) return nil;
-    // Both Meta team IDs map to the IG prefix (the one IG writes to)
-    if ([grp containsString:@"platformFamily"]) return @"MH9GU9K5PX.platformFamily";
-    if ([grp hasSuffix:@".shared"] && ([grp containsString:@"MH9GU9K5PX"] || [grp containsString:@"T84QZS65DQ"]))
-        return @"MH9GU9K5PX.shared";
-    return grp;
-}
-
 static NSMutableDictionary *kcScope(NSDictionary *q) {
     if (!_containerUUID || !q) return [q mutableCopy];
     NSMutableDictionary *s = [q mutableCopy];
-    // Normalize access group so IG and Threads use the same keychain bucket
-    NSString *grp = s[(__bridge id)kSecAttrAccessGroup];
-    NSString *normGrp = normalizeAccessGroup(grp);
-    if (normGrp && ![normGrp isEqualToString:grp]) {
-        s[(__bridge id)kSecAttrAccessGroup] = normGrp;
-    }
     NSString *sv = s[(__bridge id)kSecAttrService];
     if (sv) s[(__bridge id)kSecAttrService] = [NSString stringWithFormat:@"_sc_%@_%@", _containerUUID, sv];
     NSString *a = s[(__bridge id)kSecAttrAccount];
@@ -438,19 +420,7 @@ static NSMutableDictionary *kcScope(NSDictionary *q) {
 static OSStatus (*orig_SecItemAdd)(CFDictionaryRef, CFTypeRef *);
 static OSStatus hook_SecItemAdd(CFDictionaryRef a, CFTypeRef *r) {
     if (!_containerUUID) return orig_SecItemAdd(a, r);
-    NSDictionary *raw = (__bridge NSDictionary *)a;
-    NSString *grp = raw[(__bridge id)kSecAttrAccessGroup];
-    if (grp && ([grp containsString:@"platformFamily"] || [grp containsString:@".shared"])) {
-        NSString *svc = raw[(__bridge id)kSecAttrService] ?: @"-";
-        NSString *acct = raw[(__bridge id)kSecAttrAccount] ?: @"-";
-        NSDictionary *scoped = kcScope(raw);
-        scaleLog([NSString stringWithFormat:@"[KC-SSO-WRITE] app=%@ grp=%@ svc=%@ acct=%@ → scoped_grp=%@ scoped_svc=%@ scoped_acct=%@",
-            _currentAppID, grp, svc, acct,
-            scoped[(__bridge id)kSecAttrAccessGroup] ?: @"-",
-            scoped[(__bridge id)kSecAttrService] ?: @"-",
-            scoped[(__bridge id)kSecAttrAccount] ?: @"-"]);
-    }
-    return orig_SecItemAdd((__bridge CFDictionaryRef)kcScope(raw), r);
+    return orig_SecItemAdd((__bridge CFDictionaryRef)kcScope((__bridge NSDictionary *)a), r);
 }
 
 static OSStatus (*orig_SecItemCopyMatching)(CFDictionaryRef, CFTypeRef *);
@@ -460,23 +430,15 @@ static OSStatus hook_SecItemCopyMatching(CFDictionaryRef q, CFTypeRef *r) {
         NSString *svc = (__bridge NSString *)CFDictionaryGetValue(q, kSecAttrService);
         NSString *acct = (__bridge NSString *)CFDictionaryGetValue(q, kSecAttrAccount);
         if (grp && ([grp containsString:@"platformFamily"] || [grp containsString:@".shared"])) {
-            NSDictionary *scoped = kcScope((__bridge NSDictionary *)q);
-            scaleLog([NSString stringWithFormat:@"[KC-SSO-READ] app=%@ grp=%@ svc=%@ acct=%@ → scoped_grp=%@ scoped_acct=%@",
-                _currentAppID, grp, svc?:@"-", acct?:@"-",
-                scoped[(__bridge id)kSecAttrAccessGroup] ?: @"-",
-                scoped[(__bridge id)kSecAttrAccount] ?: @"-"]);
+            static int sso_log = 0;
+            if (sso_log < 10) {
+                sso_log++;
+                scaleLog([NSString stringWithFormat:@"[KC-SSO-READ] grp=%@ svc=%@ acct=%@", grp, svc?:@"-", acct?:@"-"]);
+            }
         }
     }
     if (!_containerUUID) return orig_SecItemCopyMatching(q, r);
-    OSStatus st = orig_SecItemCopyMatching((__bridge CFDictionaryRef)kcScope((__bridge NSDictionary *)q), r);
-    // Log result for platformFamily reads
-    {
-        NSString *_grp = (__bridge NSString *)CFDictionaryGetValue(q, kSecAttrAccessGroup);
-        if (_grp && [_grp containsString:@"platformFamily"]) {
-            scaleLog([NSString stringWithFormat:@"[KC-SSO-RESULT] status=%d found=%@", (int)st, (st == 0 && r && *r) ? @"YES" : @"NO"]);
-        }
-    }
-    return st;
+    return orig_SecItemCopyMatching((__bridge CFDictionaryRef)kcScope((__bridge NSDictionary *)q), r);
 }
 
 static OSStatus (*orig_SecItemUpdate)(CFDictionaryRef, CFDictionaryRef);
