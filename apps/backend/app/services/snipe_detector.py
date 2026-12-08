@@ -310,19 +310,22 @@ async def _send_snipe_alert(pool, username: str, post: dict, score: float, ratio
     from app.services.telegram import TG_API
     import httpx
 
-    # Snipe bot is separate from the briefs bot (which is for models)
-    # Read from env or fallback to config
+    # Snipe bot (ElSnipeBot) is separate from the briefs bot (ScaleCrewBot)
+    # Read SNIPE_BOT_TOKEN from .env (Pydantic ignores extras, systemd doesn't load .env)
     import os
     bot_token = os.environ.get("SNIPE_BOT_TOKEN", "")
     alert_chat_id = os.environ.get("SNIPE_CHAT_ID", "")
-    if not bot_token or not alert_chat_id:
-        # Fallback: read from workspace_settings
-        from app.db import AsyncSessionLocal
-        from app.models.settings import WorkspaceSettings
-        async with AsyncSessionLocal() as db:
-            ws = await db.get(WorkspaceSettings, 1)
-        bot_token = bot_token or (ws.tg_bot_token if ws else None)
-        alert_chat_id = alert_chat_id or (ws.tg_chat_id if ws else None)
+    if not bot_token:
+        try:
+            env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), ".env")
+            for line in open(env_path):
+                line = line.strip()
+                if line.startswith("SNIPE_BOT_TOKEN="):
+                    bot_token = line.split("=", 1)[1]
+                elif line.startswith("SNIPE_CHAT_ID="):
+                    alert_chat_id = line.split("=", 1)[1]
+        except Exception:
+            pass
     if not bot_token or not alert_chat_id:
         logger.info("snipe: telegram alert skipped (no SNIPE_BOT_TOKEN or SNIPE_CHAT_ID)")
         return
