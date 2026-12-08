@@ -115,7 +115,9 @@ class ThreadsScraperClient:
             ig_did=data.get("device_id", ""),
             mid=data.get("mid", ""),
             sessionid=sessionid,
-            proxy_url=data.get("proxy"),
+            # Don't use hardcoded proxies from token files — they expire.
+            # Scrapigo proxy is attached by the caller (_build_th_scraper_pool).
+            proxy_url=None,
         )
         return client
 
