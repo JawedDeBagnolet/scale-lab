@@ -169,7 +169,7 @@ async def _run_discover(plat: str, period: int):
             pass
 
 
-async def _run_qualify(plat: str, period: int):
+async def _run_qualify(plat: str, period: int, batch_size: int = 25):
     """Qualify pending sources and scan newly qualified models for their posts."""
     from app.services.qualify import qualify_pending
 
@@ -184,7 +184,7 @@ async def _run_qualify(plat: str, period: int):
                 | (VeilleSource.qualification_status.is_(None)),
             )
             .order_by(VeilleSource.created_at.asc())
-            .limit(30)
+            .limit(batch_size)
         )
         result = await db.execute(q)
         pending = result.scalars().all()
@@ -289,9 +289,10 @@ async def check_and_run():
                 logger.error("auto discover %s failed: %s", plat, str(e)[:200])
 
         if today in qualify_days:
-            logger.info("auto: today is qualify day for %s (day %d)", plat, today)
+            qualify_batch = plat_cfg.get("qualify_batch", 25)
+            logger.info("auto: today is qualify day for %s (day %d, batch=%d)", plat, today, qualify_batch)
             try:
-                await _run_qualify(plat, period)
+                await _run_qualify(plat, period, batch_size=qualify_batch)
             except Exception as e:
                 logger.error("auto qualify %s failed: %s", plat, str(e)[:200])
 
