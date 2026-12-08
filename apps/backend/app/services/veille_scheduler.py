@@ -47,28 +47,21 @@ async def _run_refresh(plat: str, period: int):
     if plat == "th":
         from app.services.veille import run_scan_th_background, get_scan_status_th
         await run_scan_th_background(
-            seeds=handles,
-            period=period,
-            per_source=20,
-            explorer_following=0,
-            expansion=0,
+            seeds=handles, period=period, per_source=20,
+            explorer_following=0, expansion=0,
         )
         result = get_scan_status_th() or {}
     else:
-        from app.services.veille import run_scan
-        async with AsyncSessionLocal() as db:
-            result = await run_scan(
-                db,
-                seeds=handles,
-                period=period,
-                per_source=12,
-                explorer_following=0,
-                expansion=0,
-            )
+        from app.services.veille import run_scan_background, get_scan_status
+        await run_scan_background(
+            seeds=handles, period=period, per_source=12,
+            explorer_following=0, expansion=0,
+        )
+        result = get_scan_status() or {}
 
     logger.info(
         "auto refresh %s done: %d posts found, %d new, %d errors",
-        plat, result["posts_found"], result["posts_new"], len(result.get("errors", [])),
+        plat, result.get("posts_found", 0), result.get("posts_new", 0), len(result.get("errors", [])),
     )
 
     # Log the event
@@ -119,22 +112,17 @@ async def _run_discover(plat: str, period: int):
         )
         result = get_scan_status_th() or {}
     else:
-        from app.services.veille import run_scan
-        async with AsyncSessionLocal() as db:
-            result = await run_scan(
-                db,
-                seeds=seeds,
-                period=period,
-                per_source=12,
-                explorer_following=20,
-                expansion=1,
-                sources_per_wave=10,
-                comptes_per_source=5,
-            )
+        from app.services.veille import run_scan_background, get_scan_status
+        await run_scan_background(
+            seeds=seeds, period=period, per_source=12,
+            explorer_following=20, expansion=1,
+            sources_per_wave=10, comptes_per_source=5,
+        )
+        result = get_scan_status() or {}
 
     logger.info(
         "auto discover %s done: %d sources created, %d posts new, %d waves",
-        plat, result["sources_created"], result["posts_new"], result.get("waves_completed", 0),
+        plat, result.get("sources_created", 0), result.get("posts_new", 0), result.get("wave", 0),
     )
 
     # Qualify newly discovered accounts
@@ -226,16 +214,11 @@ async def _run_qualify(plat: str, period: int, batch_size: int = 25):
                 expansion=0,
             )
         else:
-            from app.services.veille import run_scan
-            async with AsyncSessionLocal() as db:
-                await run_scan(
-                    db,
-                    seeds=qualified_handles,
-                    period=period,
-                    per_source=12,
-                    explorer_following=0,
-                    expansion=0,
-                )
+            from app.services.veille import run_scan_background
+            await run_scan_background(
+                seeds=qualified_handles, period=period, per_source=12,
+                explorer_following=0, expansion=0,
+            )
 
     # Log
     async with AsyncSessionLocal() as db:
