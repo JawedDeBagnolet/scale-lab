@@ -169,6 +169,91 @@ async def _run_discover(plat: str, period: int):
             pass
 
 
+async def _run_qualify(plat: str, period: int):
+    """Qualify pending sources and scan newly qualified models for their posts."""
+    from app.services.qualify import qualify_pending
+
+    # 1. Qualify pending accounts for this platform
+    async with AsyncSessionLocal() as db:
+        q = (
+            select(VeilleSource)
+            .where(
+                VeilleSource.plateforme == plat,
+                VeilleSource.active == True,
+                (VeilleSource.qualification_status == "pending")
+                | (VeilleSource.qualification_status.is_(None)),
+            )
+            .order_by(VeilleSource.created_at.asc())
+            .limit(30)
+        )
+        result = await db.execute(q)
+        pending = result.scalars().all()
+
+    if not pending:
+        logger.info("auto qualify %s: no pending accounts, skipping", plat)
+        return
+
+    logger.info("auto qualify %s: qualifying %d pending accounts", plat, len(pending))
+
+    qualified_handles = []
+    async with AsyncSessionLocal() as db:
+        from app.services.qualify import qualify_account
+        for source in pending:
+            try:
+                r = await qualify_account(db, source.id)
+                if r.get("is_model"):
+                    qualified_handles.append(source.handle)
+            except Exception as e:
+                logger.warning("auto qualify %s: @%s failed: %s", plat, source.handle, str(e)[:80])
+
+    logger.info("auto qualify %s: %d qualified as models out of %d", plat, len(qualified_handles), len(pending))
+
+    # 2. Scan newly qualified models to fetch their posts
+    if qualified_handles:
+        logger.info("auto qualify %s: scanning %d new models for posts", plat, len(qualified_handles))
+        if plat == "th":
+            from app.services.veille import run_scan_th_background
+            await run_scan_th_background(
+                seeds=qualified_handles,
+                period=period,
+                per_source=20,
+                explorer_following=0,
+                expansion=0,
+            )
+        else:
+            from app.services.veille import run_scan
+            async with AsyncSessionLocal() as db:
+                await run_scan(
+                    db,
+                    seeds=qualified_handles,
+                    period=period,
+                    per_source=12,
+                    explorer_following=0,
+                    expansion=0,
+                )
+
+    # Log
+    async with AsyncSessionLocal() as db:
+        try:
+            from app.models.log import Event
+            db.add(Event(
+                module="veille",
+                event_type="veille.scan",
+                level="info",
+                message=f"Auto qualify {plat}: {len(pending)} checked, {len(qualified_handles)} models scanned",
+                meta={
+                    "kind": "qualify",
+                    "plat": plat,
+                    "checked": len(pending),
+                    "qualified": len(qualified_handles),
+                    "handles": qualified_handles[:10],
+                },
+            ))
+            await db.commit()
+        except Exception:
+            pass
+
+
 async def check_and_run():
     """Check today's day of week against config and run appropriate scans."""
     now = datetime.now(timezone.utc)
@@ -187,6 +272,7 @@ async def check_and_run():
         period = plat_cfg.get("period", 7)
         refresh_days = plat_cfg.get("refresh", [])
         discover_days = plat_cfg.get("discover", [])
+        qualify_days = plat_cfg.get("qualify", [])
 
         if today in refresh_days:
             logger.info("auto: today is refresh day for %s (day %d)", plat, today)
@@ -201,6 +287,13 @@ async def check_and_run():
                 await _run_discover(plat, period)
             except Exception as e:
                 logger.error("auto discover %s failed: %s", plat, str(e)[:200])
+
+        if today in qualify_days:
+            logger.info("auto: today is qualify day for %s (day %d)", plat, today)
+            try:
+                await _run_qualify(plat, period)
+            except Exception as e:
+                logger.error("auto qualify %s failed: %s", plat, str(e)[:200])
 
 
 async def scheduler_loop():
