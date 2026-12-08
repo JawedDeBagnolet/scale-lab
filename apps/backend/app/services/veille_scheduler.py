@@ -303,8 +303,38 @@ async def check_and_run():
 
 
 async def scheduler_loop():
-    """Background task: check once per day at 4am UTC."""
+    """Background task: check once per day at 4am UTC.
+
+    On startup, if it's past 4am and no scan ran today, run immediately.
+    Then sleep until tomorrow 4am.
+    """
     logger.info("veille scheduler started")
+
+    # Check if we missed today's run (e.g. after a restart past 4am)
+    try:
+        now = datetime.now(timezone.utc)
+        if now.hour >= 4:
+            # Check if any scan ran today
+            async with AsyncSessionLocal() as db:
+                from app.models.log import Event
+                today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+                q = select(Event).where(
+                    Event.module == "veille",
+                    Event.event_type == "veille.scan",
+                    Event.timestamp >= today_start,
+                    Event.meta["kind"].astext.in_(["refresh", "discover", "qualify"]),
+                ).limit(1)
+                result = await db.execute(q)
+                ran_today = result.scalar_one_or_none()
+
+            if not ran_today:
+                logger.info("veille scheduler: missed today's run, executing now")
+                await check_and_run()
+            else:
+                logger.info("veille scheduler: today's run already done, skipping")
+    except Exception as e:
+        logger.error("veille scheduler startup check: %s", str(e)[:200])
+
     while True:
         now = datetime.now(timezone.utc)
         # Next run at 4:00 UTC
