@@ -83,6 +83,10 @@ class ThreadsScraperClient:
             logger.warning("th_scraper: failed to read token file %s: %s", path, e)
             return None
 
+        if not isinstance(data, dict):
+            logger.warning("th_scraper: token file %s is not a dict (got %s), skipping", path, type(data).__name__)
+            return None
+
         bearer = data.get("bearer", "")
         if not bearer:
             logger.warning("th_scraper: no bearer in token file %s", path)
