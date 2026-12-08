@@ -194,12 +194,55 @@ app.post('/api/upload/media', async (c) => {
   return c.json({ key, url, content_type: ct, size: file.size })
 })
 
+// ── Servir les medias veille depuis le VPS ────────────────────────
+// GET /media/thumbs/*  —  proxy vers backend (thumbnails + PP stockés sur le VPS)
+// Pas d'auth — les <img src="..."> ne peuvent pas envoyer de Bearer
+app.get('/media/thumbs/*', async (c) => {
+  const url = new URL(c.req.url)
+  const target = `${c.env.API_BASE}${url.pathname}`
+
+  try {
+    const resp = await fetch(target, {
+      headers: { 'X-Scale-Token': c.env.API_SECRET },
+    })
+    if (!resp.ok) return c.json({ error: 'not found' }, 404)
+
+    const headers = new Headers()
+    headers.set('Content-Type', resp.headers.get('Content-Type') || 'image/jpeg')
+    headers.set('Cache-Control', 'public, max-age=86400')
+
+    return new Response(resp.body, { headers })
+  } catch {
+    return c.json({ error: 'backend unreachable' }, 502)
+  }
+})
+
+// GET /media/videos/*  —  proxy vers backend (videos veille sur VPS)
+app.get('/media/videos/*', async (c) => {
+  const url = new URL(c.req.url)
+  const target = `${c.env.API_BASE}${url.pathname}`
+
+  try {
+    const resp = await fetch(target, {
+      headers: { 'X-Scale-Token': c.env.API_SECRET },
+    })
+    if (!resp.ok) return c.json({ error: 'not found' }, 404)
+
+    const headers = new Headers()
+    headers.set('Content-Type', resp.headers.get('Content-Type') || 'video/mp4')
+    headers.set('Cache-Control', 'public, max-age=86400')
+
+    return new Response(resp.body, { headers })
+  } catch {
+    return c.json({ error: 'backend unreachable' }, 502)
+  }
+})
+
 // ── Servir les medias depuis R2 ───────────────────────────────────
 // GET /media/*  —  auth via Bearer token OU referer depuis scalelab.win
 app.get('/media/*', async (c) => {
   // Les URLs media sont semi-publiques (UUID aleatoire dans le path = unguessable)
   // Pas d auth requise — les <img src="..."> ne peuvent pas envoyer de Bearer
-  }
 
   const key = c.req.path.replace('/media/', '')
   if (!key) return c.json({ error: 'missing key' }, 400)
