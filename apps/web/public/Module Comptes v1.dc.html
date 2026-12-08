@@ -1498,24 +1498,8 @@ class Component extends DCLogic {
       const country = (d.market === 'FR' ? 'france' : d.market === 'US' ? 'usa' : d.market === 'UK' ? 'england' : d.market === 'ES' ? 'spain' : d.market === 'DE' ? 'germany' : 'france').toLowerCase();
       const genPw = () => { const c = 'abcdefghijkmnpqrstuvwxyz'; const C = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; const n = '23456789'; const sp = '!@#$%'; let pw = C[Math.random()*C.length|0] + c[Math.random()*c.length|0] + n[Math.random()*n.length|0] + sp[Math.random()*sp.length|0]; for (let i = 0; i < 8; i++) { const a = c+C+n; pw += a[Math.random()*a.length|0]; } return pw.split('').sort(() => Math.random()-.5).join(''); };
       const accounts = names.map(u => ({ username: u, password: genPw(), device_id: pickIph() || null, persona_id: d.persona || null }));
-      try {
-        const res = await SD4.apiAsync('POST', '/comptes/mass-create', {
-          accounts,
-          platform: d.platform,
-          country,
-          create_threads: !!s.massCreateThreads,
-          warmup_after: !!s.massWarmup,
-          delay_between: 30
-        });
-        const jobId = res && res.job_id;
-        if (jobId) {
-          this.toastMsg(names.length + ' comptes en file de création · job ' + jobId);
-          this.setState({ massJobId: jobId });
-          this._pollMassJob(jobId);
-        } else {
-          this.toastMsg('Erreur: pas de job_id retourné');
-        }
-      } catch(e) { this.toastMsg('Erreur: ' + (e.message || e)); return; }
+      const self = this;
+      SD4.apiAsync('POST', '/comptes/mass-create', { accounts, platform: d.platform, country, create_threads: !!s.massCreateThreads, warmup_after: !!s.massWarmup, delay_between: 30 }).then(function(res) { var jobId = res && res.job_id; if (jobId) { self.toastMsg(names.length + ' comptes en file de création · job ' + jobId); self.setState({ massJobId: jobId }); self._pollMassJob(jobId); } else { self.toastMsg('Erreur: pas de job_id retourné'); } }).catch(function(e) { self.toastMsg('Erreur: ' + (e.message || e)); });
       this.setState({ view: 'list', draft: null, modal: false, fmenu: null });
       return;
     }
