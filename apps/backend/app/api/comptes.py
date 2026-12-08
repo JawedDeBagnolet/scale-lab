@@ -339,14 +339,13 @@ async def mass_create_status(job_id: str):
 
 @router.get("/sms-balance")
 async def get_sms_balance():
-    """Get SMS provider balance."""
+    """Get SMS provider balances (Hero-SMS + DiddySMS)."""
     try:
-        from app.services.sms_provider import SMSProvider
-        async with SMSProvider() as sms:
-            balance = await sms.get_balance()
-            return {"provider": sms.provider, "balance": balance}
+        from app.services.sms_provider import get_all_balances
+        providers = await get_all_balances()
+        return {"providers": providers}
     except Exception as e:
-        return {"provider": "unknown", "balance": 0, "error": str(e)[:200]}
+        return {"providers": [], "error": str(e)[:200]}
 
 
 # ── Profile live (via scraper API) ─────────────────────────────────────
