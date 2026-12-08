@@ -41,6 +41,8 @@ async def lifespan(app: FastAPI):
     import asyncio
     from app.services.veille_scheduler import scheduler_loop
     asyncio.create_task(scheduler_loop())
+    from app.services.snipe_detector import snipe_scheduler_loop
+    asyncio.create_task(snipe_scheduler_loop())
     yield
     await usb_monitor.stop()
     await execution_engine.stop()

@@ -120,20 +120,68 @@ class Fusion(Base):
     )
 
 
+class SnipePool(Base):
+    """A pool of target accounts monitored for high-performing posts.
+
+    Detection rules:
+    - likes_threshold: multiplier vs account average (e.g. 2.0 = 2x avg)
+    - replies_ratio_min: min replies/likes ratio (e.g. 0.15 = 15%)
+    - check_delay_hours: how often to scrape targets (e.g. 6)
+    - sample_size: number of recent posts to compute average (e.g. 20)
+
+    Matching posts are added to the Snipe table (validation queue).
+    """
+    __tablename__ = "snipe_pools"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    name: Mapped[str] = mapped_column(String(200))
+    plateforme: Mapped[str] = mapped_column(String(10))  # th, x
+    status: Mapped[str] = mapped_column(String(20), default="active")  # active, paused
+    # Target accounts — list of usernames
+    targets: Mapped[list] = mapped_column(JSONB, default=list)
+    # Detection rules
+    likes_threshold: Mapped[float] = mapped_column(Float, default=2.0)
+    replies_ratio_min: Mapped[float] = mapped_column(Float, default=0.15)
+    check_delay_hours: Mapped[int] = mapped_column(Integer, default=6)
+    sample_size: Mapped[int] = mapped_column(Integer, default=20)
+    # Dedup: set of media_pk already processed (avoids re-detecting same post)
+    seen_pks: Mapped[list] = mapped_column(JSONB, default=list)
+    # Tracking
+    last_checked: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_hits: Mapped[int] = mapped_column(Integer, default=0)  # hits on last run
+    total_hits: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+    )
+
+
 class Snipe(Base):
+    """A detected post that matched a pool's rules — waiting for validation."""
     __tablename__ = "snipes"
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
+    pool_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
     inspiration_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), index=True)
     target_persona_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    # Detection context
+    score: Mapped[float | None] = mapped_column(Float)  # likes / avg_likes
+    avg_likes: Mapped[int | None] = mapped_column(Integer)  # account avg at detection time
+    replies_ratio: Mapped[float | None] = mapped_column(Float)  # replies / likes at detection
     priority: Mapped[str] = mapped_column(
         String(10), default="medium"
     )  # low, medium, high
     status: Mapped[str] = mapped_column(
         String(20), default="pending"
-    )  # pending, in_progress, done, cancelled
+    )  # pending, approved, dismissed
     due_date: Mapped[datetime | None] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)

@@ -137,11 +137,56 @@ class FusionOut(FusionBase):
     model_config = {"from_attributes": True}
 
 
+# --- SnipePool --------------------------------------------------------------
+
+class SnipePoolCreate(BaseModel):
+    name: str
+    plateforme: str = "th"
+    status: str = "active"
+    targets: list[str] = []
+    likes_threshold: float = 2.0
+    replies_ratio_min: float = 0.15
+    check_delay_hours: int = 6
+    sample_size: int = 20
+
+
+class SnipePoolUpdate(BaseModel):
+    name: str | None = None
+    status: str | None = None
+    targets: list[str] | None = None
+    likes_threshold: float | None = None
+    replies_ratio_min: float | None = None
+    check_delay_hours: int | None = None
+    sample_size: int | None = None
+
+
+class SnipePoolOut(BaseModel):
+    id: UUID
+    name: str
+    plateforme: str
+    status: str
+    targets: list[str]
+    likes_threshold: float
+    replies_ratio_min: float
+    check_delay_hours: int
+    sample_size: int
+    last_checked: datetime | None = None
+    last_hits: int = 0
+    total_hits: int = 0
+    created_at: datetime
+    updated_at: datetime
+    model_config = {"from_attributes": True}
+
+
 # --- Snipe ------------------------------------------------------------------
 
 class SnipeBase(BaseModel):
     inspiration_id: UUID
+    pool_id: UUID | None = None
     target_persona_id: UUID | None = None
+    score: float | None = None
+    avg_likes: int | None = None
+    replies_ratio: float | None = None
     priority: str = "medium"
     status: str = "pending"
     due_date: date | None = None

@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
-from app.models.veille import AlbumItem, Favorite, Fusion, Inspiration, VeilleSource
+from app.models.veille import AlbumItem, Favorite, Fusion, Inspiration, SnipePool, VeilleSource
 
 logger = logging.getLogger("veille.api")
 from app.schemas.veille import (
@@ -28,6 +28,9 @@ from app.schemas.veille import (
     SnipeCreate,
     SnipeOut,
     SnipeUpdate,
+    SnipePoolCreate,
+    SnipePoolOut,
+    SnipePoolUpdate,
     VeilleOverview,
     VeilleSourceCreate,
     VeilleSourceOut,
@@ -514,6 +517,74 @@ async def delete_fusion(fusion_id: UUID, db: AsyncSession = Depends(get_db)):
     if not fusion:
         raise HTTPException(404, "fusion not found")
     await service.delete_fusion(db, fusion)
+
+
+# --- Snipe Pools ------------------------------------------------------------
+
+@router.get("/pools", response_model=list[SnipePoolOut])
+async def list_pools(
+    plateforme: str | None = Query(None),
+    db: AsyncSession = Depends(get_db),
+):
+    q = select(SnipePool).order_by(SnipePool.created_at.desc())
+    if plateforme:
+        q = q.where(SnipePool.plateforme == plateforme)
+    result = await db.execute(q)
+    return result.scalars().all()
+
+
+@router.post("/pools", response_model=SnipePoolOut, status_code=201)
+async def create_pool(data: SnipePoolCreate, db: AsyncSession = Depends(get_db)):
+    pool = SnipePool(**data.model_dump())
+    db.add(pool)
+    await db.commit()
+    await db.refresh(pool)
+    return pool
+
+
+@router.get("/pools/{pool_id}", response_model=SnipePoolOut)
+async def get_pool(pool_id: UUID, db: AsyncSession = Depends(get_db)):
+    pool = await db.get(SnipePool, pool_id)
+    if not pool:
+        raise HTTPException(404, "pool not found")
+    return pool
+
+
+@router.patch("/pools/{pool_id}", response_model=SnipePoolOut)
+async def update_pool(pool_id: UUID, data: SnipePoolUpdate, db: AsyncSession = Depends(get_db)):
+    pool = await db.get(SnipePool, pool_id)
+    if not pool:
+        raise HTTPException(404, "pool not found")
+    updates = data.model_dump(exclude_unset=True)
+    for k, v in updates.items():
+        setattr(pool, k, v)
+        if k in ("targets", "seen_pks"):
+            from sqlalchemy.orm.attributes import flag_modified
+            flag_modified(pool, k)
+    await db.commit()
+    await db.refresh(pool)
+    return pool
+
+
+@router.delete("/pools/{pool_id}", status_code=204)
+async def delete_pool(pool_id: UUID, db: AsyncSession = Depends(get_db)):
+    pool = await db.get(SnipePool, pool_id)
+    if not pool:
+        raise HTTPException(404, "pool not found")
+    await db.delete(pool)
+    await db.commit()
+
+
+@router.post("/pools/{pool_id}/run")
+async def run_pool_now(pool_id: UUID, db: AsyncSession = Depends(get_db)):
+    """Manually trigger a snipe detection run for this pool."""
+    import asyncio
+    pool = await db.get(SnipePool, pool_id)
+    if not pool:
+        raise HTTPException(404, "pool not found")
+    from app.services.snipe_detector import run_pool_detection
+    asyncio.ensure_future(run_pool_detection(str(pool_id)))
+    return {"status": "started", "pool": pool.name}
 
 
 # --- Snipes -----------------------------------------------------------------
