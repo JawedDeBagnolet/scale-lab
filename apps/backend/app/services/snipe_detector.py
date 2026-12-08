@@ -126,8 +126,14 @@ async def _check_target(
         logger.info("snipe: @%s — no posts", username)
         return 0
 
-    # Compute average likes from sample
-    likes_values = [p.get("like_count", 0) or 0 for p in posts]
+    # Compute average likes from sample (exclude pinned posts from avg)
+    likes_values = [
+        p.get("like_count", 0) or 0 for p in posts
+        if not p.get("is_pinned") and not (p.get("text_post_app_info") or {}).get("is_pinned")
+        and not p.get("should_show_pinned_badge")
+    ]
+    if not likes_values:
+        likes_values = [p.get("like_count", 0) or 0 for p in posts]  # fallback if all pinned
     avg_likes = max(1, sum(likes_values) // len(likes_values))
 
     logger.info("snipe: @%s — %d posts, avg likes=%d", username, len(posts), avg_likes)
@@ -145,6 +151,10 @@ async def _check_target(
 
         # Skip replies (we want original posts only)
         if tpai.get("is_reply"):
+            continue
+
+        # Skip pinned posts (inflated stats, not organic performance)
+        if post.get("is_pinned") or tpai.get("is_pinned") or post.get("should_show_pinned_badge"):
             continue
 
         # Rule 1: likes >= avg × threshold
@@ -166,6 +176,17 @@ async def _check_target(
 
         # Create or get inspiration
         inspiration = await _ensure_inspiration(db, source, post, pool.plateforme)
+
+        # Check if snipe already exists for this inspiration (avoid duplicates)
+        existing_snipe = (await db.execute(
+            select(Snipe).where(
+                Snipe.inspiration_id == inspiration.id,
+                Snipe.pool_id == pool.id,
+            )
+        )).scalar_one_or_none()
+        if existing_snipe:
+            seen_set.add(pk)
+            continue
 
         # Create snipe entry (validation queue)
         snipe = Snipe(

@@ -1226,6 +1226,10 @@ async def _process_items_th(db, source, posts: list[dict], cutoff: int, stats: d
         if tpai.get("is_reply"):
             continue
 
+        # Skip pinned posts (inflated stats, not organic performance)
+        if post.get("is_pinned") or tpai.get("is_pinned") or post.get("should_show_pinned_badge"):
+            continue
+
         if pk in existing_pks:
             # Update stats for existing post
             upd_q = select(Inspiration).where(Inspiration.media_pk == pk)
