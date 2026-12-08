@@ -1149,6 +1149,33 @@ class Component extends DCLogic {
   }
 
   _loadScrapers() { const SD = window.SCALE_DATA; if (!SD) return; SD.apiAsync('GET', '/scraper-accounts/').then(list => this.setState({ scraperAccounts: list || [] })).catch(() => {}); }
+  _pollMassJob(jobId) {
+    const SD = window.SCALE_DATA; if (!SD) return;
+    const poll = () => {
+      SD.apiAsync('GET', '/comptes/mass-create/' + jobId).then(job => {
+        if (!job) return;
+        this.setState({ massJob: job });
+        if (job.status === 'running') {
+          const cur = job.current;
+          const prog = job.completed + job.failed;
+          const pct = Math.round(prog / job.total * 100);
+          this.toastMsg('Création ' + pct + '% — ' + (cur ? '@' + cur.username + ' (' + cur.step + ')' : 'en cours...'));
+          setTimeout(poll, 5000);
+        } else {
+          this.toastMsg('Création terminée : ' + job.completed + '/' + job.total + ' réussis' + (job.failed ? ' · ' + job.failed + ' échecs' : ''));
+          this._loadScrapers();
+          SD.apiAsync('GET', '/comptes').then(list => { if (list) { const mapped = list.map(c => SD.x.compte(c)); this.setState({ accounts: mapped }); } }).catch(() => {});
+        }
+      }).catch(() => {});
+    };
+    setTimeout(poll, 3000);
+  }
+  _loadSmsBalance() {
+    const SD = window.SCALE_DATA; if (!SD) return;
+    SD.apiAsync('GET', '/comptes/sms-balance').then(r => {
+      if (r && typeof r.balance === 'number') this.setState({ smsBalance: r.balance, smsProvider: r.provider });
+    }).catch(() => {});
+  }
   _fmtBytes(b) { if (!b) return '0 o'; const u = ['o','Ko','Mo','Go','To']; const i = Math.min(4, Math.floor(Math.log(b)/Math.log(1024))); return (b/Math.pow(1024,i)).toFixed(i>=3?2:0).replace('.',',') + ' ' + u[i]; }
   fmt(n) { return Number(n).toLocaleString('fr-FR'); }
   ini(u) { const parts = String(u || '').replace(/^@/, '').split(/[._]/).filter(Boolean); if (!parts.length) return '·'; const a = parts[0][0] || ''; const b = parts[1] ? parts[1][0] : (parts[0][1] || ''); return (a + b).toUpperCase(); }
@@ -1206,7 +1233,7 @@ class Component extends DCLogic {
   }
   stopDrift() { const d = this._drift; if (!d) return; cancelAnimationFrame(d.raf); d.blobs.forEach(b => b.el.remove()); d.dots.remove(); this._drift = null; }
   applyFont() { const m = { Manrope: "'Manrope'", Geist: "'Geist'", 'Instrument Sans': "'Instrument Sans'", Onest: "'Onest'" }; const v = m['Manrope'] || "'Manrope'"; if (this._font !== v) { this._font = v; document.documentElement.style.setProperty('--app-font', v); } }
-  componentDidMount() { this.applyFont(); this.syncFx(); this._loadScrapers(); this._hash = () => { const H = new URLSearchParams((location.hash || '').replace(/^#/, '')); const ht = H.get('type'); if (ht && ['all','posting','scraping'].indexOf(ht) >= 0 && ht !== this.state.type) this.setState({ type: ht, status: 'all', market: 'all', persona: 'all', scraperCountry: 'all' }); const acc = (H.get('acc') || '').replace(/^@/, ''); const per = H.get('persona'); if (acc) { const a = this.state.accounts.find(x => x.username === acc); if (a) return this.open(a); this.setState({ q: acc }); } else if (per) this.setState({ view: 'list', persona: per }); }; setTimeout(this._hash, 0); window.addEventListener('hashchange', this._hash); }
+  componentDidMount() { this.applyFont(); this.syncFx(); this._loadScrapers(); this._loadSmsBalance(); this._hash = () => { const H = new URLSearchParams((location.hash || '').replace(/^#/, '')); const ht = H.get('type'); if (ht && ['all','posting','scraping'].indexOf(ht) >= 0 && ht !== this.state.type) this.setState({ type: ht, status: 'all', market: 'all', persona: 'all', scraperCountry: 'all' }); const acc = (H.get('acc') || '').replace(/^@/, ''); const per = H.get('persona'); if (acc) { const a = this.state.accounts.find(x => x.username === acc); if (a) return this.open(a); this.setState({ q: acc }); } else if (per) this.setState({ view: 'list', persona: per }); }; setTimeout(this._hash, 0); window.addEventListener('hashchange', this._hash); }
   componentDidUpdate() { this.applyFont(); this.syncFx(); }
 
   mkDraft(a) {
@@ -1456,8 +1483,35 @@ class Component extends DCLogic {
       this.setState({ view: 'list', draft: null, modal: false, fmenu: null });
       return;
     } else {
-      if (this._lowBal) { this.toastMsg(this._lowBal); return; }
-      list = this.genNames().map((u, i) => mk(u, i));
+      // Création en masse via backend
+      const SD = window.SCALE_DATA;
+      if (!SD || !SD._live) { this.toastMsg('Pas de connexion API'); return; }
+      const names = this.genNames();
+      if (!names.length) { this.toastMsg('Aucun username généré'); return; }
+      const selOffer = this._selOffer;
+      const country = (d.market === 'FR' ? 'france' : d.market === 'US' ? 'usa' : d.market === 'UK' ? 'england' : d.market === 'ES' ? 'spain' : d.market === 'DE' ? 'germany' : 'france').toLowerCase();
+      const genPw = () => { const c = 'abcdefghijkmnpqrstuvwxyz'; const C = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; const n = '23456789'; const s = '!@#$%'; let pw = C[Math.random()*C.length|0] + c[Math.random()*c.length|0] + n[Math.random()*n.length|0] + s[Math.random()*s.length|0]; for (let i = 0; i < 8; i++) { const a = c+C+n; pw += a[Math.random()*a.length|0]; } return pw.split('').sort(() => Math.random()-.5).join(''); };
+      const accounts = names.map(u => ({ username: u, password: genPw(), device_id: pickIph() || null, persona_id: d.persona || null }));
+      try {
+        const res = await SD.apiAsync('POST', '/comptes/mass-create', {
+          accounts,
+          platform: d.platform,
+          country,
+          create_threads: !!s.massCreateThreads,
+          warmup_after: !!s.massWarmup,
+          delay_between: 30
+        });
+        const jobId = res && res.job_id;
+        if (jobId) {
+          this.toastMsg(names.length + ' comptes en file de création · job ' + jobId);
+          this.setState({ massJobId: jobId });
+          this._pollMassJob(jobId);
+        } else {
+          this.toastMsg('Erreur: pas de job_id retourné');
+        }
+      } catch(e) { this.toastMsg('Erreur: ' + (e.message || e)); return; }
+      this.setState({ view: 'list', draft: null, modal: false, fmenu: null });
+      return;
     }
     const SD = window.SCALE_DATA;
     if (SD && SD._live) { list.forEach(a => { const creds = a._pw ? { password: a._pw, ...(a._2fa ? { two_fa: a._2fa.replace(/\s/g, '') } : {}) } : null; const res = SD.apiPost('/comptes', { handle: a.username, plateforme: a.platform, persona_id: a.persona || null, workflow: a.workflow || 'Onboarding', status: 'ok', device_id: a.device || null, env: a.env || null, ...(creds ? { creds_encrypted: creds } : {}) }); if (res && res.id) { a.id = res.id; const mapped = SD.x.compte(res); SD.accounts.unshift(mapped); } }); }
@@ -1693,8 +1747,8 @@ class Component extends DCLogic {
     const vChan = s.vChan || 'sms';
     const vProv = vChan === 'email' ? 'hero' : (s.vProv || 'hero');
     const provDefs = [
-      { k: 'hero', name: 'Hero-SMS', ini: 'HS', c: '#8b7cf6', bal: 42.8, sub: vChan === 'email' ? 'E-mails vérifiés · fournisseur principal' : 'SMS · e-mail · large stock', tag: vChan === 'email' ? 'E-mail' : '' },
-      { k: 'diddy', name: 'DiddySMS', ini: 'DS', c: '#38bdf8', bal: 18.35, sub: vChan === 'email' ? 'E-mail non proposé' : 'SMS · meilleure délivrabilité', tag: vChan === 'email' ? '' : 'Délivrabilité', off: vChan === 'email' }
+      { k: 'hero', name: (s.smsProvider === 'smsactivate' ? 'SMS-Activate' : '5sim.net'), ini: (s.smsProvider === 'smsactivate' ? 'SA' : '5S'), c: '#8b7cf6', bal: s.smsBalance ?? 0, sub: vChan === 'email' ? 'E-mails vérifiés · fournisseur principal' : 'SMS · numéros temporaires', tag: vChan === 'email' ? 'E-mail' : '' },
+      { k: 'diddy', name: 'Manuel', ini: 'M', c: '#38bdf8', bal: 0, sub: 'Numéros personnels', tag: '', off: true }
     ];
     const vProviders = provDefs.map(pd => {
       const onP = vProv === pd.k;
@@ -1745,7 +1799,15 @@ class Component extends DCLogic {
       vTotal: money(total),
       vBalanceAfter: lowBal ? 'Solde insuffisant · il manque ' + money(-after) : 'Solde après achat : ' + money(after),
       vBalanceStyle: { fontSize: 12, fontWeight: 500, color: lowBal ? '#fda4af' : '#8a91a8' },
-      vSummaryStyle: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginTop: 14, padding: '12px 16px', borderRadius: 12, border: '1px solid ' + (lowBal ? 'rgba(244,114,140,.4)' : 'rgba(124,108,246,.25)'), background: lowBal ? 'rgba(244,114,140,.07)' : 'linear-gradient(135deg,rgba(124,108,246,.12),rgba(75,123,245,.04))' }
+      vSummaryStyle: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginTop: 14, padding: '12px 16px', borderRadius: 12, border: '1px solid ' + (lowBal ? 'rgba(244,114,140,.4)' : 'rgba(124,108,246,.25)'), background: lowBal ? 'rgba(244,114,140,.07)' : 'linear-gradient(135deg,rgba(124,108,246,.12),rgba(75,123,245,.04))' },
+      massCreateThreads: !!s.massCreateThreads,
+      toggleThreads: () => this.setState(x => ({ massCreateThreads: !x.massCreateThreads })),
+      massWarmup: !!s.massWarmup,
+      toggleWarmup: () => this.setState(x => ({ massWarmup: !x.massWarmup })),
+      hasMassJob: !!s.massJob,
+      massJobPct: s.massJob ? Math.round((s.massJob.completed + s.massJob.failed) / (s.massJob.total || 1) * 100) : 0,
+      massJobStatus: s.massJob ? (s.massJob.status === 'running' ? 'En cours...' : 'Terminé') : '',
+      massJobCurrent: s.massJob && s.massJob.current ? '@' + s.massJob.current.username + ' — ' + s.massJob.current.step : ''
     };
     const envDefs = [
       { k: 'web', name: 'Web', sub: 'GoLogin', icon: 'ph ph-globe', assign: 'Profil GoLogin créé et assigné automatiquement via l\'API.' },

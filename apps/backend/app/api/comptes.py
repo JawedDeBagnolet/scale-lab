@@ -249,6 +249,105 @@ async def bulk_create_scrapers(body: ScraperBulkRequest, db: AsyncSession = Depe
     return {"created": len(created), "errors": errors, "compte_ids": [c["id"] for c in created]}
 
 
+# ── Mass account creation ────────────────────────────────────────────────
+
+class MassCreateItem(BaseModel):
+    username: str
+    password: str | None = None
+    device_id: str | None = None
+    persona_id: str | None = None
+    birthday: str | None = None
+    full_name: str | None = None
+
+class MassCreateRequest(BaseModel):
+    accounts: list[MassCreateItem]
+    platform: str = "ig"
+    country: str = "france"
+    create_threads: bool = False
+    warmup_after: bool = False
+    delay_between: int = 30
+
+class MassCreateStatusResponse(BaseModel):
+    id: str
+    status: str
+    total: int
+    completed: int
+    failed: int
+    current: dict | None = None
+
+
+@router.post("/mass-create", status_code=202)
+async def mass_create_accounts(body: MassCreateRequest, db: AsyncSession = Depends(get_db)):
+    """Start mass creation of Instagram accounts.
+
+    Creates new IG accounts via UI automation on iPhone:
+    1. Creates ScaleTweak container per account
+    2. Buys SMS number for verification
+    3. Runs IG signup flow on iPhone
+    4. Extracts session tokens
+    5. Optionally creates Threads account + warmup
+
+    Returns immediately with a job_id to track progress.
+    """
+    from app.services.mass_creation import start_mass_creation
+
+    accounts = [
+        {
+            "username": item.username.lstrip("@"),
+            "password": item.password,
+            "device_id": item.device_id,
+            "persona_id": item.persona_id,
+            "birthday": item.birthday,
+            "full_name": item.full_name,
+        }
+        for item in body.accounts
+    ]
+
+    config = {
+        "platform": body.platform,
+        "country": body.country,
+        "create_threads": body.create_threads,
+        "warmup_after": body.warmup_after,
+        "delay_between": body.delay_between,
+    }
+
+    job_id = await start_mass_creation(accounts, config)
+
+    await _log_compte_event(db, "comptes.mass-create", "info",
+        f"Création en masse lancée — {len(accounts)} comptes ({body.platform})",
+        meta={"job_id": job_id, "count": len(accounts), "platform": body.platform, "country": body.country})
+
+    return {"job_id": job_id, "queued": len(accounts)}
+
+
+@router.get("/mass-create/status")
+async def mass_create_status_all():
+    """List all active/recent mass creation jobs."""
+    from app.services.mass_creation import list_active_jobs
+    return {"jobs": list_active_jobs()}
+
+
+@router.get("/mass-create/{job_id}")
+async def mass_create_status(job_id: str):
+    """Get status of a mass creation job."""
+    from app.services.mass_creation import get_creation_status
+    job = get_creation_status(job_id)
+    if not job:
+        raise HTTPException(404, "job not found")
+    return job
+
+
+@router.get("/sms-balance")
+async def get_sms_balance():
+    """Get SMS provider balance."""
+    try:
+        from app.services.sms_provider import SMSProvider
+        async with SMSProvider() as sms:
+            balance = await sms.get_balance()
+            return {"provider": sms.provider, "balance": balance}
+    except Exception as e:
+        return {"provider": "unknown", "balance": 0, "error": str(e)[:200]}
+
 
 # ── Profile live (via scraper API) ─────────────────────────────────────
 
