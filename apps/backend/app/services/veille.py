@@ -1396,6 +1396,14 @@ async def _run_scan_th_inner(
             user_pk = user["_pk"]
             source = await _upsert_source_th(db, username, user, stats)
 
+            # Download profile pic locally (CDN URLs expire)
+            if user.get("profile_pic_url"):
+                local_pic = await _download_thumb(
+                    user["profile_pic_url"], f"pp_th_{user_pk}.jpg"
+                )
+                if local_pic:
+                    source.profile_pic_url = local_pic
+
             # Fetch Threads posts
             posts = await scraper.get_user_threads_all(user_pk, max_posts=per_source)
             await _process_items_th(db, source, posts, cutoff, stats)
@@ -1403,6 +1411,9 @@ async def _run_scan_th_inner(
             _scan_logger.info("th wave 0: @%s → %d posts", username, len(posts))
 
             await db.commit()
+
+            # Qualify this source (is_model, niche_labels)
+            await _qualify_source_inline(db, source.id)
 
             # Fetch following for discovery
             if explorer_following > 0:
@@ -1462,11 +1473,23 @@ async def _run_scan_th_inner(
                 user_pk = user["_pk"]
                 source = await _upsert_source_th(db, username, user, stats)
 
+                # Download profile pic locally
+                if user.get("profile_pic_url"):
+                    local_pic = await _download_thumb(
+                        user["profile_pic_url"], f"pp_th_{user_pk}.jpg"
+                    )
+                    if local_pic:
+                        source.profile_pic_url = local_pic
+
                 posts = await scraper.get_user_threads_all(user_pk, max_posts=per_source)
                 await _process_items_th(db, source, posts, cutoff, stats)
                 stats["sources_scanned"] += 1
 
                 await db.commit()
+
+                # Qualify this source
+                await _qualify_source_inline(db, source.id)
+
                 await asyncio.sleep(2)
             except Exception as e:
                 _scan_logger.error("th wave %d: @%s error: %s", wave, username, str(e)[:120])
