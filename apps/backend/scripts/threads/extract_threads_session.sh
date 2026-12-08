@@ -130,7 +130,9 @@ data = {
     'app_id': '$TH_APP_ID',
     'mid': '$MID',
     'rur': '$RUR',
+    'sessionid': '''$SESSIONID''',
     'captured_at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    'updated': datetime.date.today().isoformat(),
 }
 
 path = '$TOKENS_DIR/$DS_USER_ID.json'

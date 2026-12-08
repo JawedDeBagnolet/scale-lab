@@ -474,6 +474,7 @@ class DeviceSession:
             except Exception as e:
                 self.log(f"   [login] consent flow error: {e}")
             # Try dismissing popups that block the real screen
+            dismissed = False
             for txt in _dismiss_texts:
                 el = await drv.find_element(txt, clickable=True, refresh=(txt == _dismiss_texts[0]))
                 if el:
@@ -481,7 +482,16 @@ class DeviceSession:
                     self.log(f"   [login] dismiss popup: '{txt}'")
                     await drv.ht.tap(tap.get('x', 0), tap.get('y', 0))
                     await asyncio.sleep(2.0)
+                    dismissed = True
                     break
+            # Modal with greyed background (e.g. "Votre Compte Meta est disponible")
+            # → tap the greyed background area at the top to dismiss
+            if not dismissed:
+                bg = await drv.find_element("Arrière-plan grisé", refresh=True)
+                if bg:
+                    self.log("   [login] dismiss modal: tap arrière-plan grisé")
+                    await drv.ht.tap(drv.ht.screen_w * 0.5, 50)
+                    await asyncio.sleep(2.0)
             if attempt < 4:
                 self.log(f"   [login] chargement IG... ({attempt + 1}/5)")
         self.log(f"   [login] écran détecté: {screen}")
@@ -519,6 +529,7 @@ class DeviceSession:
 
         # Unknown screen — try dismissing popups then retry
         self.log("   [login] IG: écran inconnu, tentative dismiss...")
+        dismissed = False
         for txt in _dismiss_texts:
             el = await drv.find_element(txt, clickable=True, refresh=(txt == _dismiss_texts[0]))
             if el:
@@ -526,7 +537,15 @@ class DeviceSession:
                 self.log(f"   [login] dismiss: '{txt}'")
                 await drv.ht.tap(tap.get('x', 0), tap.get('y', 0))
                 await asyncio.sleep(2.0)
+                dismissed = True
                 break
+        # Modal with greyed background → tap background to dismiss
+        if not dismissed:
+            bg = await drv.find_element("Arrière-plan grisé", refresh=True)
+            if bg:
+                self.log("   [login] dismiss modal: tap arrière-plan grisé")
+                await drv.ht.tap(drv.ht.screen_w * 0.5, 50)
+                await asyncio.sleep(2.0)
         await asyncio.sleep(1.0)
         screen = await drv.detect_current_screen()
         self.log(f"   [login] écran après dismiss: {screen}")
