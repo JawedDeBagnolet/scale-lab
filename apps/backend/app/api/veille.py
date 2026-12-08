@@ -226,6 +226,74 @@ async def list_th_scrapers():
     return scrapers
 
 
+@router.post("/th-refresh-media")
+async def th_refresh_media(db: AsyncSession = Depends(get_db)):
+    """Re-download expired CDN profile pics and thumbnails for Threads sources/posts."""
+    import asyncio
+    from app.services.th_scraper import ThreadsScraperClient
+    from app.models.veille import VeilleSource, Inspiration
+
+    # Get a Threads scraper for fetching fresh user info
+    client = await ThreadsScraperClient.from_db(db)
+    if not client:
+        return {"error": "no Threads scraper available"}
+
+    # 1. Refresh profile pics for all Threads sources
+    sources_q = select(VeilleSource).where(VeilleSource.plateforme == "th", VeilleSource.active == True)
+    sources = (await db.execute(sources_q)).scalars().all()
+
+    pp_refreshed = 0
+    for src in sources:
+        if src.profile_pic_url and src.profile_pic_url.startswith("/media/"):
+            continue  # already local
+        if not src.user_pk:
+            continue
+        try:
+            user_info = await client.get_user_info(src.user_pk)
+            if user_info and user_info.get("profile_pic_url"):
+                local = await service._download_thumb(
+                    user_info["profile_pic_url"], f"pp_th_{src.user_pk}.jpg"
+                )
+                if local:
+                    src.profile_pic_url = local
+                    pp_refreshed += 1
+            await asyncio.sleep(0.5)
+        except Exception:
+            pass
+
+    # 2. Refresh thumbnails for Threads posts with expired CDN URLs
+    insps_q = (
+        select(Inspiration)
+        .where(
+            Inspiration.source_id.in_([s.id for s in sources]),
+            Inspiration.thumbnail_url.notlike("/media/%"),
+            Inspiration.thumbnail_url.isnot(None),
+            Inspiration.thumbnail_url != "",
+        )
+    )
+    insps = (await db.execute(insps_q)).scalars().all()
+
+    thumb_refreshed = 0
+    for ins in insps:
+        try:
+            local = await service._download_thumb(
+                ins.thumbnail_url, f"{ins.media_pk}.jpg"
+            )
+            if local:
+                ins.thumbnail_url = local
+                thumb_refreshed += 1
+        except Exception:
+            pass
+
+    await db.commit()
+    return {
+        "sources": len(sources),
+        "pp_refreshed": pp_refreshed,
+        "thumbs_checked": len(insps),
+        "thumbs_refreshed": thumb_refreshed,
+    }
+
+
 # --- Auto Config ------------------------------------------------------------
 
 @router.get("/auto-config")
