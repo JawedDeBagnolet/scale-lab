@@ -310,15 +310,21 @@ async def _send_snipe_alert(pool, username: str, post: dict, score: float, ratio
     from app.services.telegram import TG_API
     import httpx
 
-    # Read bot token and chat_id from workspace_settings in DB
-    from app.db import AsyncSessionLocal
-    from app.models.settings import WorkspaceSettings
-    async with AsyncSessionLocal() as db:
-        ws = await db.get(WorkspaceSettings, 1)
-    bot_token = ws.tg_bot_token if ws else None
-    alert_chat_id = ws.tg_chat_id if ws else None
+    # Snipe bot is separate from the briefs bot (which is for models)
+    # Read from env or fallback to config
+    import os
+    bot_token = os.environ.get("SNIPE_BOT_TOKEN", "")
+    alert_chat_id = os.environ.get("SNIPE_CHAT_ID", "")
     if not bot_token or not alert_chat_id:
-        logger.info("snipe: telegram alert skipped (no bot_token or chat_id configured)")
+        # Fallback: read from workspace_settings
+        from app.db import AsyncSessionLocal
+        from app.models.settings import WorkspaceSettings
+        async with AsyncSessionLocal() as db:
+            ws = await db.get(WorkspaceSettings, 1)
+        bot_token = bot_token or (ws.tg_bot_token if ws else None)
+        alert_chat_id = alert_chat_id or (ws.tg_chat_id if ws else None)
+    if not bot_token or not alert_chat_id:
+        logger.info("snipe: telegram alert skipped (no SNIPE_BOT_TOKEN or SNIPE_CHAT_ID)")
         return
 
     tpai = post.get("text_post_app_info", {}) or {}
