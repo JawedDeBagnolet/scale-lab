@@ -857,7 +857,11 @@ if ('serviceWorker' in navigator) {
     return {
       id: s.id,
       inspiration: s.inspiration_id,
+      pool: s.pool_id || null,
       persona: s.target_persona_id || null,
+      score: s.score || null,
+      avgLikes: s.avg_likes || null,
+      repliesRatio: s.replies_ratio || null,
       priority: s.priority || 'medium',
       status: s.status || 'pending',
       due: s.due_date || null,
