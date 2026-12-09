@@ -2,201 +2,226 @@
 ig_iphone/interact/account_create.py — Création de compte Instagram (async).
 
 Crée un compte IG from scratch via UI automation sur iPhone.
-Flow: onboarding → email/phone → code verif → username → password → birthday →
-      GDPR → notifications → suggestions → feed
+Flow (17 écrans):
+  1. Accueil         → tap "Démarrer"
+  2. Numéro/email    → saisie + "Suivant"
+  3. Code confirm    → saisie 6 chiffres + "Suivant"
+  4. Mot de passe    → saisie + "Suivant"
+  5. Date naissance  → picker glissant + "Suivant"
+  6. Nom complet     → saisie + "Suivant"
+  7. Username        → saisie + "Suivant" (retry si pris)
+  8. Conditions      → "J'accepte"
+  9. Photo profil    → "Ignorer"
+ 10. Contacts        → "Ignorer"
+ 11. Perso profil    → "Ignorer"
+ 12. Ajout tel/mail  → "Ignorer"
+ 13. Follow 5        → "Suivant"
+ 14. Notifications   → "Ignorer"
+ 15. Intérêts        → "Ignorer"
+ 16. Cookies         → "Autoriser tous les cookies"
+ 17. Feed            → ✅ succès
 
 Usage:
     from ..interact.account_create import create_ig_account
-    stats = await create_ig_account(
-        driver, navigator,
-        username="lea.newfit",
-        password="MotDePasse123!",
-        phone="+33612345678",
-        sms_order_id="abc123",
-        sms_provider=sms,
-        birthday="2001-05-15",
-        log=print,
-    )
 """
 
 import asyncio
 import random
 import re
 import time
-from datetime import datetime
 from typing import Callable
 
 
-# ── Screen detection ─────────────────────────────────────────────────────────
+# ── Screen detection based on real dumps ─────────────────────────────────────
 
-def _detect_ig_signup_screen(elements: list[dict]) -> str:
-    """Detect current screen in the IG signup flow."""
-    all_text = " ".join(
-        (e.get("text") or "").lower() for e in elements
-    )
+def _detect_screen(elements: list[dict]) -> str:
+    """Detect current screen from MCP accessibility tree elements."""
+    texts = []
+    for e in elements:
+        t = (e.get("text") or "").strip()
+        if t:
+            texts.append(t.lower())
+    all_text = " ".join(texts)
 
-    # Already logged in / on feed
-    if "fil principal" in all_text or "main feed" in all_text:
+    # 17. Feed (success)
+    if "fil principal" in all_text and "barre des stories" in all_text:
         return "feed"
-    if "explorer" in all_text and "reels" in all_text:
+    if "fil principal d'instagram" in all_text or "fil principal d’instagram" in all_text:
         return "feed"
 
-    # Onboarding / welcome (first screen when app opens fresh)
-    if "rejoignez instagram" in all_text or "join instagram" in all_text:
-        return "onboarding"
-    if "créer un compte" in all_text or "create new account" in all_text:
-        return "onboarding"
+    # 1. Welcome / Accueil
+    if "rejoignez instagram" in all_text and "démarrer" in all_text:
+        return "welcome"
 
-    # Phone/email entry
-    if ("numéro de mobile" in all_text or "mobile number" in all_text
-            or "numéro de téléphone" in all_text or "phone number" in all_text):
-        if "code de confirmation" not in all_text and "confirmation code" not in all_text:
+    # 2. Phone number entry
+    if "quel est votre numéro de mobile" in all_text or "numéro de mobile" in all_text:
+        if "code de confirmation" not in all_text:
             return "phone_entry"
 
-    # Email entry
-    if ("adresse e-mail" in all_text or "email address" in all_text):
+    # 2b. Email entry (after tapping "S'inscrire avec une adresse e-mail")
+    if "quelle est votre adresse e-mail" in all_text or ("adresse e-mail" in all_text and "suivant" in all_text):
         if "code de confirmation" not in all_text:
             return "email_entry"
 
-    # Verification code
-    if ("code de confirmation" in all_text or "confirmation code" in all_text
-            or "entrez le code" in all_text or "enter the code" in all_text
-            or "code à 6 chiffres" in all_text):
-        return "verification_code"
+    # 3. Confirmation code
+    if "entrez le code de confirmation" in all_text or "champ de saisie du code" in all_text:
+        return "confirmation_code"
 
-    # Username choice
-    if ("nom d'utilisateur" in all_text or "username" in all_text):
-        if "mot de passe" not in all_text and "password" not in all_text:
-            if ("créer un nom" in all_text or "create a username" in all_text
-                    or "choisissez un nom" in all_text):
-                return "username_choice"
+    # 4. Password
+    if "créez un mot de passe" in all_text:
+        return "password"
 
-    # Password
-    if ("créer un mot de passe" in all_text or "create a password" in all_text
-            or ("mot de passe" in all_text and "créer" in all_text)):
-        return "password_entry"
-
-    # Birthday
-    if ("date de naissance" in all_text or "birthday" in all_text
-            or "quel âge avez-vous" in all_text or "how old are you" in all_text
-            or "anniversaire" in all_text):
+    # 5. Birthday
+    if "quelle est votre date de naissance" in all_text:
         return "birthday"
 
-    # Save login info
-    if ("enregistrer" in all_text and "informations" in all_text
-            or "save your login" in all_text or "enregistrer vos" in all_text):
-        return "save_login"
+    # 6. Full name
+    if "comment vous appelez-vous" in all_text and "nom complet" in all_text:
+        return "full_name"
 
-    # GDPR / Conditions
-    if ("conditions d'utilisation" in all_text or "terms of use" in all_text
-            or "politique de confidentialité" in all_text or "j'accepte" in all_text
-            or "i agree" in all_text):
-        return "terms"
+    # 7. Username
+    if "créez un nom de profil" in all_text:
+        # Check if username is valid or not
+        if "n'est pas valide" in all_text or "n’est pas valide" in all_text:
+            return "username_invalid"
+        return "username"
 
-    # Profile photo
-    if ("ajouter une photo de profil" in all_text or "add profile photo" in all_text
-            or "photo de profil" in all_text):
+    # 8. Terms & conditions
+    if "acceptez les conditions" in all_text or "j'accepte" in all_text or "j’accepte" in all_text:
+        if "conditions générales" in all_text or "politique de confidentialité" in all_text:
+            return "terms"
+
+    # 9. Profile photo
+    if "ajoutez une photo de profil" in all_text:
         return "profile_photo"
 
-    # Follow suggestions
-    if ("suggestions" in all_text and "suiv" in all_text
-            or "follow suggestions" in all_text
-            or "personnes à suivre" in all_text
-            or "people to follow" in all_text):
+    # 10. Sync contacts
+    if "trouvez des ami" in all_text and "synchronis" in all_text:
+        return "sync_contacts"
+
+    # 11. Profile customization
+    if "créez un profil qui reflète" in all_text or "créez un profil qui refl" in all_text:
+        return "customize_profile"
+
+    # 12. Add phone/email (secondary)
+    if "ajoutez un numéro de mobile" in all_text or "ajoutez une adresse e-mail" in all_text:
+        return "add_contact"
+
+    # 13. Follow 5 people
+    if "suivez 5" in all_text or ("suivez" in all_text and "personnes" in all_text):
         return "follow_suggestions"
 
-    # Notifications popup
-    if ("activer les notifications" in all_text or "turn on notifications" in all_text
-            or "veuillez activer" in all_text):
-        return "notif_popup"
+    # 14. Notifications
+    if "activez les notifications" in all_text:
+        return "notifications"
 
-    # Challenge / checkpoint
-    if ("suspect" in all_text or "challenge" in all_text
-            or "confirmer votre identité" in all_text
-            or "vérifier" in all_text and "identité" in all_text):
+    # 15. Interests
+    if "choisissez ce que vous voulez voir" in all_text:
+        return "interests"
+
+    # 16. Cookies
+    if "autoriser l'utilisation des cookies" in all_text or "autoriser l’utilisation des cookies" in all_text:
+        return "cookies"
+    if "cookies" in all_text and ("autoriser tous" in all_text or "refuser les cookies" in all_text):
+        return "cookies"
+
+    # Loading / intermediate
+    if "chargement" in all_text:
+        return "loading"
+
+    # Checkpoint
+    if "suspect" in all_text or "confirmer votre identité" in all_text:
         return "checkpoint"
-
-    # Login screen (should not be here during creation)
-    if "se connecter" in all_text and "mot de passe" in all_text:
-        return "login"
-
-    # Phone/email choice before entering
-    if ("téléphone" in all_text and "e-mail" in all_text
-            and "inscri" in all_text):
-        return "signup_method_choice"
-
-    # Already have account prompt
-    if "j'ai déjà un" in all_text or "already have" in all_text:
-        return "onboarding"
 
     return "unknown"
 
 
-async def _detect_screen(driver, log) -> str:
+async def _get_screen(driver, log) -> str:
     """Detect current screen with fresh elements."""
     els = await driver.refresh_elements()
-    return _detect_ig_signup_screen(els)
+    screen = _detect_screen(els)
+    return screen
 
 
-# ── Date picker helpers ──────────────────────────────────────────────────────
+# ── Date picker via swipe ────────────────────────────────────────────────────
 
-async def _set_birthday_picker(driver, day: int, month: int, year: int, log):
-    """Set date in iOS UIDatePicker via swipe gestures on the picker wheels.
+async def _set_birthday(driver, day: int, month: int, year: int, log):
+    """Set date in iOS picker via swipe gestures on the 3 columns.
 
-    iOS signup date picker has 3 columns: Month | Day | Year
-    We use MCP adjust_date_picker if available, otherwise swipe.
+    Columns from dump: Jour (x≈80), Mois (x≈175), Année (x≈284), all at y≈625.
+    Swipe UP = increases value (next day/month).
+    Swipe DOWN = decreases value (for year: go to past = what we want).
+
+    Strategy:
+    - Day: swipe up N times where N = target_day - 9 (default is ~today's date)
+      Actually, since it loops, just swipe to reach target.
+    - Month: same, swipe to reach target month.
+    - Year: swipe DOWN to go to past (target ~2000-2006).
     """
-    from app.services.dispatch import mcp_call
+    await driver.ht._ensure_screen()
+    sw = driver.ht.screen_w
+    sh = driver.ht.screen_h
 
-    mcp_port = driver.ht.mcp_port if hasattr(driver.ht, "mcp_port") else 8190
+    # Column X positions (from dump, screen width ~375)
+    day_x = 80
+    month_x = 175
+    year_x = 284
+    picker_y = 625  # center Y of picker
 
-    # French month names
-    months_fr = [
-        "", "janvier", "février", "mars", "avril", "mai", "juin",
-        "juillet", "août", "septembre", "octobre", "novembre", "décembre",
-    ]
+    # Number of swipes needed for year (from 2026 to target, ~20-26 swipes)
+    current_year = 2026
+    year_diff = current_year - year  # e.g., 2026 - 2002 = 24
 
-    # Try MCP adjust_date_picker first (iOS native)
-    month_name = months_fr[month] if month <= 12 else str(month)
-
-    # Set day
-    try:
-        r = await mcp_call(
-            mcp_port, "adjust_date_picker",
-            {"column": 1, "value": str(day)},
-            timeout=8,
+    # Swipe year DOWN (to go to past) — each swipe moves ~1 year
+    log(f"   [birthday] année {current_year} → {year} ({year_diff} swipes down)")
+    for i in range(year_diff):
+        await driver.ht.swipe(
+            year_x, picker_y - 20,
+            year_x, picker_y + 40,
+            duration=random.randint(200, 350),
         )
-        log(f"   [birthday] jour → {day}")
-    except Exception:
-        pass
+        await asyncio.sleep(0.15)
+        if i % 5 == 4:
+            await asyncio.sleep(0.3)
 
     await asyncio.sleep(0.5)
 
-    # Set month
-    try:
-        r = await mcp_call(
-            mcp_port, "adjust_date_picker",
-            {"column": 0, "value": month_name},
-            timeout=8,
-        )
-        log(f"   [birthday] mois → {month_name}")
-    except Exception:
-        pass
+    # Swipe month — from current month to target
+    # Swipe UP to increase month number
+    import datetime
+    current_month = datetime.datetime.now().month
+    month_diff = month - current_month
+    if month_diff < 0:
+        month_diff += 12  # loop around
+    if month_diff > 0:
+        log(f"   [birthday] mois → {month} ({month_diff} swipes up)")
+        for i in range(month_diff):
+            await driver.ht.swipe(
+                month_x, picker_y + 20,
+                month_x, picker_y - 40,
+                duration=random.randint(200, 350),
+            )
+            await asyncio.sleep(0.15)
 
     await asyncio.sleep(0.5)
 
-    # Set year
-    try:
-        r = await mcp_call(
-            mcp_port, "adjust_date_picker",
-            {"column": 2, "value": str(year)},
-            timeout=8,
-        )
-        log(f"   [birthday] année → {year}")
-    except Exception:
-        pass
+    # Swipe day — from current day to target
+    current_day = datetime.datetime.now().day
+    day_diff = day - current_day
+    if day_diff < 0:
+        day_diff += 31  # loop around
+    if day_diff > 0 and day_diff < 28:
+        log(f"   [birthday] jour → {day} ({day_diff} swipes up)")
+        for i in range(day_diff):
+            await driver.ht.swipe(
+                day_x, picker_y + 20,
+                day_x, picker_y - 40,
+                duration=random.randint(200, 350),
+            )
+            await asyncio.sleep(0.15)
 
     await asyncio.sleep(0.5)
+    log(f"   [birthday] → {day:02d}/{month:02d}/{year}")
 
 
 # ── Main creation function ───────────────────────────────────────────────────
@@ -211,45 +236,28 @@ async def create_ig_account(
     email: str | None = None,
     sms_order_id: str | None = None,
     sms_provider=None,
-    birthday: str | None = None,  # "YYYY-MM-DD"
+    birthday: str | None = None,
     full_name: str | None = None,
     log: Callable = print,
 ) -> dict:
-    """Create a new Instagram account via UI automation.
+    """Create a new Instagram account via UI automation on iPhone.
 
-    Args:
-        driver: IGDriver instance
-        navigator: IGNavigator instance
-        username: Desired username
-        password: Account password (min 6 chars)
-        phone: Phone number with country code (e.g., "+33612345678")
-        email: Email address (alternative to phone)
-        sms_order_id: SMS provider order ID for code retrieval
-        sms_provider: SMSProvider instance for getting verification code
-        birthday: Date of birth in YYYY-MM-DD format (default: random 18-28 y/o)
-        full_name: Display name (optional)
-        log: Logging callable
-
-    Returns:
-        dict with: success, error, checkpoint, duration_s, needs_sms_code
+    Returns dict with: success, error, checkpoint, duration_s, username
     """
     start = time.time()
     stats = {
         "success": False,
         "checkpoint": False,
-        "needs_sms_code": False,
-        "needs_email_code": False,
         "error": None,
         "username": username,
         "phone": phone,
         "duration_s": 0,
     }
 
-    log(f"-> Création compte IG @{username}")
-
     # Parse birthday
     if birthday:
         try:
+            from datetime import datetime
             bd = datetime.strptime(birthday, "%Y-%m-%d")
             bd_day, bd_month, bd_year = bd.day, bd.month, bd.year
         except ValueError:
@@ -257,431 +265,275 @@ async def create_ig_account(
     else:
         bd_day, bd_month, bd_year = _random_birthday()
 
+    # Generate full name if not provided
+    if not full_name:
+        full_name = _generate_full_name(username)
+
+    log(f"-> Création compte IG @{username}")
+
     # Launch Instagram
     await driver.ht.launch_app("com.burbn.instagram")
     await asyncio.sleep(5)
 
-    max_steps = 25
-    for step in range(max_steps):
-        screen = await _detect_screen(driver, log)
-        log(f"   [create] écran: {screen} (step {step + 1})")
+    max_steps = 30
+    username_attempts = 0
 
-        # ── Success: on feed ──
+    for step in range(max_steps):
+        screen = await _get_screen(driver, log)
+        log(f"   [{step+1}/{max_steps}] écran: {screen}")
+
+        # ── 17. Feed = SUCCESS ──
         if screen == "feed":
             stats["success"] = True
-            log("   ✅ compte IG créé!")
+            log("   ✅ compte IG @%s créé!" % stats["username"])
             break
 
-        # ── Onboarding: tap "Créer un compte" / sign up ──
-        elif screen == "onboarding":
-            # Try French then English
-            tapped = await driver.tap_element(
-                "Créer un compte", contains=True, refresh=True
-            )
+        # ── 1. Welcome ──
+        elif screen == "welcome":
+            # Tap "Démarrer" (element 2, coords ~188,648)
+            tapped = await driver.tap_element("Démarrer", contains=True, refresh=True)
             if not tapped:
-                tapped = await driver.tap_element(
-                    "Create new account", contains=True, refresh=True
-                )
-            if not tapped:
-                # Sometimes it's just "S'inscrire" / "Sign Up"
-                tapped = await driver.tap_element(
-                    "inscrire", contains=True, refresh=True
-                )
-            if tapped:
-                log("   -> Créer un compte")
+                tapped = await driver.tap_element("marrer", contains=True, refresh=False)
+            log("   → Démarrer" if tapped else "   ! Démarrer non trouvé")
             await asyncio.sleep(3)
 
-        # ── Method choice: phone or email ──
-        elif screen == "signup_method_choice":
-            if phone:
-                tapped = await driver.tap_element(
-                    "Téléphone", contains=True, refresh=True
-                )
-                if not tapped:
-                    tapped = await driver.tap_element(
-                        "Phone", contains=True, refresh=True
-                    )
-                log("   -> Inscription par téléphone")
-            else:
-                tapped = await driver.tap_element(
-                    "E-mail", contains=True, refresh=True
-                )
-                if not tapped:
-                    tapped = await driver.tap_element(
-                        "Email", contains=True, refresh=True
-                    )
-                log("   -> Inscription par e-mail")
-            await asyncio.sleep(2)
-
-        # ── Phone entry ──
+        # ── 2. Phone entry ──
         elif screen == "phone_entry":
             if not phone:
-                log("   ⚠️ écran téléphone mais pas de numéro fourni")
                 # Switch to email
                 tapped = await driver.tap_element(
-                    "E-mail", contains=True, refresh=True
+                    "inscrire avec une adresse e-mail", contains=True, refresh=True
                 )
-                if tapped:
-                    log("   -> Bascule vers e-mail")
+                log("   → Bascule vers e-mail")
                 await asyncio.sleep(2)
                 continue
 
-            # Tap phone field and type number
-            els = await driver.refresh_elements()
-            phone_field = None
-            for e in els:
-                t = (e.get("text") or "").lower()
-                if "numéro" in t or "phone" in t or "mobile" in t:
-                    if e.get("tap", {}).get("y", 0) > 200:
-                        phone_field = e
-                        break
-
-            if phone_field and phone_field.get("tap"):
-                await driver.ht.tap(
-                    phone_field["tap"]["x"], phone_field["tap"]["y"]
-                )
+            # Tap phone field (element 6, "Numéro de mobile", coords ~170,315)
+            field = await driver.find_element("Numéro de mobile", contains=True, refresh=True)
+            if field and field.get("tap"):
+                await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
                 await asyncio.sleep(0.5)
 
-            # Type phone number (strip country code, IG adds it)
+            # Strip country code — IG already has "+33" prefix for France
             phone_local = phone
             if phone.startswith("+33"):
-                phone_local = "0" + phone[3:]
-            elif phone.startswith("+"):
-                phone_local = phone[1:]  # Keep digits after +
+                phone_local = phone[3:]  # Remove +33, IG already adds it
+            elif phone.startswith("0"):
+                phone_local = phone[1:]  # Remove leading 0
 
-            log(f"   saisie numéro: {phone_local[:4]}****")
+            log(f"   saisie numéro: {phone_local[:3]}****")
             await driver.type_text(phone_local)
             await asyncio.sleep(1)
 
-            # Tap "Suivant" / "Next"
-            tapped = await driver.tap_element(
-                "Suivant", contains=True, refresh=True
-            )
-            if not tapped:
-                tapped = await driver.tap_element(
-                    "Next", contains=True, refresh=True
-                )
-            log("   -> Suivant")
+            # Tap "Suivant"
+            await driver.tap_element("Suivant", contains=True, refresh=True)
+            log("   → Suivant")
             await asyncio.sleep(5)
 
-        # ── Email entry ──
+        # ── 2b. Email entry ──
         elif screen == "email_entry":
             if not email:
                 log("   ⚠️ écran email mais pas d'email fourni")
-                # Switch to phone
-                tapped = await driver.tap_element(
-                    "Téléphone", contains=True, refresh=True
-                )
-                if tapped:
-                    log("   -> Bascule vers téléphone")
-                await asyncio.sleep(2)
-                continue
+                stats["error"] = "no_email"
+                break
 
-            # Tap email field and type
-            els = await driver.refresh_elements()
-            email_field = None
-            for e in els:
-                t = (e.get("text") or "").lower()
-                if "e-mail" in t or "email" in t or "adresse" in t:
-                    if e.get("tap", {}).get("y", 0) > 200:
-                        email_field = e
-                        break
-
-            if email_field and email_field.get("tap"):
-                await driver.ht.tap(
-                    email_field["tap"]["x"], email_field["tap"]["y"]
-                )
+            field = await driver.find_element("Adresse e-mail", contains=True, refresh=True)
+            if not field:
+                field = await driver.find_element("e-mail", contains=True, refresh=True)
+            if field and field.get("tap"):
+                await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
                 await asyncio.sleep(0.5)
 
-            log(f"   saisie email: {email[:4]}****")
+            log(f"   saisie email: {email[:5]}****")
             await driver.type_text(email)
             await asyncio.sleep(1)
 
-            tapped = await driver.tap_element(
-                "Suivant", contains=True, refresh=True
-            )
-            if not tapped:
-                tapped = await driver.tap_element(
-                    "Next", contains=True, refresh=True
-                )
-            log("   -> Suivant")
+            await driver.tap_element("Suivant", contains=True, refresh=True)
+            log("   → Suivant")
             await asyncio.sleep(5)
 
-        # ── Verification code ──
-        elif screen == "verification_code":
+        # ── 3. Confirmation code ──
+        elif screen == "confirmation_code":
             code = None
 
-            # Try getting code from SMS provider
             if sms_provider and sms_order_id:
-                log("   ⏳ attente du code SMS...")
+                log("   ⏳ attente code SMS...")
                 code = await sms_provider.wait_for_code(
                     sms_order_id, timeout=90, poll_interval=4
                 )
 
             if not code:
-                log("   ⚠️ pas de code SMS reçu")
-                stats["needs_sms_code"] = True
-                stats["error"] = "no_sms_code"
+                log("   ⚠️ pas de code reçu")
+                stats["error"] = "no_verification_code"
                 break
 
-            # Type the code
-            els = await driver.refresh_elements()
-            code_field = None
-            for e in els:
-                t = (e.get("text") or "").lower()
-                if ("code" in t or "confirm" in t) and e.get("tap", {}).get("y", 0) > 200:
-                    code_field = e
-                    break
-
-            if code_field and code_field.get("tap"):
-                await driver.ht.tap(
-                    code_field["tap"]["x"], code_field["tap"]["y"]
-                )
+            # Tap code field (element 3, "Champ de saisie du code", ~188,246)
+            field = await driver.find_element("Champ de saisie du code", contains=True, refresh=True)
+            if field and field.get("tap"):
+                await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
                 await asyncio.sleep(0.5)
 
             log(f"   saisie code: {code}")
             await driver.type_text(str(code))
             await asyncio.sleep(1)
 
-            tapped = await driver.tap_element(
-                "Suivant", contains=True, refresh=True
-            )
-            if not tapped:
-                tapped = await driver.tap_element(
-                    "Next", contains=True, refresh=True
-                )
-                if not tapped:
-                    tapped = await driver.tap_element(
-                        "Confirmer", contains=True, refresh=True
-                    )
-            log("   -> Suivant (code)")
+            await driver.tap_element("Suivant", contains=True, refresh=True)
+            log("   → Suivant (code)")
             await asyncio.sleep(5)
 
-        # ── Full name (sometimes shown) ──
-        elif screen == "full_name_entry":
-            name = full_name or _generate_full_name(username)
-            els = await driver.refresh_elements()
-            for e in els:
-                t = (e.get("text") or "").lower()
-                if ("nom" in t or "name" in t) and e.get("tap", {}).get("y", 0) > 200:
-                    await driver.ht.tap(e["tap"]["x"], e["tap"]["y"])
-                    await asyncio.sleep(0.5)
-                    break
-
-            log(f"   saisie nom: {name}")
-            await driver.type_text(name)
-            await asyncio.sleep(1)
-
-            tapped = await driver.tap_element(
-                "Suivant", contains=True, refresh=True
-            )
-            if not tapped:
-                tapped = await driver.tap_element(
-                    "Next", contains=True, refresh=True
-                )
-            await asyncio.sleep(3)
-
-        # ── Username choice ──
-        elif screen == "username_choice":
-            # Clear any pre-filled username
-            els = await driver.refresh_elements()
-            user_field = None
-            for e in els:
-                t = (e.get("text") or "").lower()
-                if ("nom d'utilisateur" in t or "username" in t) and e.get("tap", {}).get("y", 0) > 200:
-                    user_field = e
-                    break
-
-            if user_field and user_field.get("tap"):
-                await driver.ht.tap(
-                    user_field["tap"]["x"], user_field["tap"]["y"]
-                )
-                await asyncio.sleep(0.5)
-                # Triple tap to select all, then type new username
-                await driver.ht.tap(
-                    user_field["tap"]["x"], user_field["tap"]["y"]
-                )
-                await asyncio.sleep(0.1)
-                await driver.ht.tap(
-                    user_field["tap"]["x"], user_field["tap"]["y"]
-                )
-                await asyncio.sleep(0.3)
-
-            # Clear field via select all + delete (MCP)
-            from app.services.dispatch import mcp_call
-            mcp_port = driver.ht.mcp_port if hasattr(driver.ht, "mcp_port") else 8190
-            await mcp_call(mcp_port, "press_key", {"key": "select_all"}, timeout=5)
-            await asyncio.sleep(0.3)
-            await mcp_call(mcp_port, "press_key", {"key": "delete"}, timeout=5)
-            await asyncio.sleep(0.3)
-
-            log(f"   saisie username: @{username}")
-            await driver.type_text(username)
-            await asyncio.sleep(2)
-
-            # Check if username is available (green check / error message)
-            els = await driver.refresh_elements()
-            all_text = " ".join((e.get("text") or "").lower() for e in els)
-            if "n'est pas disponible" in all_text or "isn't available" in all_text:
-                log(f"   ⚠️ @{username} pas disponible")
-                # Try adding numbers
-                for suffix in ["_", "00", str(random.randint(10, 99))]:
-                    alt = username + suffix
-                    await mcp_call(mcp_port, "press_key", {"key": "select_all"}, timeout=5)
-                    await asyncio.sleep(0.2)
-                    await mcp_call(mcp_port, "press_key", {"key": "delete"}, timeout=5)
-                    await asyncio.sleep(0.2)
-                    await driver.type_text(alt)
-                    await asyncio.sleep(2)
-                    els = await driver.refresh_elements()
-                    all_text = " ".join((e.get("text") or "").lower() for e in els)
-                    if "n'est pas disponible" not in all_text and "isn't available" not in all_text:
-                        username = alt
-                        stats["username"] = alt
-                        log(f"   → username alternatif: @{alt}")
-                        break
-
-            tapped = await driver.tap_element(
-                "Suivant", contains=True, refresh=True
-            )
-            if not tapped:
-                tapped = await driver.tap_element(
-                    "Next", contains=True, refresh=True
-                )
-            log("   -> Suivant (username)")
-            await asyncio.sleep(3)
-
-        # ── Password entry ──
-        elif screen == "password_entry":
-            els = await driver.refresh_elements()
-            pw_field = None
-            for e in els:
-                t = (e.get("text") or "").lower()
-                if "mot de passe" in t or "password" in t:
-                    if e.get("tap", {}).get("y", 0) > 200:
-                        pw_field = e
-                        break
-
-            if pw_field and pw_field.get("tap"):
-                await driver.ht.tap(
-                    pw_field["tap"]["x"], pw_field["tap"]["y"]
-                )
+        # ── 4. Password ──
+        elif screen == "password":
+            field = await driver.find_element("Mot de passe", contains=True, refresh=True)
+            if field and field.get("tap"):
+                await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
                 await asyncio.sleep(0.5)
 
             log(f"   saisie mot de passe ({len(password)} chars)")
             await driver.type_text(password)
             await asyncio.sleep(1)
 
-            tapped = await driver.tap_element(
-                "Suivant", contains=True, refresh=True
-            )
-            if not tapped:
-                tapped = await driver.tap_element(
-                    "Next", contains=True, refresh=True
-                )
-            log("   -> Suivant (password)")
-            await asyncio.sleep(3)
+            await driver.tap_element("Suivant", contains=True, refresh=True)
+            log("   → Suivant (password)")
+            await asyncio.sleep(4)
 
-        # ── Birthday ──
+        # ── 5. Birthday ──
         elif screen == "birthday":
-            log(f"   date de naissance: {bd_day:02d}/{bd_month:02d}/{bd_year}")
-            await _set_birthday_picker(driver, bd_day, bd_month, bd_year, log)
+            await _set_birthday(driver, bd_day, bd_month, bd_year, log)
+
+            await driver.tap_element("Suivant", contains=True, refresh=True)
+            log("   → Suivant (birthday)")
+            await asyncio.sleep(4)
+
+        # ── 6. Full name ──
+        elif screen == "full_name":
+            field = await driver.find_element("Nom complet", contains=True, refresh=True)
+            if field and field.get("tap"):
+                await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
+                await asyncio.sleep(0.5)
+
+            log(f"   saisie nom: {full_name}")
+            await driver.type_text(full_name)
             await asyncio.sleep(1)
 
-            tapped = await driver.tap_element(
-                "Suivant", contains=True, refresh=True
-            )
-            if not tapped:
-                tapped = await driver.tap_element(
-                    "Next", contains=True, refresh=True
-                )
-            log("   -> Suivant (birthday)")
-            await asyncio.sleep(3)
+            await driver.tap_element("Suivant", contains=True, refresh=True)
+            log("   → Suivant (nom)")
+            await asyncio.sleep(4)
 
-        # ── Terms / GDPR ──
+        # ── 7. Username ──
+        elif screen in ("username", "username_invalid"):
+            if screen == "username_invalid":
+                username_attempts += 1
+                if username_attempts > 5:
+                    log("   ❌ 5 usernames refusés, abandon")
+                    stats["error"] = "all_usernames_taken"
+                    break
+                # Generate alternative username
+                suffix = str(random.randint(10, 99))
+                alt_username = username.rstrip("0123456789_") + suffix
+                log(f"   ⚠️ @{username} pris → essai @{alt_username}")
+                username = alt_username
+                stats["username"] = alt_username
+
+            # Clear and type username
+            field = await driver.find_element("Nom de profil", contains=True, refresh=True)
+            if field and field.get("tap"):
+                await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
+                await asyncio.sleep(0.3)
+                # Triple tap to select all
+                await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
+                await asyncio.sleep(0.1)
+                await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
+                await asyncio.sleep(0.3)
+
+            # Select all + delete via keyboard shortcut
+            from app.services.dispatch import mcp_call
+            mcp_port = driver.ht.mcp_port if hasattr(driver.ht, "mcp_port") else 8190
+            await mcp_call(mcp_port, "press_key", {"key": "select_all"}, timeout=5)
+            await asyncio.sleep(0.2)
+            await mcp_call(mcp_port, "press_key", {"key": "delete"}, timeout=5)
+            await asyncio.sleep(0.3)
+
+            log(f"   saisie username: @{username}")
+            await driver.type_text(username)
+            await asyncio.sleep(2)  # Wait for validation check
+
+            await driver.tap_element("Suivant", contains=True, refresh=True)
+            log("   → Suivant (username)")
+            await asyncio.sleep(4)
+
+        # ── 8. Terms & conditions ──
         elif screen == "terms":
-            tapped = await driver.tap_element(
-                "J'accepte", contains=True, refresh=True
-            )
+            # Important: loading can take time, verify we're still on this screen
+            tapped = await driver.tap_element("J'accepte", contains=True, refresh=True)
             if not tapped:
-                tapped = await driver.tap_element(
-                    "I agree", contains=True, refresh=True
-                )
-            if not tapped:
-                tapped = await driver.tap_element(
-                    "Suivant", contains=True, refresh=True
-                )
-            log("   -> J'accepte les conditions")
-            await asyncio.sleep(3)
+                tapped = await driver.tap_element("accepte", contains=True, refresh=False)
+            log("   → J'accepte")
+            # Long wait — IG processes the account creation here
+            await asyncio.sleep(8)
 
-        # ── Save login ──
-        elif screen == "save_login":
-            tapped = await driver.tap_element(
-                "Enregistrer", contains=True, refresh=True
-            )
-            if not tapped:
-                tapped = await driver.tap_element(
-                    "Save", contains=True, refresh=True
-                )
-            if not tapped:
-                tapped = await driver.tap_element(
-                    "Plus tard", contains=True, refresh=True
-                )
-            log("   -> Enregistrer login")
-            await asyncio.sleep(2)
-
-        # ── Profile photo ──
+        # ── 9. Profile photo ──
         elif screen == "profile_photo":
-            # Skip photo for now
-            tapped = await driver.tap_element(
-                "Passer", contains=True, refresh=True
-            )
-            if not tapped:
-                tapped = await driver.tap_element(
-                    "Skip", contains=True, refresh=True
-                )
-            if not tapped:
-                tapped = await driver.tap_element(
-                    "Ignorer", contains=True, refresh=True
-                )
-            log("   -> Passer la photo de profil")
-            await asyncio.sleep(2)
-
-        # ── Follow suggestions ──
-        elif screen == "follow_suggestions":
-            tapped = await driver.tap_element(
-                "Passer", contains=True, refresh=True
-            )
-            if not tapped:
-                tapped = await driver.tap_element(
-                    "Skip", contains=True, refresh=True
-                )
-            if not tapped:
-                tapped = await driver.tap_element(
-                    "Ignorer", contains=True, refresh=True
-                )
-            if not tapped:
-                tapped = await driver.tap_element(
-                    "Suivant", contains=True, refresh=True
-                )
-            log("   -> Ignorer les suggestions")
+            await driver.tap_element("Ignorer", contains=True, refresh=True)
+            log("   → Ignorer (photo)")
             await asyncio.sleep(3)
 
-        # ── Notifications popup ──
-        elif screen == "notif_popup":
-            tapped = await driver.tap_element(
-                "Plus tard", contains=True, refresh=True
-            )
+        # ── 10. Sync contacts ──
+        elif screen == "sync_contacts":
+            tapped = await driver.tap_element("Ignorer", contains=True, refresh=True)
             if not tapped:
-                tapped = await driver.tap_element(
-                    "Ne pas autoriser", contains=True, refresh=True
-                )
+                # Sometimes button is at bottom, try "Suivant" with skip intent
+                await driver.tap_element("Suivant", contains=True, refresh=False)
+            log("   → Ignorer (contacts)")
+            await asyncio.sleep(3)
+
+        # ── 11. Customize profile ──
+        elif screen == "customize_profile":
+            await driver.tap_element("Ignorer", contains=True, refresh=True)
+            log("   → Ignorer (profil)")
+            await asyncio.sleep(3)
+
+        # ── 12. Add phone/email (secondary) ──
+        elif screen == "add_contact":
+            tapped = await driver.tap_element("Ignorer", contains=True, refresh=True)
             if not tapped:
-                tapped = await driver.tap_element(
-                    "Not Now", contains=True, refresh=True
-                )
-            log("   -> Plus tard (notifications)")
+                await driver.tap_element("Suivant", contains=True, refresh=False)
+            log("   → Ignorer (contact secondaire)")
+            await asyncio.sleep(3)
+
+        # ── 13. Follow 5 people ──
+        elif screen == "follow_suggestions":
+            # Optional: follow some people for warmth
+            # For now just tap "Suivant"
+            tapped = await driver.tap_element("Suivant", contains=True, refresh=True)
+            if not tapped:
+                tapped = await driver.tap_element("Ignorer", contains=True, refresh=False)
+            log("   → Suivant (follow)")
+            await asyncio.sleep(3)
+
+        # ── 14. Notifications ──
+        elif screen == "notifications":
+            await driver.tap_element("Ignorer", contains=True, refresh=True)
+            log("   → Ignorer (notifications)")
             await asyncio.sleep(2)
+
+        # ── 15. Interests ──
+        elif screen == "interests":
+            tapped = await driver.tap_element("Ignorer", contains=True, refresh=True)
+            if not tapped:
+                tapped = await driver.tap_element("Terminé", contains=True, refresh=False)
+            log("   → Ignorer (intérêts)")
+            await asyncio.sleep(3)
+
+        # ── 16. Cookies ──
+        elif screen == "cookies":
+            await driver.tap_element("Autoriser tous les cookies", contains=True, refresh=True)
+            log("   → Autoriser cookies")
+            await asyncio.sleep(3)
+
+        # ── Loading ──
+        elif screen == "loading":
+            log("   ⏳ chargement...")
+            await asyncio.sleep(3)
 
         # ── Checkpoint ──
         elif screen == "checkpoint":
@@ -690,51 +542,39 @@ async def create_ig_account(
             stats["error"] = "checkpoint"
             break
 
-        # ── Login screen (shouldn't be here) ──
-        elif screen == "login":
-            log("   ⚠️ sur l'écran de login au lieu de création")
-            stats["error"] = "wrong_screen_login"
-            break
-
         # ── Unknown ──
         elif screen == "unknown":
-            log("   ? écran inconnu, tentative recovery...")
+            log("   ? écran inconnu, attente...")
             await asyncio.sleep(3)
 
             # Try common dismiss buttons
-            for label in ["OK", "Plus tard", "Passer", "Suivant",
-                          "Ignorer", "Ne pas autoriser", "Fermer"]:
+            for label in ["Ignorer", "Suivant", "OK", "Plus tard",
+                          "Fermer", "Terminé", "Ne pas autoriser"]:
                 tapped = await driver.tap_element(
-                    label, contains=True, refresh=(label == "OK")
+                    label, contains=True, refresh=(label == "Ignorer")
                 )
                 if tapped:
-                    log(f"   popup: {label}")
+                    log(f"   → dismiss: {label}")
                     await asyncio.sleep(2)
                     break
             else:
-                # Second unknown in a row → dump and move on
-                screen2 = await _detect_screen(driver, log)
-                if screen2 == "unknown":
-                    els = await driver.refresh_elements()
-                    visible = [
-                        (e.get("text") or "")[:60]
-                        for e in els if e.get("text")
-                    ]
-                    log(f"   [dump] {visible[:10]}")
-                    # Try tapping any "Suivant" or "Next" button
-                    for btn in ["Suivant", "Next", "Continuer", "Continue"]:
-                        if await driver.tap_element(btn, refresh=False):
-                            log(f"   -> fallback {btn}")
-                            await asyncio.sleep(3)
-                            break
-                    else:
-                        if step >= max_steps - 2:
-                            log("   !! abandon après écrans inconnus")
-                            stats["error"] = "unknown_screen"
-                            break
+                # Dump elements for debug
+                els = driver.elements if hasattr(driver, 'elements') else []
+                visible = [(e.get("text") or "")[:50] for e in els if e.get("text")]
+                log(f"   [dump] {visible[:8]}")
+
+                # If stuck for 2 unknowns in a row, try harder
+                screen2 = await _get_screen(driver, log)
+                if screen2 == "unknown" and step > max_steps - 3:
+                    log("   !! abandon après écrans inconnus")
+                    stats["error"] = "stuck_unknown_screen"
+                    break
 
     stats["duration_s"] = round(time.time() - start)
-    log(f"   [create] terminé en {stats['duration_s']}s — {'✅' if stats['success'] else '❌'}")
+    if not stats["success"] and not stats["error"]:
+        stats["error"] = "max_steps_reached"
+
+    log(f"   [create] terminé en {stats['duration_s']}s — {'✅' if stats['success'] else '❌ ' + (stats['error'] or '')}")
     return stats
 
 
@@ -742,21 +582,14 @@ async def create_ig_account(
 
 def _random_birthday() -> tuple[int, int, int]:
     """Generate a random birthday for someone aged 18-28."""
-    import random
-    from datetime import datetime, timedelta
-
+    from datetime import datetime
     now = datetime.now()
     age = random.randint(18, 28)
-    birth_year = now.year - age
-    birth_month = random.randint(1, 12)
-    birth_day = random.randint(1, 28)  # safe for all months
-    return birth_day, birth_month, birth_year
+    return random.randint(1, 28), random.randint(1, 12), now.year - age
 
 
 def _generate_full_name(username: str) -> str:
     """Generate a plausible display name from username."""
-    # Split by dots, underscores
     parts = re.split(r"[._]", username)
-    # Capitalize each part
     name = " ".join(p.capitalize() for p in parts if len(p) > 1)
     return name[:30] if name else username.capitalize()[:30]
