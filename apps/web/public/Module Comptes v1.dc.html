@@ -1778,14 +1778,11 @@ class Component extends DCLogic {
     if (vChan === 'email') {
       var emailAll = (heroData.email || []).map(function(e) { var dom = e.domain || ''; var code = dom.split('.')[0].slice(0,2).toUpperCase(); return { code: code, name: dom, price: e.price, rate: 0, stock: e.stock }; });
       if (emailAll.length) {
-        var top5 = emailAll.slice(0, 5);
         if (domainSearch) {
           var filtered = emailAll.filter(function(e) { return e.name.toLowerCase().indexOf(domainSearch) >= 0; });
-          var top5Names = top5.map(function(t) { return t.name; });
-          var extra = filtered.filter(function(e) { return top5Names.indexOf(e.name) < 0; });
-          offersRaw = top5.concat(extra);
+          offersRaw = filtered.length ? filtered : [{ code: '--', name: 'Aucun domaine trouvé pour « ' + domainSearch + ' »', price: 0, rate: 0, stock: 0, noResult: true }];
         } else {
-          offersRaw = top5;
+          offersRaw = emailAll.slice(0, 5);
         }
       } else {
         offersRaw = [{ code: '--', name: 'Chargement...', price: 0, rate: 0, stock: 0 }];
