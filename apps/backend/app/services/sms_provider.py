@@ -67,8 +67,8 @@ _HERO_COUNTRIES = {
 _DIDDY_BASE = "https://api.diddysms.com/v1"
 
 _DIDDY_SERVICES = {
-    "instagram": "instagram",
-    "threads": "instagram",
+    "instagram": "instagram/threads",
+    "threads": "instagram/threads",
     "facebook": "facebook",
     "twitter": "twitter",
     "google": "google",
@@ -320,7 +320,7 @@ async def get_all_balances() -> list[dict]:
 # ── Offers: real prices & stock from providers ───────────────────────────────
 
 async def get_sms_offers(service: str = "instagram", country: str = "fr") -> dict:
-    """Fetch real SMS offers (prices, stock, deliverability) from both providers.
+    """Fetch real SMS offers from Hero-SMS (getPrices) and DiddySMS (services API).
 
     Returns:
         {
@@ -331,73 +331,71 @@ async def get_sms_offers(service: str = "instagram", country: str = "fr") -> dic
     keys = _load_keys()
     result = {}
 
-    # ── Hero-SMS: use activations/offers endpoint ──
+    # ── Hero-SMS: sms-activate compatible API ──
     if keys["herosms"]:
         try:
             async with httpx.AsyncClient(timeout=20, verify=False) as client:
                 hero_key = keys["herosms"]
-                hero_api = "https://hero-sms.com/api/v1"
 
                 # Balance
-                bal_r = await client.get(_HERO_BASE, params={"api_key": hero_key, "action": "getBalance"})
+                bal_r = await client.get(_HERO_BASE, params={
+                    "api_key": hero_key, "action": "getBalance",
+                })
                 hero_bal = 0.0
                 if "ACCESS_BALANCE" in bal_r.text:
                     hero_bal = float(bal_r.text.split(":")[1])
 
-                # SMS offers for the service
+                # SMS prices via getPrices (sms-activate compat)
                 svc_code = _HERO_SERVICES.get(service, service)
                 ctry_id = _HERO_COUNTRIES.get(country.lower(), 0)
 
                 sms_offers = []
                 try:
-                    offers_r = await client.get(
-                        f"{hero_api}/activations/offers/sms",
-                        params={"services": svc_code, "countries": str(ctry_id)},
-                        headers={"Authorization": f"Bearer {hero_key}"},
-                    )
-                    if offers_r.status_code == 200:
-                        data = offers_r.json().get("data", {})
-                        # data is {service: {country: [{cost, count, operator}]}}
-                        svc_data = data.get(svc_code, {})
-                        ctry_data = svc_data.get(str(ctry_id), [])
-                        if isinstance(ctry_data, list):
-                            for item in ctry_data:
-                                sms_offers.append({
-                                    "operator": item.get("operator", {}).get("name", "Unknown"),
-                                    "operator_code": item.get("operator", {}).get("code", ""),
-                                    "price": float(item.get("cost", 0)),
-                                    "stock": int(item.get("count", 0)),
-                                    "country": country.upper(),
-                                })
+                    prices_r = await client.get(_HERO_BASE, params={
+                        "api_key": hero_key, "action": "getPrices",
+                        "service": svc_code, "country": ctry_id,
+                    })
+                    if prices_r.status_code == 200:
+                        pdata = prices_r.json()
+                        # Response: {"16": {"ig": {"cost": 0.0455, "count": 92176, "physicalCount": 7852}}}
+                        ctry_data = pdata.get(str(ctry_id), {})
+                        svc_data = ctry_data.get(svc_code, {})
+                        if svc_data:
+                            sms_offers.append({
+                                "operator": "Tous opérateurs",
+                                "operator_code": "any",
+                                "price": float(svc_data.get("cost", 0)),
+                                "stock": int(svc_data.get("count", 0)),
+                                "country": country.upper()[:2],
+                            })
                 except Exception as e:
-                    logger.warning("[sms] hero offers error: %s", str(e)[:100])
+                    logger.warning("[sms] hero getPrices error: %s", str(e)[:100])
 
-                # Fallback: use getPrices if offers endpoint didn't work
-                if not sms_offers:
+                # Also fetch other popular countries for the same service
+                for extra_ctry, extra_id in [("us", 187), ("uk", 16), ("de", 43), ("es", 56)]:
+                    if extra_id == ctry_id:
+                        continue
                     try:
-                        prices_r = await client.get(_HERO_BASE, params={
+                        xr = await client.get(_HERO_BASE, params={
                             "api_key": hero_key, "action": "getPrices",
-                            "service": svc_code, "country": ctry_id,
+                            "service": svc_code, "country": extra_id,
                         })
-                        if prices_r.status_code == 200:
-                            pdata = prices_r.json()
-                            # pdata is {country_id: {service: {cost, count}}}
-                            ctry_prices = pdata.get(str(ctry_id), {}).get(svc_code, {})
-                            if ctry_prices:
+                        if xr.status_code == 200:
+                            xdata = xr.json().get(str(extra_id), {}).get(svc_code, {})
+                            if xdata and float(xdata.get("cost", 0)) > 0:
                                 sms_offers.append({
                                     "operator": "Tous opérateurs",
                                     "operator_code": "any",
-                                    "price": float(ctry_prices.get("cost", 0)),
-                                    "stock": int(ctry_prices.get("count", 0)),
-                                    "country": country.upper(),
+                                    "price": float(xdata.get("cost", 0)),
+                                    "stock": int(xdata.get("count", 0)),
+                                    "country": extra_ctry.upper()[:2],
                                 })
                     except Exception:
                         pass
 
-                # Email offers (Hero-SMS supports email activations)
+                # Email offers via emails/offers (uses site param)
                 email_offers = []
                 try:
-                    # Map service to site for email
                     site_map = {
                         "instagram": "instagram.com",
                         "facebook": "facebook.com",
@@ -406,31 +404,34 @@ async def get_sms_offers(service: str = "instagram", country: str = "fr") -> dic
                         "telegram": "telegram.org",
                     }
                     site = site_map.get(service, f"{service}.com")
-                    email_r = await client.get(
-                        f"{hero_api}/emails/offers",
+                    email_r = await client.get(_HERO_BASE, params={
+                        "api_key": hero_key, "action": "getPrices",
+                        "service": svc_code,
+                    })
+                    # Try the v1 email offers endpoint too
+                    email_r2 = await client.get(
+                        "https://hero-sms.com/api/v1/emails/offers",
                         params={"site": site},
                         headers={"Authorization": f"Bearer {hero_key}"},
                     )
-                    if email_r.status_code == 200:
-                        edata = email_r.json().get("data", [])
-                        for domain_group in edata:
-                            domain_name = domain_group.get("domain", "")
-                            offers_list = domain_group.get("offers", [domain_group])
-                            if isinstance(offers_list, list):
-                                for offer in offers_list:
-                                    email_offers.append({
-                                        "domain": domain_name or offer.get("domain", ""),
-                                        "price": float(offer.get("cost", offer.get("price", 0))),
-                                        "stock": int(offer.get("count", offer.get("stock", 0))),
-                                    })
-                            else:
-                                email_offers.append({
-                                    "domain": domain_name,
-                                    "price": float(domain_group.get("cost", 0)),
-                                    "stock": int(domain_group.get("count", 0)),
-                                })
+                    if email_r2.status_code == 200:
+                        edata = email_r2.json().get("data", [])
+                        for item in edata:
+                            if isinstance(item, dict):
+                                domain = item.get("domain", item.get("name", ""))
+                                # Handle nested offers or flat structure
+                                offers_in = item.get("offers", [item])
+                                for off in (offers_in if isinstance(offers_in, list) else [offers_in]):
+                                    cost = float(off.get("cost", off.get("price", 0)))
+                                    count = int(off.get("count", off.get("stock", 0)))
+                                    if cost > 0:
+                                        email_offers.append({
+                                            "domain": domain or off.get("domain", ""),
+                                            "price": cost,
+                                            "stock": count,
+                                        })
                 except Exception as e:
-                    logger.warning("[sms] hero email offers error: %s", str(e)[:100])
+                    logger.warning("[sms] hero email error: %s", str(e)[:100])
 
                 result["herosms"] = {
                     "balance": hero_bal,
@@ -438,10 +439,10 @@ async def get_sms_offers(service: str = "instagram", country: str = "fr") -> dic
                     "email": email_offers,
                 }
         except Exception as e:
-            logger.error("[sms] hero offers fetch failed: %s", str(e)[:150])
+            logger.error("[sms] hero fetch failed: %s", str(e)[:150])
             result["herosms"] = {"balance": 0, "sms": [], "email": [], "error": str(e)[:100]}
 
-    # ── DiddySMS: use services endpoint ──
+    # ── DiddySMS: REST API ──
     if keys["diddysms"]:
         try:
             async with httpx.AsyncClient(timeout=20, verify=False) as client:
@@ -452,12 +453,15 @@ async def get_sms_offers(service: str = "instagram", country: str = "fr") -> dic
                 bal_r = await client.get(f"{_DIDDY_BASE}/balance", headers=headers)
                 diddy_bal = float(bal_r.json().get("balance", 0)) if bal_r.status_code == 200 else 0
 
-                # Service info (price + stock)
+                # Service info — name is "instagram/threads" not "instagram"
                 svc_name = _DIDDY_SERVICES.get(service, service)
                 sms_offers = []
                 try:
+                    # URL-encode the slash in service name
+                    import urllib.parse
+                    encoded_svc = urllib.parse.quote(svc_name, safe="")
                     svc_r = await client.get(
-                        f"{_DIDDY_BASE}/services/{svc_name}",
+                        f"{_DIDDY_BASE}/services/{encoded_svc}",
                         headers=headers,
                     )
                     if svc_r.status_code == 200:
@@ -476,7 +480,6 @@ async def get_sms_offers(service: str = "instagram", country: str = "fr") -> dic
                                 "price": float(svc.get("carrier_price", 0)),
                                 "stock": int(svc.get("stock", 0)),
                                 "country": "US",
-                                "tag": "Carrier",
                             })
                             sms_offers.append({
                                 "operator": "T-Mobile",
@@ -484,7 +487,6 @@ async def get_sms_offers(service: str = "instagram", country: str = "fr") -> dic
                                 "price": float(svc.get("carrier_price", 0)),
                                 "stock": int(svc.get("stock", 0)),
                                 "country": "US",
-                                "tag": "Carrier",
                             })
                 except Exception as e:
                     logger.warning("[sms] diddy service error: %s", str(e)[:100])
@@ -494,7 +496,7 @@ async def get_sms_offers(service: str = "instagram", country: str = "fr") -> dic
                     "sms": sms_offers,
                 }
         except Exception as e:
-            logger.error("[sms] diddy offers fetch failed: %s", str(e)[:150])
+            logger.error("[sms] diddy fetch failed: %s", str(e)[:150])
             result["diddysms"] = {"balance": 0, "sms": [], "error": str(e)[:100]}
 
     return result
