@@ -1766,7 +1766,11 @@ class Component extends DCLogic {
         radioStyle: { width: 18, height: 18, flex: 'none', borderRadius: 99, display: 'flex', alignItems: 'center', justifyContent: 'center', background: onP ? 'linear-gradient(135deg,#6d5ef0,#4b7bf5)' : 'transparent', border: onP ? '1px solid transparent' : '1px solid rgba(255,255,255,.25)' }
       };
     });
-    // Offres réelles depuis l'API — chargées via _loadSmsOffers
+    // Offres réelles — auto-refresh quand platform/market change
+    var svcKey = d.platform === 'ig' ? 'instagram' : d.platform === 'x' ? 'twitter' : d.platform === 'th' ? 'instagram' : 'instagram';
+    var ctryKey = (d.market || 'fr').toLowerCase();
+    var offerCacheKey = svcKey + '_' + ctryKey;
+    if (s._smsOffersKey !== offerCacheKey) { this._loadSmsOffers(svcKey, ctryKey); this.state._smsOffersKey = offerCacheKey; }
     const liveOffers = s._smsOffers || {};
     const heroData = liveOffers.herosms || {};
     const diddyData = liveOffers.diddysms || {};
