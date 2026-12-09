@@ -423,9 +423,8 @@ async def get_sms_offers(service: str = "instagram", country: str = "fr") -> dic
                                             "price": cost,
                                             "stock": count,
                                         })
-                        # Sort by stock descending, keep top 20
+                        # Sort by stock descending (all domains, frontend filters)
                         email_offers.sort(key=lambda x: x["stock"], reverse=True)
-                        email_offers = email_offers[:20]
                 except Exception as e:
                     logger.warning("[sms] hero email error: %s", str(e)[:100])
 

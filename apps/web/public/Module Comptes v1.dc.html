@@ -496,7 +496,10 @@ select option { background: #151827; color: #e8eaf3; }
 </div></div>
 
 <div style="margin-top:16px">
-<span style="display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:500;color:#8a91a8;margin-bottom:6px">{{ vOfferTitle }}</span>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+<span style="display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:500;color:#8a91a8">{{ vOfferTitle }}</span>
+<sc-if value="{{ isEmail }}"><div style="position:relative;display:flex;align-items:center"><i class="ph ph-magnifying-glass" style="position:absolute;left:10px;font-size:13px;color:#5b6175;pointer-events:none"></i><input type="text" value="{{ domainSearch }}" onChange="{{ setDomainSearch }}" placeholder="Rechercher un domaine..." style="height:30px;padding:0 30px 0 30px;border-radius:8px;border:1px solid rgba(255,255,255,.08);background:rgba(11,13,22,.55);color:#e8eaf3;font-size:12px;font-family:inherit;outline:none;width:200px" style-focus="border-color:rgba(148,163,184,.55)"></input><sc-if value="{{ domainSearch }}"><i class="ph ph-x" onClick="{{ clearDomainSearch }}" style="position:absolute;right:8px;font-size:12px;color:#8a91a8;cursor:pointer"></i></sc-if></div></sc-if>
+</div>
 <div style="border-radius:12px;border:1px solid rgba(255,255,255,.07);overflow:hidden">
 <div style="display:grid;grid-template-columns:22px minmax(0,1.6fr) minmax(0,.8fr) minmax(0,.8fr) minmax(0,1.2fr);gap:12px;padding:9px 14px;font-size:10.5px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:#5b6175;background:rgba(255,255,255,.02)"><span></span><span>{{ vColLabel }}</span><span style="text-align:right">Disponibles</span><span style="text-align:right">Prix</span><span>Taux de réussite</span></div>
 <sc-for list="{{ vOffers }}" as="vo" hint-placeholder-count="4">
@@ -1771,9 +1774,22 @@ class Component extends DCLogic {
     if (heroData.balance && !s.smsHeroBal) provDefs[0].bal = heroData.balance;
     if (diddyData.balance && !s.smsDiddyBal) provDefs[1].bal = diddyData.balance;
     let offersRaw;
+    var domainSearch = (s.domainSearch || '').toLowerCase().trim();
     if (vChan === 'email') {
-      var emailData = (heroData.email || []);
-      offersRaw = emailData.length ? emailData.map(function(e) { var dom = e.domain || ''; var code = dom.split('.')[0].slice(0,2).toUpperCase(); return { code: code, name: dom, price: e.price, rate: 0, stock: e.stock }; }) : [{ code: '--', name: 'Chargement...', price: 0, rate: 0, stock: 0 }];
+      var emailAll = (heroData.email || []).map(function(e) { var dom = e.domain || ''; var code = dom.split('.')[0].slice(0,2).toUpperCase(); return { code: code, name: dom, price: e.price, rate: 0, stock: e.stock }; });
+      if (emailAll.length) {
+        var top5 = emailAll.slice(0, 5);
+        if (domainSearch) {
+          var filtered = emailAll.filter(function(e) { return e.name.toLowerCase().indexOf(domainSearch) >= 0; });
+          var top5Names = top5.map(function(t) { return t.name; });
+          var extra = filtered.filter(function(e) { return top5Names.indexOf(e.name) < 0; });
+          offersRaw = top5.concat(extra);
+        } else {
+          offersRaw = top5;
+        }
+      } else {
+        offersRaw = [{ code: '--', name: 'Chargement...', price: 0, rate: 0, stock: 0 }];
+      }
     } else {
       var provKey = vProv === 'diddy' ? 'diddysms' : 'herosms';
       var smsData = (liveOffers[provKey] || {}).sms || [];
@@ -1804,6 +1820,10 @@ class Component extends DCLogic {
       vProviders, vOffers,
       vOfferTitle: vChan === 'email' ? 'Domaines disponibles · ' + this.platLabel(d.platform) : 'Numéros disponibles · ' + this.platLabel(d.platform) + ' · ' + d.market,
       vColLabel: vChan === 'email' ? 'Domaine' : 'Opérateur',
+      isEmail: vChan === 'email',
+      domainSearch: s.domainSearch || '',
+      setDomainSearch: (e) => this.setState({ domainSearch: e.target.value, vOffer: 0 }),
+      clearDomainSearch: () => this.setState({ domainSearch: '', vOffer: 0 }),
       vUpdated: 'Offres mises à jour ' + (s.vRefreshed ? 'à l\'instant' : 'il y a 2 min'), vRefresh: () => { this.setState({ vRefreshed: true }); this._loadSmsOffers(d.platform === 'ig' ? 'instagram' : d.platform === 'x' ? 'twitter' : 'instagram', d.market.toLowerCase()); this.toastMsg('Offres actualisées'); },
       vCalc: nAcc + ' compte' + (nAcc > 1 ? 's' : '') + ' × ' + money(selOffer.price) + ' =',
       vTotal: money(total),
