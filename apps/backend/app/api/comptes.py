@@ -61,6 +61,31 @@ async def list_comptes(
     return await service.list_comptes(db, persona_id=persona_id, plateforme=plateforme)
 
 
+@router.get("/sms-balance")
+async def get_sms_balance():
+    """Get SMS provider balances (Hero-SMS + DiddySMS)."""
+    try:
+        from app.services.sms_provider import get_all_balances
+        providers = await get_all_balances()
+        return {"providers": providers}
+    except Exception as e:
+        return {"providers": [], "error": str(e)[:200]}
+
+
+@router.get("/sms-offers")
+async def get_sms_offers(
+    service: str = Query("instagram"),
+    country: str = Query("fr"),
+):
+    """Get real SMS/email verification offers from Hero-SMS + DiddySMS."""
+    try:
+        from app.services.sms_provider import get_sms_offers as _get_offers
+        return await _get_offers(service=service, country=country)
+    except Exception as e:
+        logger.error("sms-offers error: %s", str(e)[:200])
+        return {"herosms": {"balance": 0, "sms": [], "email": []}, "diddysms": {"balance": 0, "sms": []}, "error": str(e)[:200]}
+
+
 @router.get("/{compte_id}", response_model=CompteOut)
 async def get_compte(compte_id: UUID, db: AsyncSession = Depends(get_db)):
     c = await service.get_compte(db, compte_id)
@@ -335,34 +360,6 @@ async def mass_create_status(job_id: str):
     if not job:
         raise HTTPException(404, "job not found")
     return job
-
-
-@router.get("/sms-balance")
-async def get_sms_balance():
-    """Get SMS provider balances (Hero-SMS + DiddySMS)."""
-    try:
-        from app.services.sms_provider import get_all_balances
-        providers = await get_all_balances()
-        return {"providers": providers}
-    except Exception as e:
-        return {"providers": [], "error": str(e)[:200]}
-
-
-@router.get("/sms-offers")
-async def get_sms_offers(
-    service: str = Query("instagram"),
-    country: str = Query("fr"),
-):
-    """Get real SMS/email verification offers from Hero-SMS + DiddySMS.
-
-    Returns prices, stock, operators/domains from both providers.
-    """
-    try:
-        from app.services.sms_provider import get_sms_offers as _get_offers
-        return await _get_offers(service=service, country=country)
-    except Exception as e:
-        logger.error("sms-offers error: %s", str(e)[:200])
-        return {"herosms": {"balance": 0, "sms": [], "email": []}, "diddysms": {"balance": 0, "sms": []}, "error": str(e)[:200]}
 
 
 # ── Profile live (via scraper API) ─────────────────────────────────────
