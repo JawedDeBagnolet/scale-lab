@@ -393,10 +393,41 @@ async def get_sms_offers(service: str = "instagram", country: str = "fr") -> dic
                     except Exception:
                         pass
 
-                # Email offers — Hero-SMS v1 API requires a different auth key
-                # (Bearer token from account settings, not the sms-activate compat key)
-                # Skipped for now until a v1 API key is configured
+                # Email offers via v1 API (Authorization: ApiKey)
                 email_offers = []
+                try:
+                    site_map = {
+                        "instagram": "instagram.com",
+                        "facebook": "facebook.com",
+                        "twitter": "x.com",
+                        "google": "google.com",
+                        "telegram": "telegram.org",
+                    }
+                    site = site_map.get(service, f"{service}.com")
+                    email_r = await client.get(
+                        "https://hero-sms.com/api/v1/emails/offers",
+                        params={"site": site},
+                        headers={"Authorization": f"ApiKey {hero_key}"},
+                    )
+                    if email_r.status_code == 200:
+                        edata = email_r.json().get("data", [])
+                        for item in edata:
+                            if isinstance(item, dict):
+                                domain = item.get("domain", "")
+                                for off in item.get("offers", []):
+                                    cost = float(off.get("cost", 0))
+                                    count = int(off.get("count", 0))
+                                    if cost > 0 and count > 0:
+                                        email_offers.append({
+                                            "domain": domain,
+                                            "price": cost,
+                                            "stock": count,
+                                        })
+                        # Sort by stock descending, keep top 20
+                        email_offers.sort(key=lambda x: x["stock"], reverse=True)
+                        email_offers = email_offers[:20]
+                except Exception as e:
+                    logger.warning("[sms] hero email error: %s", str(e)[:100])
 
                 result["herosms"] = {
                     "balance": hero_bal,
