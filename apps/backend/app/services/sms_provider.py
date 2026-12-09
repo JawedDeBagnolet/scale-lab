@@ -393,45 +393,10 @@ async def get_sms_offers(service: str = "instagram", country: str = "fr") -> dic
                     except Exception:
                         pass
 
-                # Email offers via emails/offers (uses site param)
+                # Email offers — Hero-SMS v1 API requires a different auth key
+                # (Bearer token from account settings, not the sms-activate compat key)
+                # Skipped for now until a v1 API key is configured
                 email_offers = []
-                try:
-                    site_map = {
-                        "instagram": "instagram.com",
-                        "facebook": "facebook.com",
-                        "twitter": "x.com",
-                        "google": "google.com",
-                        "telegram": "telegram.org",
-                    }
-                    site = site_map.get(service, f"{service}.com")
-                    email_r = await client.get(_HERO_BASE, params={
-                        "api_key": hero_key, "action": "getPrices",
-                        "service": svc_code,
-                    })
-                    # Try the v1 email offers endpoint too
-                    email_r2 = await client.get(
-                        "https://hero-sms.com/api/v1/emails/offers",
-                        params={"site": site},
-                        headers={"Authorization": f"Bearer {hero_key}"},
-                    )
-                    if email_r2.status_code == 200:
-                        edata = email_r2.json().get("data", [])
-                        for item in edata:
-                            if isinstance(item, dict):
-                                domain = item.get("domain", item.get("name", ""))
-                                # Handle nested offers or flat structure
-                                offers_in = item.get("offers", [item])
-                                for off in (offers_in if isinstance(offers_in, list) else [offers_in]):
-                                    cost = float(off.get("cost", off.get("price", 0)))
-                                    count = int(off.get("count", off.get("stock", 0)))
-                                    if cost > 0:
-                                        email_offers.append({
-                                            "domain": domain or off.get("domain", ""),
-                                            "price": cost,
-                                            "stock": count,
-                                        })
-                except Exception as e:
-                    logger.warning("[sms] hero email error: %s", str(e)[:100])
 
                 result["herosms"] = {
                     "balance": hero_bal,
@@ -453,41 +418,45 @@ async def get_sms_offers(service: str = "instagram", country: str = "fr") -> dic
                 bal_r = await client.get(f"{_DIDDY_BASE}/balance", headers=headers)
                 diddy_bal = float(bal_r.json().get("balance", 0)) if bal_r.status_code == 200 else 0
 
-                # Service info — name is "instagram/threads" not "instagram"
-                svc_name = _DIDDY_SERVICES.get(service, service)
+                # Service info via search (slash in name breaks direct URL)
+                search_term = service.split("/")[0]  # "instagram" from "instagram/threads"
                 sms_offers = []
                 try:
-                    # URL-encode the slash in service name
-                    import urllib.parse
-                    encoded_svc = urllib.parse.quote(svc_name, safe="")
                     svc_r = await client.get(
-                        f"{_DIDDY_BASE}/services/{encoded_svc}",
+                        f"{_DIDDY_BASE}/services",
+                        params={"search": search_term},
                         headers=headers,
                     )
                     if svc_r.status_code == 200:
-                        svc = svc_r.json()
-                        sms_offers.append({
-                            "operator": "Any carrier",
-                            "operator_code": "any",
-                            "price": float(svc.get("price", 0)),
-                            "stock": int(svc.get("stock", 0)),
-                            "country": "US",
-                        })
-                        if svc.get("carrier_price"):
+                        services = svc_r.json().get("services", [])
+                        # Find the matching service
+                        svc_name = _DIDDY_SERVICES.get(service, service)
+                        svc = next((s for s in services if s.get("name") == svc_name), None)
+                        if not svc and services:
+                            svc = services[0]  # fallback to first match
+                        if svc:
                             sms_offers.append({
-                                "operator": "AT&T",
-                                "operator_code": "att",
-                                "price": float(svc.get("carrier_price", 0)),
+                                "operator": "Any carrier",
+                                "operator_code": "any",
+                                "price": float(svc.get("price", 0)),
                                 "stock": int(svc.get("stock", 0)),
                                 "country": "US",
                             })
-                            sms_offers.append({
-                                "operator": "T-Mobile",
-                                "operator_code": "tmobile",
-                                "price": float(svc.get("carrier_price", 0)),
-                                "stock": int(svc.get("stock", 0)),
-                                "country": "US",
-                            })
+                            if svc.get("carrier_price"):
+                                sms_offers.append({
+                                    "operator": "AT&T",
+                                    "operator_code": "att",
+                                    "price": float(svc.get("carrier_price", 0)),
+                                    "stock": int(svc.get("stock", 0)),
+                                    "country": "US",
+                                })
+                                sms_offers.append({
+                                    "operator": "T-Mobile",
+                                    "operator_code": "tmobile",
+                                    "price": float(svc.get("carrier_price", 0)),
+                                    "stock": int(svc.get("stock", 0)),
+                                    "country": "US",
+                                })
                 except Exception as e:
                     logger.warning("[sms] diddy service error: %s", str(e)[:100])
 
