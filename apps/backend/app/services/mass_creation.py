@@ -444,6 +444,47 @@ async def _create_single_account(
         compte_id = compte.id
         result["compte_id"] = str(compte_id)
 
+    # ── Acquire per-device FIFO lock ──
+    # Steps 2-4 (container, SMS, signup) must be serialized per device.
+    # This is the same lock used by DeviceSession — orders queue up per iPhone.
+    from app.services.automation.device_session import _device_lock
+    device_lock = await _device_lock(device_id) if device_id else None
+    if device_lock:
+        log(f"   [queue] attente du lock pour l'iPhone...")
+        await device_lock.acquire()
+        log(f"   [queue] lock acquis")
+
+    try:
+        return await _create_single_account_locked(
+            username=username, password=password, device_id=device_id,
+            persona_id=persona_id, birthday=birthday, full_name=full_name,
+            platform=platform, country=country, create_threads=create_threads,
+            warmup_after=warmup_after, sms_provider_name=sms_provider_name,
+            sms_channel=sms_channel, sms_country=sms_country,
+            sms_operator=sms_operator, sms_domain=sms_domain,
+            delay_between=delay_between, log=log, job=job,
+            compte_id=compte_id, result=result, start=start,
+        )
+    finally:
+        if device_lock:
+            try:
+                device_lock.release()
+            except RuntimeError:
+                pass
+
+
+async def _create_single_account_locked(
+    *,
+    username: str, password: str, device_id: str | None,
+    persona_id: str | None, birthday: str | None, full_name: str | None,
+    platform: str, country: str, create_threads: bool, warmup_after: bool,
+    sms_provider_name: str, sms_channel: str, sms_country: str,
+    sms_operator: str | None, sms_domain: str | None,
+    delay_between: int, log, job: dict,
+    compte_id, result: dict, start: float,
+) -> dict:
+    """Inner function that runs under the per-device lock."""
+
     # ── Step 2: Create container on iPhone ──
     log(f"[2/6] Création container sur iPhone")
 
