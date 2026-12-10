@@ -291,6 +291,12 @@ class MassCreateRequest(BaseModel):
     create_threads: bool = False
     warmup_after: bool = False
     delay_between: int = 30
+    # SMS/email verification config
+    sms_provider: str = "herosms"       # "herosms" or "diddysms"
+    sms_channel: str = "sms"            # "sms" or "email"
+    sms_country: str | None = None      # country code for SMS provider (e.g., "fr", "us")
+    sms_operator: str | None = None     # operator code (hero) or carrier (diddy)
+    sms_domain: str | None = None       # email domain when channel=email
 
 class MassCreateStatusResponse(BaseModel):
     id: str
@@ -334,6 +340,11 @@ async def mass_create_accounts(body: MassCreateRequest, db: AsyncSession = Depen
         "create_threads": body.create_threads,
         "warmup_after": body.warmup_after,
         "delay_between": body.delay_between,
+        "sms_provider": body.sms_provider,
+        "sms_channel": body.sms_channel,
+        "sms_country": body.sms_country or body.country,
+        "sms_operator": body.sms_operator,
+        "sms_domain": body.sms_domain,
     }
 
     job_id = await start_mass_creation(accounts, config)

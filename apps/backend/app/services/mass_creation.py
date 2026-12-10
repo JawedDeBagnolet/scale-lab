@@ -122,6 +122,12 @@ async def _run_mass_creation(
     create_threads = config.get("create_threads", False)
     warmup_after = config.get("warmup_after", False)
     delay_between = config.get("delay_between", 30)
+    # SMS/email verification params from frontend
+    sms_provider_name = config.get("sms_provider", "herosms")
+    sms_channel = config.get("sms_channel", "sms")
+    sms_country = config.get("sms_country", country)
+    sms_operator = config.get("sms_operator")
+    sms_domain = config.get("sms_domain")
 
     for i, account_spec in enumerate(accounts):
         username = account_spec["username"]
@@ -154,6 +160,11 @@ async def _run_mass_creation(
                 country=country,
                 create_threads=create_threads,
                 warmup_after=warmup_after,
+                sms_provider_name=sms_provider_name,
+                sms_channel=sms_channel,
+                sms_country=sms_country,
+                sms_operator=sms_operator,
+                sms_domain=sms_domain,
                 log=log,
                 job=job,
             )
@@ -214,8 +225,13 @@ async def _create_single_account(
     country: str,
     create_threads: bool,
     warmup_after: bool,
-    log,
-    job: dict,
+    sms_provider_name: str = "herosms",
+    sms_channel: str = "sms",
+    sms_country: str = "france",
+    sms_operator: str | None = None,
+    sms_domain: str | None = None,
+    log=print,
+    job: dict = None,
 ) -> dict:
     """Create a single IG account: container → SMS → signup → DB → extract."""
 
@@ -269,8 +285,12 @@ async def _create_single_account(
             bundle = "com.burbn.instagram"
             container_name = f"{username}_ig"
 
+            # Map country name to 2-letter code for ScaleTweak
+            ctry_code = {"france": "FR", "usa": "US", "england": "UK",
+                         "germany": "DE", "spain": "ES", "italy": "IT",
+                         "brazil": "BR"}.get(country.lower(), country.upper()[:2])
             container_uuid = await scalectl_create_container(
-                ssh_port, bundle, container_name, country="FR",
+                ssh_port, bundle, container_name, country=ctry_code,
             )
 
             if not container_uuid:
@@ -290,30 +310,45 @@ async def _create_single_account(
                     flag_modified(c, "env")
                     await db.commit()
 
-    # ── Step 3: Buy SMS number ──
-    job["current"]["step"] = "achat numéro SMS"
-    log(f"[3/6] Achat numéro SMS ({country})")
+    # ── Step 3: Buy verification number/email ──
+    channel_label = "e-mail" if sms_channel == "email" else "SMS"
+    provider_label = "DiddySMS" if sms_provider_name == "diddysms" else "Hero-SMS"
+    job["current"]["step"] = f"achat {channel_label} ({provider_label})"
+    log(f"[3/6] Achat {channel_label} via {provider_label} ({sms_country})")
 
     phone = None
+    email_verif = None
     sms_order_id = None
     sms_provider_instance = None
 
     try:
         from app.services.sms_provider import SMSProvider
 
-        sms_provider_instance = SMSProvider()
+        sms_provider_instance = SMSProvider(sms_provider_name)
         await sms_provider_instance.__aenter__()
 
-        order = await sms_provider_instance.buy_number(
-            "instagram", country=country,
-        )
-        phone = order["phone"]
-        sms_order_id = order["id"]
-        log(f"   numéro: {phone[:6]}****")
+        # Map platform to service name
+        svc_map = {"ig": "instagram", "th": "instagram", "x": "twitter"}
+        service = svc_map.get(platform, "instagram")
+
+        if sms_channel == "email":
+            # TODO: email verification flow (Hero-SMS email API)
+            # For now, we need an email address — email buying is separate
+            log(f"   ⚠️ email verification not yet implemented")
+            result["error"] = "email_verification_not_implemented"
+            await _update_compte_status(compte_id, "error")
+            return result
+        else:
+            order = await sms_provider_instance.buy_number(
+                service, country=sms_country,
+            )
+            phone = order["phone"]
+            sms_order_id = order["id"]
+            log(f"   numéro: {phone[:6]}****")
 
     except Exception as e:
-        log(f"   ⚠️ SMS erreur: {str(e)[:100]}")
-        result["error"] = f"SMS: {str(e)[:100]}"
+        log(f"   ⚠️ {channel_label} erreur: {str(e)[:100]}")
+        result["error"] = f"{channel_label}: {str(e)[:100]}"
         await _update_compte_status(compte_id, "error")
         return result
 
