@@ -186,13 +186,16 @@ async def run_ig_task(
             # Change RTI posture for this session (randomizes gravity/motion)
             await drv.ht.change_posture()
 
-            # Ensure login
-            await sess.ensure_login(drv, None)
+            # Skip ensure_login for account creation — the creation script
+            # handles the onboarding screen itself (taps "Démarrer" not "J'ai déjà un profil")
+            if action_type != "ig_create":
+                # Ensure login
+                await sess.ensure_login(drv, None)
 
-            # Extract & store session ONLY on explicit login tasks (not every run)
-            # Avoids consuming proxy credits for session extraction on routine tasks
-            if action_type == "ig_login":
-                await _maybe_extract_session(sess, log)
+                # Extract & store session ONLY on explicit login tasks (not every run)
+                # Avoids consuming proxy credits for session extraction on routine tasks
+                if action_type == "ig_login":
+                    await _maybe_extract_session(sess, log)
 
             _check_abort(abort_event)
 
@@ -892,76 +895,6 @@ async def _story_sticker(drv, nav, sess, values, log):
 # ══════════════════════════════════════════════════════════════════════════════
 # The Scenarios frontend stores short identifiers (igi_feed, igi_prof, …)
 # that differ from the canonical handler names.
-
-# ══════════════════════════════════════════════════════════════════════════════
-#  ACCOUNT CREATION
-# ══════════════════════════════════════════════════════════════════════════════
-
-@_handler("ig_create")
-async def _create_account(drv, nav, sess, values, log):
-    """Create a new Instagram account via UI automation.
-
-    Required values:
-        username: Desired username
-        password: Account password
-    Optional:
-        phone: Phone number (from SMS provider)
-        email: Email address
-        sms_order_id: SMS provider order ID
-        birthday: "YYYY-MM-DD"
-        full_name: Display name
-    """
-    from app.services.automation.ig_iphone.interact.account_create import create_ig_account
-    from app.services.sms_provider import SMSProvider
-
-    username = values.get("username", "")
-    password = values.get("password", "")
-
-    if not username or not password:
-        return False, "username et password requis pour ig_create"
-
-    phone = values.get("phone")
-    email = values.get("email")
-    sms_order_id = values.get("sms_order_id")
-    birthday = values.get("birthday")
-    full_name = values.get("full_name")
-
-    sms = None
-    if sms_order_id:
-        # Create SMS provider for code retrieval
-        sms = SMSProvider()
-        sms._client = __import__("httpx").AsyncClient(timeout=30, verify=False)
-
-    try:
-        result = await create_ig_account(
-            drv, nav,
-            username=username,
-            password=password,
-            phone=phone,
-            email=email,
-            sms_order_id=sms_order_id,
-            sms_provider=sms,
-            birthday=birthday,
-            full_name=full_name,
-            log=log,
-        )
-
-        ok = result.get("success", False)
-
-        if ok:
-            # Extract session after creation
-            await _maybe_extract_session(sess, log)
-            msg = f"Compte @{result.get('username', username)} créé en {result.get('duration_s', 0)}s"
-        else:
-            error = result.get("error", "unknown")
-            msg = f"Échec création @{username} : {error}"
-
-        return ok, msg
-
-    finally:
-        if sms and sms._client:
-            await sms._client.aclose()
-
 
 _ALIASES: dict[str, str] = {
     "igi_feed":  "ig_feed",
