@@ -1,7 +1,9 @@
 """Mass account creation orchestrator.
 
 Manages batch creation of Instagram accounts with:
-- Queue management (one account at a time per device)
+- Per-device FIFO queue (same as batch-login — one task at a time per iPhone)
+- Auto-distribution across available iPhones (round-robin, least loaded)
+- Parallel execution across multiple iPhones
 - SMS number acquisition before each creation
 - Container creation on ScaleTweak
 - UI automation for signup
@@ -9,11 +11,16 @@ Manages batch creation of Instagram accounts with:
 - Progress tracking and status updates
 - Telegram notifications
 
+Architecture (mirrors batch-login):
+    25 orders on 3 iPhones → 3 running in parallel, others waiting in FIFO queue.
+    Each creation is an independent asyncio.Task that acquires the per-device lock
+    via DeviceSession. Proxy IP is rotated between sessions automatically.
+
 Usage:
     from app.services.mass_creation import start_mass_creation, get_creation_status
 
     job_id = await start_mass_creation(accounts=[
-        {"username": "lea.newfit", "password": "Pass123!", "device_id": "..."},
+        {"username": "lea.newfit", "password": "Pass123!"},
         ...
     ], config={"country": "france", "platform": "ig"})
 
@@ -29,8 +36,13 @@ import uuid as _uuid
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import select, func
+from sqlalchemy.sql.expression import cast
+from sqlalchemy import String
+
 from app.db import AsyncSessionLocal
 from app.models.compte import Compte
+from app.models.iphone import IPhone
 from app.crypto import encrypt_creds
 
 logger = logging.getLogger("services.mass_creation")
@@ -61,6 +73,87 @@ def list_active_jobs() -> list[dict]:
     ]
 
 
+# ── Device selection ─────────────────────────────────────────────────────────
+
+async def _pick_eligible_iphones(
+    environment: str = "iphone",
+    max_fill_pct: float = 0.80,
+) -> list[dict]:
+    """Return iPhones eligible for account creation, sorted by load (least first).
+
+    Filters:
+        - status = 'online'
+        - connection_type = 'tunnel' (required for ScaleTweak SSH)
+        - Below the fill threshold (comptes assigned < max_capacity * max_fill_pct)
+
+    Returns list of dicts: {id, name, ssh_port, mcp_port, compte_count, max_capacity}
+    """
+    async with AsyncSessionLocal() as db:
+        stmt = (
+            select(
+                IPhone.id,
+                IPhone.name,
+                IPhone.ssh_port,
+                IPhone.mcp_port,
+                IPhone.max_comptes,
+                func.count(Compte.id).label("compte_count"),
+            )
+            .outerjoin(Compte, Compte.device_id == cast(IPhone.id, String))
+            .where(IPhone.status == "online")
+            .where(IPhone.connection_type == "tunnel")
+            .group_by(IPhone.id)
+            .order_by(func.count(Compte.id).asc())  # least loaded first
+        )
+        result = await db.execute(stmt)
+        rows = result.all()
+
+    eligible = []
+    for row in rows:
+        max_cap = row.max_comptes or 30
+        if row.compte_count < max_cap * max_fill_pct:
+            eligible.append({
+                "id": str(row.id),
+                "name": row.name,
+                "ssh_port": row.ssh_port or 2223,
+                "mcp_port": row.mcp_port or 18090,
+                "compte_count": row.compte_count,
+                "max_capacity": max_cap,
+            })
+
+    return eligible
+
+
+def _distribute_accounts(
+    accounts: list[dict],
+    iphones: list[dict],
+) -> list[dict]:
+    """Assign device_id to accounts that don't have one using round-robin.
+
+    Accounts that already have a device_id keep it. Others are distributed
+    across available iPhones, least loaded first (round-robin).
+
+    Returns the same account list with device_id populated.
+    """
+    if not iphones:
+        return accounts
+
+    # Only distribute accounts without a device_id
+    need_assign = [a for a in accounts if not a.get("device_id")]
+    if not need_assign:
+        return accounts
+
+    # Round-robin across available iPhones
+    for i, account in enumerate(need_assign):
+        iphone = iphones[i % len(iphones)]
+        account["device_id"] = iphone["id"]
+        logger.info(
+            "[mass] auto-assign @%s → %s (%d comptes)",
+            account["username"], iphone["name"], iphone["compte_count"] + (i // len(iphones)),
+        )
+
+    return accounts
+
+
 # ── Main orchestrator ────────────────────────────────────────────────────────
 
 async def start_mass_creation(
@@ -69,11 +162,15 @@ async def start_mass_creation(
 ) -> str:
     """Start a mass creation job in the background.
 
+    Each account creation is dispatched as an independent asyncio.Task.
+    Tasks are serialized per-device via the FIFO lock in DeviceSession.
+    Multiple iPhones run in parallel.
+
     Args:
         accounts: List of account specs:
             - username: str (required)
             - password: str (required, or auto-generated)
-            - device_id: str (iPhone UUID, required)
+            - device_id: str (iPhone UUID, optional — auto-distributed if missing)
             - persona_id: str (optional)
             - birthday: str "YYYY-MM-DD" (optional, random if not set)
             - full_name: str (optional)
@@ -82,7 +179,7 @@ async def start_mass_creation(
             - country: str (for SMS, default "france")
             - create_threads: bool (also create Threads account after IG)
             - warmup_after: bool (run warmup after creation)
-            - delay_between: int (seconds between creations, default 30)
+            - delay_between: int (seconds between creations on same device, default 30)
 
     Returns:
         Job ID for tracking progress
@@ -97,120 +194,192 @@ async def start_mass_creation(
         "completed": 0,
         "failed": 0,
         "results": [],
-        "current": None,
+        "current_tasks": {},  # device_id → current username
         "started_at": datetime.now(UTC).isoformat(),
         "config": config,
     }
     _active_jobs[job_id] = job
 
-    # Fire and forget
-    asyncio.create_task(_run_mass_creation(job_id, accounts, config))
+    # Fire the dispatcher (assigns devices, launches tasks)
+    asyncio.create_task(
+        _dispatch_mass_creation(job_id, accounts, config),
+        name=f"mass_create_{job_id}",
+    )
 
     logger.info("[mass] job %s démarré — %d comptes", job_id, len(accounts))
     return job_id
 
 
-async def _run_mass_creation(
+async def _dispatch_mass_creation(
     job_id: str,
     accounts: list[dict],
     config: dict,
 ):
-    """Background task that processes the creation queue."""
+    """Dispatcher: assign devices and launch independent creation tasks.
+
+    1. Fetch eligible iPhones
+    2. Distribute accounts without device_id across iPhones (round-robin)
+    3. Launch one asyncio.Task per account
+    4. Wait for all tasks to complete
+    5. Send summary notification
+    """
     job = _active_jobs[job_id]
+
+    # ── Step 1: Auto-distribute across iPhones ──
+    iphones = await _pick_eligible_iphones()
+    if not iphones:
+        logger.error("[mass] aucun iPhone éligible pour la création")
+        job["status"] = "error"
+        job["error"] = "Aucun iPhone disponible (en ligne, tunnel, sous le seuil de remplissage)"
+        job["ended_at"] = datetime.now(UTC).isoformat()
+        await _send_creation_summary(job)
+        return
+
+    # Populate device_ids for accounts that don't have one
+    accounts = _distribute_accounts(accounts, iphones)
+
+    # Group accounts by device for logging
+    by_device: dict[str, list[str]] = {}
+    for a in accounts:
+        did = a.get("device_id", "?")
+        by_device.setdefault(did, []).append(a["username"])
+    for did, usernames in by_device.items():
+        iph_name = next((i["name"] for i in iphones if i["id"] == did), did[:8])
+        logger.info("[mass] %s : %d ordres (%s)", iph_name, len(usernames), ", ".join(usernames[:5]))
+
+    # ── Step 2: Prepare passwords ──
     platform = config.get("platform", "ig")
     country = config.get("country", "france")
-    create_threads = config.get("create_threads", False)
-    warmup_after = config.get("warmup_after", False)
     delay_between = config.get("delay_between", 30)
-    # SMS/email verification params from frontend
-    sms_provider_name = config.get("sms_provider", "herosms")
-    sms_channel = config.get("sms_channel", "sms")
-    sms_country = config.get("sms_country", country)
-    sms_operator = config.get("sms_operator")
-    sms_domain = config.get("sms_domain")
 
+    for a in accounts:
+        if not a.get("password"):
+            a["password"] = _generate_password()
+
+    # ── Step 3: Launch one task per account ──
+    # Tasks acquire the per-device FIFO lock via DeviceSession internally.
+    # Same iPhone → sequential. Different iPhones → parallel.
+    tasks = []
     for i, account_spec in enumerate(accounts):
-        username = account_spec["username"]
-        password = account_spec.get("password") or _generate_password()
-        device_id = account_spec.get("device_id")
-        persona_id = account_spec.get("persona_id")
-        birthday = account_spec.get("birthday")
-        full_name = account_spec.get("full_name")
+        task = asyncio.create_task(
+            _create_account_task(
+                job_id=job_id,
+                index=i,
+                account_spec=account_spec,
+                config=config,
+            ),
+            name=f"mass_create_{job_id}_{account_spec['username']}",
+        )
+        tasks.append(task)
 
-        job["current"] = {
-            "index": i,
-            "username": username,
-            "step": "starting",
-        }
-
-        log_lines = []
-        def log(msg):
-            log_lines.append(msg)
-            logger.info("[mass:%s] %s", username, msg)
-
-        try:
-            result = await _create_single_account(
-                username=username,
-                password=password,
-                device_id=device_id,
-                persona_id=persona_id,
-                birthday=birthday,
-                full_name=full_name,
-                platform=platform,
-                country=country,
-                create_threads=create_threads,
-                warmup_after=warmup_after,
-                sms_provider_name=sms_provider_name,
-                sms_channel=sms_channel,
-                sms_country=sms_country,
-                sms_operator=sms_operator,
-                sms_domain=sms_domain,
-                log=log,
-                job=job,
-            )
-
-            job["results"].append({
-                "username": result.get("username", username),
-                "success": result.get("success", False),
-                "error": result.get("error"),
-                "compte_id": result.get("compte_id"),
-                "duration_s": result.get("duration_s", 0),
-                "log": log_lines[-5:],  # Keep last 5 lines
-            })
-
-            if result.get("success"):
-                job["completed"] += 1
-            else:
-                job["failed"] += 1
-
-        except Exception as e:
-            logger.exception("[mass] erreur pour @%s", username)
-            job["results"].append({
-                "username": username,
-                "success": False,
-                "error": str(e)[:200],
-                "log": log_lines[-5:],
-            })
-            job["failed"] += 1
-
-        # Delay between creations (avoid rate limits)
+        # Small stagger to avoid thundering herd on SMS provider
+        # (100ms between task launches — they'll still queue on the device lock)
         if i < len(accounts) - 1:
-            jitter = random.randint(-10, 10)
-            wait = max(10, delay_between + jitter)
-            job["current"]["step"] = f"attente {wait}s"
-            await asyncio.sleep(wait)
+            await asyncio.sleep(0.1)
 
+    # ── Step 4: Wait for all tasks ──
+    await asyncio.gather(*tasks, return_exceptions=True)
+
+    # ── Step 5: Finalize ──
     job["status"] = "completed"
-    job["current"] = None
+    job["current_tasks"] = {}
     job["ended_at"] = datetime.now(UTC).isoformat()
 
-    # Send summary notification
     await _send_creation_summary(job)
 
     logger.info(
         "[mass] job %s terminé — %d/%d réussis, %d échecs",
         job_id, job["completed"], job["total"], job["failed"],
     )
+
+
+async def _create_account_task(
+    *,
+    job_id: str,
+    index: int,
+    account_spec: dict,
+    config: dict,
+):
+    """Independent task for creating one account.
+
+    Acquires the per-device FIFO lock implicitly via the container creation
+    and ig_runner's DeviceSession. Waits its turn if the device is busy.
+    """
+    job = _active_jobs.get(job_id)
+    if not job:
+        return
+
+    username = account_spec["username"]
+    password = account_spec["password"]
+    device_id = account_spec.get("device_id")
+    persona_id = account_spec.get("persona_id")
+    birthday = account_spec.get("birthday")
+    full_name = account_spec.get("full_name")
+
+    platform = config.get("platform", "ig")
+    country = config.get("country", "france")
+    create_threads = config.get("create_threads", False)
+    warmup_after = config.get("warmup_after", False)
+    delay_between = config.get("delay_between", 30)
+    sms_provider_name = config.get("sms_provider", "herosms")
+    sms_channel = config.get("sms_channel", "sms")
+    sms_country = config.get("sms_country", country)
+    sms_operator = config.get("sms_operator")
+    sms_domain = config.get("sms_domain")
+
+    log_lines = []
+
+    def log(msg):
+        log_lines.append(msg)
+        logger.info("[mass:%s] %s", username, msg)
+
+    try:
+        result = await _create_single_account(
+            username=username,
+            password=password,
+            device_id=device_id,
+            persona_id=persona_id,
+            birthday=birthday,
+            full_name=full_name,
+            platform=platform,
+            country=country,
+            create_threads=create_threads,
+            warmup_after=warmup_after,
+            sms_provider_name=sms_provider_name,
+            sms_channel=sms_channel,
+            sms_country=sms_country,
+            sms_operator=sms_operator,
+            sms_domain=sms_domain,
+            delay_between=delay_between,
+            log=log,
+            job=job,
+        )
+
+        job["results"].append({
+            "username": result.get("username", username),
+            "success": result.get("success", False),
+            "error": result.get("error"),
+            "compte_id": result.get("compte_id"),
+            "device_id": device_id,
+            "duration_s": result.get("duration_s", 0),
+            "log": log_lines[-5:],
+        })
+
+        if result.get("success"):
+            job["completed"] += 1
+        else:
+            job["failed"] += 1
+
+    except Exception as e:
+        logger.exception("[mass] erreur pour @%s", username)
+        job["results"].append({
+            "username": username,
+            "success": False,
+            "error": str(e)[:200],
+            "device_id": device_id,
+            "log": log_lines[-5:],
+        })
+        job["failed"] += 1
 
 
 async def _create_single_account(
@@ -230,10 +399,16 @@ async def _create_single_account(
     sms_country: str = "france",
     sms_operator: str | None = None,
     sms_domain: str | None = None,
+    delay_between: int = 30,
     log=print,
     job: dict = None,
 ) -> dict:
-    """Create a single IG account: container → SMS → signup → DB → extract."""
+    """Create a single IG account: DB → container → SMS → signup → extract.
+
+    Container creation + IG signup go through DeviceSession which acquires
+    the per-device FIFO lock. This means orders to the same iPhone are
+    automatically serialized, while orders to different iPhones run in parallel.
+    """
 
     result = {
         "success": False,
@@ -244,8 +419,11 @@ async def _create_single_account(
     }
     start = time.time()
 
+    # Track current task per device
+    if job and device_id:
+        job.setdefault("current_tasks", {})[device_id] = username
+
     # ── Step 1: Create Compte in DB ──
-    job["current"]["step"] = "création DB"
     log(f"[1/6] Création entrée DB @{username}")
 
     async with AsyncSessionLocal() as db:
@@ -267,14 +445,12 @@ async def _create_single_account(
         result["compte_id"] = str(compte_id)
 
     # ── Step 2: Create container on iPhone ──
-    job["current"]["step"] = "container ScaleTweak"
     log(f"[2/6] Création container sur iPhone")
 
     if device_id:
         from app.services.dispatch import scalectl_create_container
 
         async with AsyncSessionLocal() as db:
-            from app.models.iphone import IPhone
             iphone = await db.get(IPhone, _uuid.UUID(device_id))
             if not iphone:
                 result["error"] = "iPhone introuvable"
@@ -309,11 +485,14 @@ async def _create_single_account(
                     from sqlalchemy.orm.attributes import flag_modified
                     flag_modified(c, "env")
                     await db.commit()
+    else:
+        result["error"] = "Pas d'iPhone assigné"
+        await _update_compte_status(compte_id, "error")
+        return result
 
     # ── Step 3: Buy verification number/email ──
     channel_label = "e-mail" if sms_channel == "email" else "SMS"
     provider_label = "DiddySMS" if sms_provider_name == "diddysms" else "Hero-SMS"
-    job["current"]["step"] = f"achat {channel_label} ({provider_label})"
     log(f"[3/6] Achat {channel_label} via {provider_label} ({sms_country})")
 
     phone = None
@@ -332,8 +511,6 @@ async def _create_single_account(
         service = svc_map.get(platform, "instagram")
 
         if sms_channel == "email":
-            # TODO: email verification flow (Hero-SMS email API)
-            # For now, we need an email address — email buying is separate
             log(f"   ⚠️ email verification not yet implemented")
             result["error"] = "email_verification_not_implemented"
             await _update_compte_status(compte_id, "error")
@@ -353,7 +530,7 @@ async def _create_single_account(
         return result
 
     # ── Step 4: Run IG signup via ig_runner ──
-    job["current"]["step"] = "inscription IG"
+    # ig_runner → DeviceSession → per-device FIFO lock → serialized on same iPhone
     log(f"[4/6] Lancement inscription IG @{username}")
 
     try:
@@ -400,14 +577,21 @@ async def _create_single_account(
                 await sms_provider_instance.cancel(sms_order_id)
             await sms_provider_instance.__aexit__(None, None, None)
 
+    # ── Delay between sessions on same device (anti rate-limit) ──
+    # DeviceSession releases the lock on __aexit__, so this delay happens
+    # BEFORE the next task on this device acquires the lock.
+    # For multi-device, this only delays the same device — others continue.
+    if delay_between > 0:
+        jitter = random.randint(-5, 5)
+        wait = max(10, delay_between + jitter)
+        log(f"   ⏳ pause {wait}s avant prochaine création sur ce device")
+        await asyncio.sleep(wait)
+
     # ── Step 5: Create Threads account (optional) ──
     if create_threads and result["success"]:
-        job["current"]["step"] = "création Threads"
         log(f"[5/6] Création compte Threads")
 
         try:
-            from app.services.automation.ig_runner import run_ig_task as _run
-            # Actually use th_runner for Threads
             from app.services.automation.th_runner import run_th_task
 
             ok_th, msg_th = await run_th_task(
@@ -429,7 +613,6 @@ async def _create_single_account(
 
     # ── Step 6: Warmup (optional) ──
     if warmup_after and result["success"]:
-        job["current"]["step"] = "warmup"
         log(f"[6/6] Session warmup")
 
         try:
@@ -446,6 +629,10 @@ async def _create_single_account(
 
         except Exception as e:
             log(f"   ⚠️ warmup erreur: {str(e)[:100]}")
+
+    # Clear current task tracking
+    if job and device_id:
+        job.get("current_tasks", {}).pop(device_id, None)
 
     result["duration_s"] = round(time.time() - start)
     return result
