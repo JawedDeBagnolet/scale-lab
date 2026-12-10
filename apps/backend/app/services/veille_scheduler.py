@@ -66,27 +66,27 @@ async def _run_refresh(plat: str, period: int):
 
     # Log the event
     async with AsyncSessionLocal() as db:
-        from app.models.logs import LogEvent
+        from app.models.log import Event
         try:
-            db.add(LogEvent(
+            db.add(Event(
                 module="veille",
                 event_type="veille.scan",
                 level="info",
-                message=f"Auto refresh {plat}: {result['posts_found']} posts, {result['posts_new']} new",
+                message=f"Auto refresh {plat}: {result.get('posts_found', 0)} posts, {result.get('posts_new', 0)} new",
                 meta={
                     "kind": "refresh",
                     "plat": plat,
                     "seeds": [],
                     "waves": 0,
                     "analysed": len(handles),
-                    "qualified": result["sources_updated"],
-                    "posts": result["posts_found"],
+                    "qualified": result.get("sources_updated", 0),
+                    "posts": result.get("posts_found", 0),
                     "dur": "-",
                 },
             ))
             await db.commit()
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning("veille scheduler: failed to log refresh event: %s", str(e)[:100])
 
 
 async def _run_discover(plat: str, period: int):
@@ -134,27 +134,27 @@ async def _run_discover(plat: str, period: int):
 
     # Log the event
     async with AsyncSessionLocal() as db:
-        from app.models.logs import LogEvent
+        from app.models.log import Event
         try:
-            db.add(LogEvent(
+            db.add(Event(
                 module="veille",
                 event_type="veille.scan",
                 level="info",
-                message=f"Auto discover {plat}: {result['sources_created']} new sources, {result['posts_new']} new posts",
+                message=f"Auto discover {plat}: {result.get('sources_created', 0)} new sources, {result.get('posts_new', 0)} new posts",
                 meta={
                     "kind": "discover",
                     "plat": plat,
                     "seeds": seeds,
                     "waves": result.get("waves_completed", 0),
                     "analysed": len(seeds),
-                    "qualified": result["sources_created"],
-                    "posts": result["posts_found"],
+                    "qualified": result.get("sources_created", 0),
+                    "posts": result.get("posts_found", 0),
                     "dur": "-",
                 },
             ))
             await db.commit()
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning("veille scheduler: failed to log discover event: %s", str(e)[:100])
 
 
 async def _run_qualify(plat: str, period: int, batch_size: int = 25):
