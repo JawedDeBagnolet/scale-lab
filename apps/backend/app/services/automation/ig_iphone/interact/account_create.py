@@ -238,6 +238,7 @@ async def create_ig_account(
     sms_provider=None,
     birthday: str | None = None,
     full_name: str | None = None,
+    channel: str = "sms",
     log: Callable = print,
 ) -> dict:
     """Create a new Instagram account via UI automation on iPhone.
