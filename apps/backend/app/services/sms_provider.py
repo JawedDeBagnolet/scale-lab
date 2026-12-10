@@ -195,6 +195,139 @@ class SMSProvider:
             return await self._hero_set_status(order_id, 3)
         return False
 
+    # ── Email verification ──────────────────────────────────────────────
+
+    async def buy_email(self, service: str = "instagram", domain: str | None = None) -> dict[str, Any]:
+        """Buy an email address for account verification (Hero-SMS v1 only).
+
+        Args:
+            service: Service name (instagram, twitter, etc.)
+            domain: Email domain to use (e.g. "icloud.com"). If None, auto-select.
+
+        Returns:
+            {"id": str, "email": str, "domain": str, "service": str}
+        """
+        if self.provider != "herosms":
+            raise RuntimeError("Email verification only available via Hero-SMS")
+
+        site_map = {
+            "instagram": "instagram.com",
+            "facebook": "facebook.com",
+            "twitter": "x.com",
+            "google": "google.com",
+            "telegram": "telegram.org",
+        }
+        site = site_map.get(service, f"{service}.com")
+
+        # If no domain specified, pick the one with most stock from offers
+        if not domain:
+            offers_r = await self._client.get(
+                "https://hero-sms.com/api/v1/emails/offers",
+                params={"site": site},
+                headers={"Authorization": f"ApiKey {self.api_key}"},
+            )
+            if offers_r.status_code == 200:
+                edata = offers_r.json().get("data", [])
+                best = None
+                best_stock = 0
+                for item in edata:
+                    for off in (item.get("offers", []) if isinstance(item, dict) else []):
+                        stock = int(off.get("count", 0))
+                        cost = float(off.get("cost", 0))
+                        if stock > best_stock and cost > 0:
+                            best_stock = stock
+                            best = item.get("domain", "")
+                if best:
+                    domain = best
+            if not domain:
+                raise RuntimeError("Aucun domaine email disponible")
+
+        # Buy the email
+        r = await self._client.post(
+            "https://hero-sms.com/api/v1/emails/buy",
+            json={"site": site, "domain": domain},
+            headers={"Authorization": f"ApiKey {self.api_key}"},
+        )
+        r.raise_for_status()
+        data = r.json()
+
+        if data.get("error"):
+            raise RuntimeError(f"Hero-SMS email: {data['error']}")
+
+        order_id = str(data.get("id", data.get("order_id", "")))
+        email = data.get("email", data.get("address", ""))
+        self._active_orders.append(order_id)
+
+        logger.info("[email] acheté: %s (domain=%s, order=%s)", email, domain, order_id)
+        return {
+            "id": order_id,
+            "email": email,
+            "domain": domain,
+            "service": service,
+            "is_email": True,
+        }
+
+    async def wait_for_email_code(self, order_id: str, timeout: float = 180, poll_interval: float = 5) -> str | None:
+        """Poll for email verification code (Hero-SMS v1 API)."""
+        deadline = time.time() + timeout
+        last_st = ""
+        while time.time() < deadline:
+            r = await self._client.get(
+                "https://hero-sms.com/api/v1/emails/check",
+                params={"id": order_id},
+                headers={"Authorization": f"ApiKey {self.api_key}"},
+            )
+            if r.status_code == 200:
+                data = r.json()
+                st = data.get("status", "")
+                if st != last_st:
+                    logger.info("[email] order %s: %s", order_id[:12], st)
+                    last_st = st
+                # Check for code in various response formats
+                code = data.get("code") or data.get("value") or data.get("message")
+                if code and str(code).strip():
+                    # Extract numeric code from message if needed
+                    code_str = str(code).strip()
+                    nums = re.findall(r'\d{4,8}', code_str)
+                    if nums:
+                        logger.info("[email] code reçu: %s", nums[0])
+                        return nums[0]
+                    # Might be the raw code
+                    if code_str.isdigit():
+                        logger.info("[email] code reçu: %s", code_str)
+                        return code_str
+                if st in ("CANCELED", "CANCELLED", "EXPIRED"):
+                    return None
+            await asyncio.sleep(poll_interval)
+        logger.warning("[email] timeout %ds order %s", timeout, order_id[:12])
+        return None
+
+    async def cancel_email(self, order_id: str) -> bool:
+        """Cancel an email order (Hero-SMS v1 API)."""
+        try:
+            r = await self._client.get(
+                "https://hero-sms.com/api/v1/emails/cancel",
+                params={"id": order_id},
+                headers={"Authorization": f"ApiKey {self.api_key}"},
+            )
+            return r.status_code == 200
+        except Exception as e:
+            logger.warning("[email] cancel: %s", str(e)[:100])
+        return False
+
+    async def finish_email(self, order_id: str) -> bool:
+        """Finish/confirm an email order (Hero-SMS v1 API)."""
+        try:
+            r = await self._client.get(
+                "https://hero-sms.com/api/v1/emails/finish",
+                params={"id": order_id},
+                headers={"Authorization": f"ApiKey {self.api_key}"},
+            )
+            return r.status_code == 200
+        except Exception as e:
+            logger.warning("[email] finish: %s", str(e)[:100])
+        return False
+
     async def _check_sms(self, order_id: str) -> dict:
         if self.provider == "herosms":
             return await self._hero_check(order_id)

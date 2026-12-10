@@ -511,10 +511,12 @@ async def _create_single_account(
         service = svc_map.get(platform, "instagram")
 
         if sms_channel == "email":
-            log(f"   ⚠️ email verification not yet implemented")
-            result["error"] = "email_verification_not_implemented"
-            await _update_compte_status(compte_id, "error")
-            return result
+            order = await sms_provider_instance.buy_email(
+                service, domain=sms_domain,
+            )
+            email_verif = order["email"]
+            sms_order_id = order["id"]
+            log(f"   email: {email_verif}")
         else:
             order = await sms_provider_instance.buy_number(
                 service, country=sms_country,
@@ -543,9 +545,11 @@ async def _create_single_account(
                 "username": username,
                 "password": password,
                 "phone": phone,
+                "email": email_verif,
                 "sms_order_id": sms_order_id,
                 "birthday": birthday,
                 "full_name": full_name,
+                "channel": sms_channel,
             },
             log=log,
         )
@@ -555,9 +559,12 @@ async def _create_single_account(
             await _update_compte_status(compte_id, "ok")
             result["success"] = True
 
-            # Finish SMS order
+            # Finish order (SMS or email)
             if sms_provider_instance and sms_order_id:
-                await sms_provider_instance.finish(sms_order_id)
+                if sms_channel == "email":
+                    await sms_provider_instance.finish_email(sms_order_id)
+                else:
+                    await sms_provider_instance.finish(sms_order_id)
                 sms_order_id = None  # Don't cancel in finally
 
         else:
@@ -571,10 +578,13 @@ async def _create_single_account(
         await _update_compte_status(compte_id, "error")
 
     finally:
-        # Cleanup SMS
+        # Cleanup order (SMS or email)
         if sms_provider_instance:
             if sms_order_id:
-                await sms_provider_instance.cancel(sms_order_id)
+                if sms_channel == "email":
+                    await sms_provider_instance.cancel_email(sms_order_id)
+                else:
+                    await sms_provider_instance.cancel(sms_order_id)
             await sms_provider_instance.__aexit__(None, None, None)
 
     # ── Delay between sessions on same device (anti rate-limit) ──
