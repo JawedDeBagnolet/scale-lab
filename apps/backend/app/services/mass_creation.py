@@ -47,6 +47,23 @@ from app.crypto import encrypt_creds
 
 logger = logging.getLogger("services.mass_creation")
 
+# ── Per-device creation locks ────────────────────────────────────────────────
+# Separate from DeviceSession's _device_lock to avoid deadlock.
+# Serializes steps 2-3 (container creation + SMS buy) per device.
+# Step 4 (ig_runner) uses DeviceSession's own lock internally.
+
+_creation_locks: dict[str, asyncio.Lock] = {}
+_creation_locks_guard = asyncio.Lock()
+
+
+async def _get_creation_lock(device_id: str) -> asyncio.Lock:
+    """Get or create a per-device creation lock (separate from DeviceSession)."""
+    async with _creation_locks_guard:
+        if device_id not in _creation_locks:
+            _creation_locks[device_id] = asyncio.Lock()
+        return _creation_locks[device_id]
+
+
 # ── Active jobs ──────────────────────────────────────────────────────────────
 
 _active_jobs: dict[str, dict] = {}
@@ -444,51 +461,31 @@ async def _create_single_account(
         compte_id = compte.id
         result["compte_id"] = str(compte_id)
 
-    # ── Acquire per-device FIFO lock ──
-    # Steps 2-4 (container, SMS, signup) must be serialized per device.
-    # This is the same lock used by DeviceSession — orders queue up per iPhone.
-    from app.services.automation.device_session import _device_lock
-    device_lock = await _device_lock(device_id) if device_id else None
-    if device_lock:
-        log(f"   [queue] attente du lock pour l'iPhone...")
-        await device_lock.acquire()
-        log(f"   [queue] lock acquis")
+    # ── Steps 2-3 under creation lock (separate from DeviceSession lock) ──
+    # Serializes container creation + SMS buy per device.
+    # Released BEFORE step 4 so DeviceSession can acquire its own lock.
+    creation_lock = await _get_creation_lock(device_id) if device_id else None
+
+    phone = None
+    email_verif = None
+    sms_order_id = None
+    sms_provider_instance = None
+    container_uuid = None
 
     try:
-        return await _create_single_account_locked(
-            username=username, password=password, device_id=device_id,
-            persona_id=persona_id, birthday=birthday, full_name=full_name,
-            platform=platform, country=country, create_threads=create_threads,
-            warmup_after=warmup_after, sms_provider_name=sms_provider_name,
-            sms_channel=sms_channel, sms_country=sms_country,
-            sms_operator=sms_operator, sms_domain=sms_domain,
-            delay_between=delay_between, log=log, job=job,
-            compte_id=compte_id, result=result, start=start,
-        )
-    finally:
-        if device_lock:
-            try:
-                device_lock.release()
-            except RuntimeError:
-                pass
+        if creation_lock:
+            if creation_lock.locked():
+                log(f"   [queue] attente du device pour container + SMS...")
+            await creation_lock.acquire()
 
+        # ── Step 2: Create container on iPhone ──
+        log(f"[2/6] Création container sur iPhone")
 
-async def _create_single_account_locked(
-    *,
-    username: str, password: str, device_id: str | None,
-    persona_id: str | None, birthday: str | None, full_name: str | None,
-    platform: str, country: str, create_threads: bool, warmup_after: bool,
-    sms_provider_name: str, sms_channel: str, sms_country: str,
-    sms_operator: str | None, sms_domain: str | None,
-    delay_between: int, log, job: dict,
-    compte_id, result: dict, start: float,
-) -> dict:
-    """Inner function that runs under the per-device lock."""
+        if not device_id:
+            result["error"] = "Pas d'iPhone assigné"
+            await _update_compte_status(compte_id, "error")
+            return result
 
-    # ── Step 2: Create container on iPhone ──
-    log(f"[2/6] Création container sur iPhone")
-
-    if device_id:
         from app.services.dispatch import scalectl_create_container
 
         async with AsyncSessionLocal() as db:
@@ -502,7 +499,6 @@ async def _create_single_account_locked(
             bundle = "com.burbn.instagram"
             container_name = f"{username}_ig"
 
-            # Map country name to 2-letter code for ScaleTweak
             ctry_code = {"france": "FR", "usa": "US", "england": "UK",
                          "germany": "DE", "spain": "ES", "italy": "IT",
                          "brazil": "BR"}.get(country.lower(), country.upper()[:2])
@@ -517,60 +513,57 @@ async def _create_single_account_locked(
 
             log(f"   container: {container_uuid[:8]}")
 
-            # Store container UUID in compte
-            async with AsyncSessionLocal() as db:
-                c = await db.get(Compte, compte_id)
+            async with AsyncSessionLocal() as db2:
+                c = await db2.get(Compte, compte_id)
                 if c:
                     c.env = c.env or {}
                     c.env["container_uuid"] = container_uuid
                     from sqlalchemy.orm.attributes import flag_modified
                     flag_modified(c, "env")
-                    await db.commit()
-    else:
-        result["error"] = "Pas d'iPhone assigné"
-        await _update_compte_status(compte_id, "error")
-        return result
+                    await db2.commit()
 
-    # ── Step 3: Buy verification number/email ──
-    channel_label = "e-mail" if sms_channel == "email" else "SMS"
-    provider_label = "DiddySMS" if sms_provider_name == "diddysms" else "Hero-SMS"
-    log(f"[3/6] Achat {channel_label} via {provider_label} ({sms_country})")
+        # ── Step 3: Buy verification number/email ──
+        channel_label = "e-mail" if sms_channel == "email" else "SMS"
+        provider_label = "DiddySMS" if sms_provider_name == "diddysms" else "Hero-SMS"
+        log(f"[3/6] Achat {channel_label} via {provider_label} ({sms_country})")
 
-    phone = None
-    email_verif = None
-    sms_order_id = None
-    sms_provider_instance = None
+        try:
+            from app.services.sms_provider import SMSProvider
 
-    try:
-        from app.services.sms_provider import SMSProvider
+            sms_provider_instance = SMSProvider(sms_provider_name)
+            await sms_provider_instance.__aenter__()
 
-        sms_provider_instance = SMSProvider(sms_provider_name)
-        await sms_provider_instance.__aenter__()
+            svc_map = {"ig": "instagram", "th": "instagram", "x": "twitter"}
+            service = svc_map.get(platform, "instagram")
 
-        # Map platform to service name
-        svc_map = {"ig": "instagram", "th": "instagram", "x": "twitter"}
-        service = svc_map.get(platform, "instagram")
+            if sms_channel == "email":
+                order = await sms_provider_instance.buy_email(
+                    service, domain=sms_domain,
+                )
+                email_verif = order["email"]
+                sms_order_id = order["id"]
+                log(f"   email: {email_verif}")
+            else:
+                order = await sms_provider_instance.buy_number(
+                    service, country=sms_country,
+                )
+                phone = order["phone"]
+                sms_order_id = order["id"]
+                log(f"   numéro: {phone[:6]}****")
 
-        if sms_channel == "email":
-            order = await sms_provider_instance.buy_email(
-                service, domain=sms_domain,
-            )
-            email_verif = order["email"]
-            sms_order_id = order["id"]
-            log(f"   email: {email_verif}")
-        else:
-            order = await sms_provider_instance.buy_number(
-                service, country=sms_country,
-            )
-            phone = order["phone"]
-            sms_order_id = order["id"]
-            log(f"   numéro: {phone[:6]}****")
+        except Exception as e:
+            log(f"   ⚠️ {channel_label} erreur: {str(e)[:100]}")
+            result["error"] = f"{channel_label}: {str(e)[:100]}"
+            await _update_compte_status(compte_id, "error")
+            return result
 
-    except Exception as e:
-        log(f"   ⚠️ {channel_label} erreur: {str(e)[:100]}")
-        result["error"] = f"{channel_label}: {str(e)[:100]}"
-        await _update_compte_status(compte_id, "error")
-        return result
+    finally:
+        # Always release the creation lock — step 4 uses DeviceSession's own lock
+        if creation_lock:
+            try:
+                creation_lock.release()
+            except RuntimeError:
+                pass
 
     # ── Step 4: Run IG signup via ig_runner ──
     # ig_runner → DeviceSession → per-device FIFO lock → serialized on same iPhone
