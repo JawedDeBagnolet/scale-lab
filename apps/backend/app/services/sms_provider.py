@@ -242,20 +242,21 @@ class SMSProvider:
             if not domain:
                 raise RuntimeError("Aucun domaine email disponible")
 
-        # Buy the email
+        # Buy the email — POST /api/v1/emails (OpenAPI spec)
         r = await self._client.post(
-            "https://hero-sms.com/api/v1/emails/buy",
+            "https://hero-sms.com/api/v1/emails",
             json={"site": site, "domain": domain},
             headers={"Authorization": f"ApiKey {self.api_key}"},
         )
         r.raise_for_status()
-        data = r.json()
+        rjson = r.json()
+        data = rjson.get("data", rjson)
 
-        if data.get("error"):
-            raise RuntimeError(f"Hero-SMS email: {data['error']}")
+        if rjson.get("error") or rjson.get("title"):
+            raise RuntimeError(f"Hero-SMS email: {rjson.get('title', rjson.get('error', 'unknown'))}: {rjson.get('details', '')}")
 
-        order_id = str(data.get("id", data.get("order_id", "")))
-        email = data.get("email", data.get("address", ""))
+        order_id = str(data.get("id", ""))
+        email = data.get("email", "")
         self._active_orders.append(order_id)
 
         logger.info("[email] acheté: %s (domain=%s, order=%s)", email, domain, order_id)
@@ -268,65 +269,71 @@ class SMSProvider:
         }
 
     async def wait_for_email_code(self, order_id: str, timeout: float = 180, poll_interval: float = 5) -> str | None:
-        """Poll for email verification code (Hero-SMS v1 API)."""
+        """Poll for email verification code — GET /api/v1/emails/{emailId}.
+
+        Response schema (EmailActivation):
+            {data: {id, site, email, status: "WAIT"|"CANCEL"|"SUCCESS", value, cost, currency, date, message}}
+            - status WAIT → still waiting
+            - status SUCCESS → code in "value" field, full email in "message"
+            - status CANCEL → cancelled or refunded
+        """
         deadline = time.time() + timeout
         last_st = ""
         while time.time() < deadline:
             r = await self._client.get(
-                "https://hero-sms.com/api/v1/emails/check",
-                params={"id": order_id},
+                f"https://hero-sms.com/api/v1/emails/{order_id}",
                 headers={"Authorization": f"ApiKey {self.api_key}"},
             )
             if r.status_code == 200:
-                data = r.json()
+                rjson = r.json()
+                data = rjson.get("data", rjson)
                 st = data.get("status", "")
                 if st != last_st:
                     logger.info("[email] order %s: %s", order_id[:12], st)
                     last_st = st
-                # Check for code in various response formats
-                code = data.get("code") or data.get("value") or data.get("message")
-                if code and str(code).strip():
-                    # Extract numeric code from message if needed
-                    code_str = str(code).strip()
-                    nums = re.findall(r'\d{4,8}', code_str)
-                    if nums:
-                        logger.info("[email] code reçu: %s", nums[0])
-                        return nums[0]
-                    # Might be the raw code
-                    if code_str.isdigit():
-                        logger.info("[email] code reçu: %s", code_str)
+                if st == "SUCCESS":
+                    # "value" contains the verification code, "message" the full email body
+                    code = data.get("value") or data.get("message")
+                    if code and str(code).strip():
+                        code_str = str(code).strip()
+                        # Extract numeric code from message if needed
+                        nums = re.findall(r'\d{4,8}', code_str)
+                        if nums:
+                            logger.info("[email] code reçu: %s", nums[0])
+                            return nums[0]
+                        if code_str.isdigit():
+                            logger.info("[email] code reçu: %s", code_str)
+                            return code_str
+                        # Return raw value if no numeric code found (might be a link)
+                        logger.info("[email] valeur reçue (non-numérique): %s", code_str[:80])
                         return code_str
-                if st in ("CANCELED", "CANCELLED", "EXPIRED"):
+                if st == "CANCEL":
                     return None
+            elif r.status_code == 409:
+                # RACE_CONDITION — retry
+                pass
             await asyncio.sleep(poll_interval)
         logger.warning("[email] timeout %ds order %s", timeout, order_id[:12])
         return None
 
     async def cancel_email(self, order_id: str) -> bool:
-        """Cancel an email order (Hero-SMS v1 API)."""
+        """Cancel an email order — DELETE /api/v1/emails/{emailId}."""
         try:
-            r = await self._client.get(
-                "https://hero-sms.com/api/v1/emails/cancel",
-                params={"id": order_id},
+            r = await self._client.delete(
+                f"https://hero-sms.com/api/v1/emails/{order_id}",
                 headers={"Authorization": f"ApiKey {self.api_key}"},
             )
-            return r.status_code == 200
+            return r.status_code == 204
         except Exception as e:
             logger.warning("[email] cancel: %s", str(e)[:100])
         return False
 
     async def finish_email(self, order_id: str) -> bool:
-        """Finish/confirm an email order (Hero-SMS v1 API)."""
-        try:
-            r = await self._client.get(
-                "https://hero-sms.com/api/v1/emails/finish",
-                params={"id": order_id},
-                headers={"Authorization": f"ApiKey {self.api_key}"},
-            )
-            return r.status_code == 200
-        except Exception as e:
-            logger.warning("[email] finish: %s", str(e)[:100])
-        return False
+        """Email orders auto-finish when status=SUCCESS. No explicit finish needed."""
+        # Per the API spec, there's no /finish endpoint for emails.
+        # Status transitions: WAIT → SUCCESS (message received) → auto-finished
+        # or WAIT → CANCEL (cancelled/refunded)
+        return True
 
     async def _check_sms(self, order_id: str) -> dict:
         if self.provider == "herosms":
