@@ -1517,7 +1517,9 @@ class Component extends DCLogic {
       const self = this;
       var offersRef = this._offersRaw || [];
       var selOffer2 = offersRef[Math.min(s.vOffer || 0, offersRef.length - 1)] || {};
-      SD4.apiAsync('POST', '/comptes/mass-create', { accounts, platform: d.platform, country, create_threads: !!s.massCreateThreads, warmup_after: !!s.massWarmup, delay_between: 30, sms_provider: vProv === 'diddy' ? 'diddysms' : 'herosms', sms_channel: vChan, sms_country: (selOffer2.code || d.market || 'fr').toLowerCase(), sms_operator: selOffer2.operator_code || null, sms_domain: vChan === 'email' ? (selOffer2.name || null) : null }).then(function(res) { var jobId = res && res.job_id; if (jobId) { self.toastMsg(names.length + ' comptes en file de création · job ' + jobId); self.setState({ massJobId: jobId }); self._pollMassJob(jobId); } else { self.toastMsg('Erreur: pas de job_id retourné'); } }).catch(function(e) { self.toastMsg('Erreur: ' + (e.message || e)); });
+      var mcVProv = self._vProv || 'hero';
+      var mcVChan = self._vChan || 'sms';
+      SD4.apiAsync('POST', '/comptes/mass-create', { accounts, platform: d.platform, country, create_threads: !!s.massCreateThreads, warmup_after: !!s.massWarmup, delay_between: 30, sms_provider: mcVProv === 'diddy' ? 'diddysms' : 'herosms', sms_channel: mcVChan, sms_country: (selOffer2.code || d.market || 'fr').toLowerCase(), sms_operator: selOffer2.operator_code || null, sms_domain: mcVChan === 'email' ? (selOffer2.name || null) : null }).then(function(res) { var jobId = res && res.job_id; if (jobId) { self.toastMsg(names.length + ' comptes en file de création · job ' + jobId); self.setState({ massJobId: jobId }); self._pollMassJob(jobId); } else { self.toastMsg('Erreur: pas de job_id retourné'); } }).catch(function(e) { self.toastMsg('Erreur: ' + (e.message || e)); });
       this.setState({ view: 'list', draft: null, modal: false, fmenu: null });
       return;
     }
@@ -1754,6 +1756,8 @@ class Component extends DCLogic {
     const money = x => x.toFixed(2).replace('.', ',') + ' $';
     const vChan = s.vChan || 'sms';
     const vProv = vChan === 'email' ? 'hero' : (s.vProv || 'hero');
+    this._vChan = vChan;
+    this._vProv = vProv;
     const provDefs = [
       { k: 'hero', name: 'Hero-SMS', ini: 'HS', c: '#8b7cf6', bal: s.smsHeroBal ?? 0, sub: vChan === 'email' ? 'E-mails vérifiés · fournisseur principal' : 'SMS · large stock international', tag: '' },
       { k: 'diddy', name: 'DiddySMS', ini: 'DS', c: '#38bdf8', bal: s.smsDiddyBal ?? 0, sub: vChan === 'email' ? 'E-mail non proposé' : 'SMS · numéros US non-VoIP', tag: 'US', off: vChan === 'email' }
