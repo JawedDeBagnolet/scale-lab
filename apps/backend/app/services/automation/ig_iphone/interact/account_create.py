@@ -338,15 +338,32 @@ async def create_ig_account(
                 stats["error"] = "no_email"
                 break
 
-            field = await driver.find_element("Adresse e-mail", contains=True, refresh=True)
-            if not field:
-                field = await driver.find_element("e-mail", contains=True, refresh=True)
-            if field and field.get("tap"):
-                await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
-                await asyncio.sleep(0.5)
+            # Tap the email input field — use MCP tap_element with "Adresse e-mail"
+            # then fall back to known coordinates (170, 283) from the dump
+            from app.services.dispatch import mcp_call
+            mcp_port = driver.mcp_port if hasattr(driver, 'mcp_port') else 18090
 
+            tapped = False
+            r = await mcp_call(mcp_port, "tap_element", {"text": "Adresse e-mail", "match": "contains"}, timeout=8)
+            if r and r.get("content"):
+                try:
+                    import json as _json
+                    td = _json.loads(r["content"][0].get("text", "{}"))
+                    tapped = td.get("tapped", False)
+                except Exception:
+                    pass
+            if not tapped:
+                log("   [ig] tap direct sur champ email (170, 283)")
+                await mcp_call(mcp_port, "tap_screen", {"x": 170, "y": 283}, timeout=5)
+            await asyncio.sleep(0.8)
+
+            # Clear any existing text, then type email via input_text (direct injection)
             log(f"   saisie email: {email[:5]}****")
-            await driver.type_text(email)
+            input_ok = await mcp_call(mcp_port, "input_text", {"text": email}, timeout=8)
+            if not input_ok:
+                # Fallback: type via keyboard
+                log("   [ig] input_text échoué, fallback clavier")
+                await driver.ht.type_text(email, interval=50)
             await asyncio.sleep(1)
 
             await driver.tap_element("Suivant", contains=True, refresh=True)
