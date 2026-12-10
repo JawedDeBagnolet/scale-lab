@@ -276,12 +276,25 @@ async def create_ig_account(
     await driver.ht.launch_app("com.burbn.instagram")
     await asyncio.sleep(5)
 
-    max_steps = 30
+    max_steps = 20
     username_attempts = 0
+    same_screen_count = 0
+    last_screen = None
 
     for step in range(max_steps):
         screen = await _get_screen(driver, log)
         log(f"   [{step+1}/{max_steps}] écran: {screen}")
+
+        # Detect stuck loop — same screen 3 times in a row → abort
+        if screen == last_screen and screen != "feed":
+            same_screen_count += 1
+            if same_screen_count >= 3:
+                log(f"   ❌ bloqué sur '{screen}' depuis 3 itérations, abandon")
+                stats["error"] = f"stuck_on_{screen}"
+                break
+        else:
+            same_screen_count = 0
+        last_screen = screen
 
         # ── 17. Feed = SUCCESS ──
         if screen == "feed":
@@ -338,32 +351,15 @@ async def create_ig_account(
                 stats["error"] = "no_email"
                 break
 
-            # Tap the email input field — use MCP tap_element with "Adresse e-mail"
-            # then fall back to known coordinates (170, 283) from the dump
-            from app.services.dispatch import mcp_call
-            mcp_port = driver.mcp_port if hasattr(driver, 'mcp_port') else 18090
+            field = await driver.find_element("Adresse e-mail", contains=True, refresh=True)
+            if not field:
+                field = await driver.find_element("e-mail", contains=True, refresh=True)
+            if field and field.get("tap"):
+                await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
+                await asyncio.sleep(0.5)
 
-            tapped = False
-            r = await mcp_call(mcp_port, "tap_element", {"text": "Adresse e-mail", "match": "contains"}, timeout=8)
-            if r and r.get("content"):
-                try:
-                    import json as _json
-                    td = _json.loads(r["content"][0].get("text", "{}"))
-                    tapped = td.get("tapped", False)
-                except Exception:
-                    pass
-            if not tapped:
-                log("   [ig] tap direct sur champ email (170, 283)")
-                await mcp_call(mcp_port, "tap_screen", {"x": 170, "y": 283}, timeout=5)
-            await asyncio.sleep(0.8)
-
-            # Clear any existing text, then type email via input_text (direct injection)
             log(f"   saisie email: {email[:5]}****")
-            input_ok = await mcp_call(mcp_port, "input_text", {"text": email}, timeout=8)
-            if not input_ok:
-                # Fallback: type via keyboard
-                log("   [ig] input_text échoué, fallback clavier")
-                await driver.ht.type_text(email, interval=50)
+            await driver.type_text(email)
             await asyncio.sleep(1)
 
             await driver.tap_element("Suivant", contains=True, refresh=True)
