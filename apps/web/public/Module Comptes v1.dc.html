@@ -1436,14 +1436,16 @@ class Component extends DCLogic {
   sampleBulk() { return 'lea.homegym:Kx82!moves:JBSWY3DPEHPK3PXP\nmaya.sundays:Maya#2291\nsofia.morning:Rlx-4410:KRSXG5DSNFXGOIDB\nlea.fitfr:Dup!0001\nnina.stretch\nclara.lashes:Cl4ra!sk:GEZDGNBVGY3TQOJQ'; }
   genNames() {
     const s = this.state; const d = s.draft; const p = this.P(d.persona);
-    const words = ['daily', 'vibes', 'club', 'diary', 'studio', 'glow', 'moves', 'real', 'zone', 'life', 'time', 'mood'];
+    const words = ['daily', 'vibes', 'club', 'diary', 'studio', 'glow', 'moves', 'real', 'zone', 'life', 'time', 'mood', 'dream', 'wave', 'soul', 'flow', 'bliss', 'spark', 'muse', 'aura'];
     const count = Math.max(1, Math.min(100, Number(s.bulkCount ?? 10) || 1));
     const pat = s.pattern ?? '{persona}.{mot}{nn}';
+    var randN = function(len) { var r = ''; for (var k = 0; k < len; k++) r += String(Math.floor(Math.random() * 10)); if (r[0] === '0' && len > 1) r = String(Math.floor(Math.random() * 9) + 1) + r.slice(1); return r; };
+    var randWord = function() { return words[Math.floor(Math.random() * words.length)]; };
     const out = []; const used = new Set(s.accounts.map(a => a.username.toLowerCase()));
     for (let i = 0; i < count; i++) {
-      let u = pat.replace(/\{persona\}/g, this.slug(p.name)).replace(/\{niche\}/g, this.slug(p.niche).slice(0, 8)).replace(/\{mot\}/g, words[(i * 5 + 3) % words.length]).replace(/\{nn\}/g, String((i * 37 + 11) % 90 + 10)).replace(/\{marche\}/g, d.market.toLowerCase()).replace(/[^a-z0-9._]/gi, '').toLowerCase();
+      let u = pat.replace(/\{persona\}/g, this.slug(p.name)).replace(/\{niche\}/g, this.slug(p.niche).slice(0, 8)).replace(/\{mot\}/g, randWord()).replace(/\{(n+)\}/g, function(m, ns) { return randN(ns.length); }).replace(/\{marche\}/g, d.market.toLowerCase()).replace(/[^a-z0-9._]/gi, '').toLowerCase();
       if (!u) u = this.slug(p.name) + (i + 1);
-      let k = u; let j = 2; while (used.has(k)) { k = u + j; j++; }
+      let k = u; let j = 2; while (used.has(k)) { k = u + randN(2); j++; }
       used.add(k); out.push(k);
     }
     return out;
@@ -2093,7 +2095,7 @@ class Component extends DCLogic {
       bulkCount: s.bulkCount ?? 10, setCount: e => { const v = e.target.value.replace(/\D/g, '').slice(0, 3); this.setState({ bulkCount: v === '' ? '' : Math.min(100, Number(v)) }); },
       incCount: () => this.setState(x => ({ bulkCount: Math.min(100, (Number(x.bulkCount ?? 10) || 0) + 1) })), decCount: () => this.setState(x => ({ bulkCount: Math.max(1, (Number(x.bulkCount ?? 10) || 2) - 1) })),
       pattern: s.pattern ?? '{persona}.{mot}{nn}', setPattern: e => this.setState({ pattern: e.target.value }),
-      patternVars: [['{persona}', 'Prénom de la persona'], ['{niche}', 'Niche de la persona'], ['{mot}', 'Mot aléatoire'], ['{nn}', 'Nombre à 2 chiffres'], ['{marche}', 'Code marché']].map(v => ({ t: v[0], title: v[1], insert: () => this.setState(x => ({ pattern: (x.pattern ?? '{persona}.{mot}{nn}') + v[0] })) })),
+      patternVars: [['{persona}', 'Prénom de la persona'], ['{niche}', 'Niche de la persona'], ['{mot}', 'Mot aléatoire'], ['{nn}', '2 chiffres aléatoires'], ['{nnn}', '3 chiffres aléatoires'], ['{nnnnn}', '5 chiffres aléatoires'], ['{marche}', 'Code marché']].map(v => ({ t: v[0], title: v[1], insert: () => this.setState(x => ({ pattern: (x.pattern ?? '{persona}.{mot}{nn}') + v[0] })) })),
       ...vExtra,
       genPreview: names.slice(0, 12).map(u => ({ u })), genMore: names.length > 12, genMoreLabel: '+ ' + (names.length - 12) + ' autres',
       pwType: s.showPw ? 'text' : 'password', pwIcon: s.showPw ? 'ph ph-eye-slash' : 'ph ph-eye', togglePw: () => this.setState({ showPw: !s.showPw }),
