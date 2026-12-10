@@ -1515,7 +1515,8 @@ class Component extends DCLogic {
       const genPw = () => { const c = 'abcdefghijkmnpqrstuvwxyz'; const C = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; const n = '23456789'; const sp = '!@#$%'; let pw = C[Math.random()*C.length|0] + c[Math.random()*c.length|0] + n[Math.random()*n.length|0] + sp[Math.random()*sp.length|0]; for (let i = 0; i < 8; i++) { const a = c+C+n; pw += a[Math.random()*a.length|0]; } return pw.split('').sort(() => Math.random()-.5).join(''); };
       const accounts = names.map(u => ({ username: u, password: genPw(), device_id: pickIph() || null, persona_id: d.persona || null }));
       const self = this;
-      var selOffer2 = offersRaw[Math.min(s.vOffer || 0, offersRaw.length - 1)] || {};
+      var offersRef = this._offersRaw || [];
+      var selOffer2 = offersRef[Math.min(s.vOffer || 0, offersRef.length - 1)] || {};
       SD4.apiAsync('POST', '/comptes/mass-create', { accounts, platform: d.platform, country, create_threads: !!s.massCreateThreads, warmup_after: !!s.massWarmup, delay_between: 30, sms_provider: vProv === 'diddy' ? 'diddysms' : 'herosms', sms_channel: vChan, sms_country: (selOffer2.code || d.market || 'fr').toLowerCase(), sms_operator: selOffer2.operator_code || null, sms_domain: vChan === 'email' ? (selOffer2.name || null) : null }).then(function(res) { var jobId = res && res.job_id; if (jobId) { self.toastMsg(names.length + ' comptes en file de création · job ' + jobId); self.setState({ massJobId: jobId }); self._pollMassJob(jobId); } else { self.toastMsg('Erreur: pas de job_id retourné'); } }).catch(function(e) { self.toastMsg('Erreur: ' + (e.message || e)); });
       this.setState({ view: 'list', draft: null, modal: false, fmenu: null });
       return;
@@ -1798,6 +1799,7 @@ class Component extends DCLogic {
       offersRaw = smsData.length ? smsData.map(function(o) { return { code: (o.country || d.market).slice(0,2).toUpperCase(), name: o.operator, price: o.price, rate: 0, stock: o.stock }; }) : [{ code: '--', name: 'Chargement...', price: 0, rate: 0, stock: 0 }];
     }
     offersRaw.forEach(function(o) { o.price = Math.round(o.price * 100) / 100; });
+    this._offersRaw = offersRaw;
     this._lowBal = null;
     var best = 0; offersRaw.forEach(function(o, i) { var score = o.stock > 0 && o.price > 0 ? o.stock / o.price : 0; var bestScore = offersRaw[best].stock > 0 && offersRaw[best].price > 0 ? offersRaw[best].stock / offersRaw[best].price : 0; if (score > bestScore) best = i; });
     const selIdx = Math.min(s.vOffer ?? best, offersRaw.length - 1);
