@@ -53,15 +53,15 @@ def _detect_screen(elements: list[dict]) -> str:
     if "rejoignez instagram" in all_text and "démarrer" in all_text:
         return "welcome"
 
-    # 2. Phone number entry
-    if "quel est votre numéro de mobile" in all_text or "numéro de mobile" in all_text:
-        if "code de confirmation" not in all_text:
-            return "phone_entry"
-
-    # 2b. Email entry (after tapping "S'inscrire avec une adresse e-mail")
-    if "quelle est votre adresse e-mail" in all_text or ("adresse e-mail" in all_text and "suivant" in all_text):
+    # 2b. Email entry — check BEFORE phone (email screen has "numéro de mobile" in toggle)
+    if "quelle est votre adresse e-mail" in all_text or ("adresse e-mail" in all_text and "numéro de mobile" in all_text and "suivant" in all_text):
         if "code de confirmation" not in all_text:
             return "email_entry"
+
+    # 2. Phone number entry
+    if "quel est votre numéro de mobile" in all_text:
+        if "code de confirmation" not in all_text:
+            return "phone_entry"
 
     # 3. Confirmation code
     if "entrez le code de confirmation" in all_text or "champ de saisie du code" in all_text:
@@ -358,10 +358,16 @@ async def create_ig_account(
             code = None
 
             if sms_provider and sms_order_id:
-                log("   ⏳ attente code SMS...")
-                code = await sms_provider.wait_for_code(
-                    sms_order_id, timeout=90, poll_interval=4
-                )
+                if channel == "email":
+                    log("   ⏳ attente code email...")
+                    code = await sms_provider.wait_for_email_code(
+                        sms_order_id, timeout=120, poll_interval=5
+                    )
+                else:
+                    log("   ⏳ attente code SMS...")
+                    code = await sms_provider.wait_for_code(
+                        sms_order_id, timeout=90, poll_interval=4
+                    )
 
             if not code:
                 log("   ⚠️ pas de code reçu")
