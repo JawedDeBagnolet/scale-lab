@@ -350,13 +350,16 @@ class SMSProvider:
             return float(t.split(":")[1])
         return 0
 
-    async def _hero_buy(self, service: str, country: str) -> dict:
+    async def _hero_buy(self, service: str, country: str, max_price: float | None = None) -> dict:
         svc = _HERO_SERVICES.get(service, service)
         cid = _HERO_COUNTRIES.get(country, 0)
-        r = await self._client.get(_HERO_BASE, params={
+        params = {
             "api_key": self.api_key, "action": "getNumber",
             "service": svc, "country": cid,
-        })
+        }
+        # Set maxPrice to avoid NO_NUMBERS when default price < cheapest tier
+        params["maxPrice"] = max_price or 5.0
+        r = await self._client.get(_HERO_BASE, params=params)
         r.raise_for_status()
         t = r.text
         if not t.startswith("ACCESS_NUMBER"):
