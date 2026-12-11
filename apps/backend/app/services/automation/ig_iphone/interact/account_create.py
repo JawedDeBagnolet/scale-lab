@@ -287,10 +287,10 @@ async def create_ig_account(
         screen = await _get_screen(driver, log)
         log(f"   [{step+1}/{max_steps}] écran: {screen}")
 
-        # Stuck detection: 3 consecutive times on the same screen → abort
+        # Stuck detection: 5 consecutive times on the same screen → abort
         if screen == last_screen:
             same_screen_count += 1
-            if same_screen_count >= 3:
+            if same_screen_count >= 5:
                 log(f"   ❌ bloqué sur '{screen}' depuis {same_screen_count} itérations, abandon")
                 stats["error"] = f"stuck_on_{screen}"
                 break
@@ -368,11 +368,14 @@ async def create_ig_account(
 
             if field and field.get("tap"):
                 await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
-                await asyncio.sleep(0.8)
+                await asyncio.sleep(1.0)
+                # Clear any residual text from a previous attempt
+                await driver.ht._call("input_text", {"text": ""})
+                await asyncio.sleep(0.3)
 
             log(f"   saisie email: {email[:5]}****")
             await driver.type_text(email)
-            await asyncio.sleep(1)
+            await asyncio.sleep(1.5)
 
             await driver.tap_element("Suivant", contains=True, refresh=True)
             log("   → Suivant")
