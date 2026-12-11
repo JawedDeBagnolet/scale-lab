@@ -519,7 +519,7 @@ async def get_sms_offers(service: str = "instagram", country: str = "fr") -> dic
                                 for price_str, cum_stock in sorted_tiers:
                                     tier_stock = int(cum_stock) - prev_cum
                                     prev_cum = int(cum_stock)
-                                    if tier_stock < 100:
+                                    if tier_stock < 1:
                                         continue
                                     sms_offers.append({
                                         "operator": "Tous opérateurs",
@@ -538,7 +538,7 @@ async def get_sms_offers(service: str = "instagram", country: str = "fr") -> dic
                                     for price_str, cum_stock in sorted_op:
                                         tier_stock = int(cum_stock) - prev_cum
                                         prev_cum = int(cum_stock)
-                                        if tier_stock < 100:
+                                        if tier_stock < 1:
                                             continue
                                         sms_offers.append({
                                             "operator": op_code,
