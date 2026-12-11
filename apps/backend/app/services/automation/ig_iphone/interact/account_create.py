@@ -238,6 +238,7 @@ async def create_ig_account(
     sms_provider=None,
     birthday: str | None = None,
     full_name: str | None = None,
+    channel: str = "sms",
     log: Callable = print,
 ) -> dict:
     """Create a new Instagram account via UI automation on iPhone.
@@ -367,10 +368,16 @@ async def create_ig_account(
             code = None
 
             if sms_provider and sms_order_id:
-                log("   ⏳ attente code SMS...")
-                code = await sms_provider.wait_for_code(
-                    sms_order_id, timeout=90, poll_interval=4
-                )
+                if channel == "email":
+                    log("   ⏳ attente code e-mail...")
+                    code = await sms_provider.wait_for_email_code(
+                        sms_order_id, timeout=120, poll_interval=5
+                    )
+                else:
+                    log("   ⏳ attente code SMS...")
+                    code = await sms_provider.wait_for_code(
+                        sms_order_id, timeout=90, poll_interval=4
+                    )
 
             if not code:
                 log("   ⚠️ pas de code reçu")
