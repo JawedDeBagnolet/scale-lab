@@ -47,7 +47,7 @@ _HERO_SERVICES = {
 
 # Hero-SMS country IDs (sms-activate format)
 _HERO_COUNTRIES = {
-    "fr": 16, "france": 16,
+    "fr": 78, "france": 78,
     "us": 187, "usa": 187,
     "uk": 16, "england": 16,
     "de": 43, "germany": 43,
@@ -510,28 +510,41 @@ async def get_sms_offers(service: str = "instagram", country: str = "fr") -> dic
                             price_map = ctry_data.get("map", {})
                             operators = ctry_data.get("operators", {})
 
-                            # Build offers from price map (each tier = one offer)
+                            # Build offers from price map — values are CUMULATIVE
+                            # (count at price X = total numbers available at X or below)
+                            # Convert to per-tier stock and skip tiny tiers
                             if price_map:
-                                for price_str, stock in sorted(price_map.items(), key=lambda x: float(x[0])):
+                                sorted_tiers = sorted(price_map.items(), key=lambda x: float(x[0]))
+                                prev_cum = 0
+                                for price_str, cum_stock in sorted_tiers:
+                                    tier_stock = int(cum_stock) - prev_cum
+                                    prev_cum = int(cum_stock)
+                                    if tier_stock < 100:
+                                        continue
                                     sms_offers.append({
                                         "operator": "Tous opérateurs",
                                         "operator_code": "any",
                                         "price": float(price_str),
-                                        "stock": int(stock),
+                                        "stock": tier_stock,
                                         "country": country.upper()[:2],
                                     })
 
-                            # Also add per-operator offers if available
+                            # Per-operator offers (same cumulative logic)
                             for op_code, op_data in operators.items():
                                 op_map = op_data.get("map", {})
-                                op_counts = op_data.get("counts", {})
                                 if op_map:
-                                    for price_str, stock in sorted(op_map.items(), key=lambda x: float(x[0])):
+                                    sorted_op = sorted(op_map.items(), key=lambda x: float(x[0]))
+                                    prev_cum = 0
+                                    for price_str, cum_stock in sorted_op:
+                                        tier_stock = int(cum_stock) - prev_cum
+                                        prev_cum = int(cum_stock)
+                                        if tier_stock < 100:
+                                            continue
                                         sms_offers.append({
                                             "operator": op_code,
                                             "operator_code": op_code,
                                             "price": float(price_str),
-                                            "stock": int(stock),
+                                            "stock": tier_stock,
                                             "country": country.upper()[:2],
                                         })
 
