@@ -48,9 +48,11 @@ from app.crypto import encrypt_creds
 logger = logging.getLogger("services.mass_creation")
 
 # ── Per-device creation locks ────────────────────────────────────────────────
-# Separate from DeviceSession's _device_lock to avoid deadlock.
-# Serializes steps 2-3 (container creation + SMS buy) per device.
-# Step 4 (ig_runner) uses DeviceSession's own lock internally.
+# Separate from DeviceSession's _device_lock — no deadlock possible since
+# they are independent lock objects in different dicts.
+# Serializes steps 2-3-4 (container + SMS/email + IG signup) per device.
+# This prevents the next account from switching containers while the
+# current account's script is still running on the iPhone.
 
 _creation_locks: dict[str, asyncio.Lock] = {}
 _creation_locks_guard = asyncio.Lock()
@@ -461,9 +463,12 @@ async def _create_single_account(
         compte_id = compte.id
         result["compte_id"] = str(compte_id)
 
-    # ── Steps 2-3 under creation lock (separate from DeviceSession lock) ──
-    # Serializes container creation + SMS buy per device.
-    # Released BEFORE step 4 so DeviceSession can acquire its own lock.
+    # ── Steps 2-3-4 under creation lock (separate from DeviceSession lock) ──
+    # Serializes the ENTIRE flow (container + SMS + IG signup) per device.
+    # _creation_locks and DeviceSession._device_lock are SEPARATE dicts,
+    # so ig_runner → DeviceSession can acquire _device_lock without deadlock.
+    # This prevents the next account from switching containers while the
+    # current account's IG script is still running.
     creation_lock = await _get_creation_lock(device_id) if device_id else None
 
     phone = None
@@ -475,7 +480,8 @@ async def _create_single_account(
     try:
         if creation_lock:
             if creation_lock.locked():
-                log(f"   [queue] attente du device pour container + SMS...")
+                pos = sum(1 for t in asyncio.all_tasks() if t.get_name().startswith(f"mass_create_") and not t.done()) - 1
+                log(f"   [queue] file d'attente position #{max(pos, 1)} pour ce device")
             await creation_lock.acquire()
 
         # ── Step 2: Create container on iPhone ──
@@ -557,79 +563,95 @@ async def _create_single_account(
             await _update_compte_status(compte_id, "error")
             return result
 
+        # ── Step 4: Run IG signup via ig_runner ──
+        # ig_runner → DeviceSession → _device_lock (SEPARATE from _creation_locks)
+        # No deadlock: creation_lock and _device_lock are independent lock objects.
+        log(f"[4/6] Lancement inscription IG @{username}")
+
+        try:
+            from app.services.automation.ig_runner import run_ig_task
+
+            ok, msg = await run_ig_task(
+                compte_id,
+                "ig_create",
+                values={
+                    "username": username,
+                    "password": password,
+                    "phone": phone,
+                    "email": email_verif,
+                    "sms_order_id": sms_order_id,
+                    "birthday": birthday,
+                    "full_name": full_name,
+                    "channel": sms_channel,
+                },
+                log=log,
+            )
+
+            if ok:
+                log(f"   ✅ inscription réussie")
+                await _update_compte_status(compte_id, "ok")
+                result["success"] = True
+
+                # Finish order (SMS or email)
+                if sms_provider_instance and sms_order_id:
+                    if sms_channel == "email":
+                        await sms_provider_instance.finish_email(sms_order_id)
+                    else:
+                        await sms_provider_instance.finish(sms_order_id)
+                    sms_order_id = None  # Don't cancel in finally
+
+            else:
+                log(f"   ❌ inscription échouée: {msg}")
+                result["error"] = msg
+                await _update_compte_status(compte_id, "error")
+
+        except Exception as e:
+            log(f"   ❌ erreur inscription: {str(e)[:150]}")
+            result["error"] = str(e)[:150]
+            await _update_compte_status(compte_id, "error")
+
+        # Cleanup SMS/email order
+        if sms_provider_instance:
+            if sms_order_id:
+                try:
+                    if sms_channel == "email":
+                        await sms_provider_instance.cancel_email(sms_order_id)
+                    else:
+                        await sms_provider_instance.cancel(sms_order_id)
+                except Exception:
+                    pass
+            await sms_provider_instance.__aexit__(None, None, None)
+            sms_provider_instance = None
+
+        # ── Delay between sessions on same device (anti rate-limit) ──
+        # Still under creation_lock — next account waits for delay too.
+        if delay_between > 0:
+            jitter = random.randint(-5, 5)
+            wait = max(10, delay_between + jitter)
+            log(f"   ⏳ pause {wait}s avant prochaine création sur ce device")
+            await asyncio.sleep(wait)
+
     finally:
-        # Always release the creation lock — step 4 uses DeviceSession's own lock
+        # Release creation lock AFTER step 4 + delay — next account can start
         if creation_lock:
             try:
                 creation_lock.release()
             except RuntimeError:
                 pass
-
-    # ── Step 4: Run IG signup via ig_runner ──
-    # ig_runner → DeviceSession → per-device FIFO lock → serialized on same iPhone
-    log(f"[4/6] Lancement inscription IG @{username}")
-
-    try:
-        from app.services.automation.ig_runner import run_ig_task
-
-        ok, msg = await run_ig_task(
-            compte_id,
-            "ig_create",
-            values={
-                "username": username,
-                "password": password,
-                "phone": phone,
-                "email": email_verif,
-                "sms_order_id": sms_order_id,
-                "birthday": birthday,
-                "full_name": full_name,
-                "channel": sms_channel,
-            },
-            log=log,
-        )
-
-        if ok:
-            log(f"   ✅ inscription réussie")
-            await _update_compte_status(compte_id, "ok")
-            result["success"] = True
-
-            # Finish order (SMS or email)
-            if sms_provider_instance and sms_order_id:
-                if sms_channel == "email":
-                    await sms_provider_instance.finish_email(sms_order_id)
-                else:
-                    await sms_provider_instance.finish(sms_order_id)
-                sms_order_id = None  # Don't cancel in finally
-
-        else:
-            log(f"   ❌ inscription échouée: {msg}")
-            result["error"] = msg
-            await _update_compte_status(compte_id, "error")
-
-    except Exception as e:
-        log(f"   ❌ erreur inscription: {str(e)[:150]}")
-        result["error"] = str(e)[:150]
-        await _update_compte_status(compte_id, "error")
-
-    finally:
-        # Cleanup order (SMS or email)
+        # Safety cleanup if sms_provider still open (early return paths)
         if sms_provider_instance:
             if sms_order_id:
-                if sms_channel == "email":
-                    await sms_provider_instance.cancel_email(sms_order_id)
-                else:
-                    await sms_provider_instance.cancel(sms_order_id)
-            await sms_provider_instance.__aexit__(None, None, None)
-
-    # ── Delay between sessions on same device (anti rate-limit) ──
-    # DeviceSession releases the lock on __aexit__, so this delay happens
-    # BEFORE the next task on this device acquires the lock.
-    # For multi-device, this only delays the same device — others continue.
-    if delay_between > 0:
-        jitter = random.randint(-5, 5)
-        wait = max(10, delay_between + jitter)
-        log(f"   ⏳ pause {wait}s avant prochaine création sur ce device")
-        await asyncio.sleep(wait)
+                try:
+                    if sms_channel == "email":
+                        await sms_provider_instance.cancel_email(sms_order_id)
+                    else:
+                        await sms_provider_instance.cancel(sms_order_id)
+                except Exception:
+                    pass
+            try:
+                await sms_provider_instance.__aexit__(None, None, None)
+            except Exception:
+                pass
 
     # ── Step 5: Create Threads account (optional) ──
     if create_threads and result["success"]:

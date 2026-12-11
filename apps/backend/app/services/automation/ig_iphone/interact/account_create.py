@@ -53,15 +53,15 @@ def _detect_screen(elements: list[dict]) -> str:
     if "rejoignez instagram" in all_text and "démarrer" in all_text:
         return "welcome"
 
-    # 2b. Email entry — check BEFORE phone (email screen has "numéro de mobile" in toggle)
-    if "quelle est votre adresse e-mail" in all_text or ("adresse e-mail" in all_text and "numéro de mobile" in all_text and "suivant" in all_text):
-        if "code de confirmation" not in all_text:
-            return "email_entry"
-
     # 2. Phone number entry
-    if "quel est votre numéro de mobile" in all_text:
+    if "quel est votre numéro de mobile" in all_text or "numéro de mobile" in all_text:
         if "code de confirmation" not in all_text:
             return "phone_entry"
+
+    # 2b. Email entry (after tapping "S'inscrire avec une adresse e-mail")
+    if "quelle est votre adresse e-mail" in all_text or ("adresse e-mail" in all_text and "suivant" in all_text):
+        if "code de confirmation" not in all_text:
+            return "email_entry"
 
     # 3. Confirmation code
     if "entrez le code de confirmation" in all_text or "champ de saisie du code" in all_text:
@@ -238,7 +238,6 @@ async def create_ig_account(
     sms_provider=None,
     birthday: str | None = None,
     full_name: str | None = None,
-    channel: str = "sms",
     log: Callable = print,
 ) -> dict:
     """Create a new Instagram account via UI automation on iPhone.
@@ -276,25 +275,12 @@ async def create_ig_account(
     await driver.ht.launch_app("com.burbn.instagram")
     await asyncio.sleep(5)
 
-    max_steps = 20
+    max_steps = 30
     username_attempts = 0
-    same_screen_count = 0
-    last_screen = None
 
     for step in range(max_steps):
         screen = await _get_screen(driver, log)
         log(f"   [{step+1}/{max_steps}] écran: {screen}")
-
-        # Detect stuck loop — same screen 3 times in a row → abort
-        if screen == last_screen and screen != "feed":
-            same_screen_count += 1
-            if same_screen_count >= 3:
-                log(f"   ❌ bloqué sur '{screen}' depuis 3 itérations, abandon")
-                stats["error"] = f"stuck_on_{screen}"
-                break
-        else:
-            same_screen_count = 0
-        last_screen = screen
 
         # ── 17. Feed = SUCCESS ──
         if screen == "feed":
@@ -351,12 +337,22 @@ async def create_ig_account(
                 stats["error"] = "no_email"
                 break
 
-            field = await driver.find_element("Adresse e-mail", contains=True, refresh=True)
+            # Exact match "Adresse e-mail" — avoids matching the title
+            # "Quelle est votre adresse e-mail ?" which contains=True would hit first.
+            field = await driver.find_element("Adresse e-mail", contains=False, refresh=True)
             if not field:
-                field = await driver.find_element("e-mail", contains=True, refresh=True)
+                # Fallback: search all elements for the input field placeholder
+                field = await driver.find_element("Adresse e-mail", contains=True, refresh=True)
+                # If multiple matches, pick the one lowest on screen (the input, not the title)
+                if field:
+                    all_matches = await driver.find_elements("Adresse e-mail", contains=True)
+                    if len(all_matches) > 1:
+                        # Input field is lower on screen than the title
+                        field = max(all_matches, key=lambda e: e.get("tap", {}).get("y", 0))
+
             if field and field.get("tap"):
                 await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
-                await asyncio.sleep(0.5)
+                await asyncio.sleep(0.8)
 
             log(f"   saisie email: {email[:5]}****")
             await driver.type_text(email)
@@ -371,16 +367,10 @@ async def create_ig_account(
             code = None
 
             if sms_provider and sms_order_id:
-                if channel == "email":
-                    log("   ⏳ attente code email...")
-                    code = await sms_provider.wait_for_email_code(
-                        sms_order_id, timeout=120, poll_interval=5
-                    )
-                else:
-                    log("   ⏳ attente code SMS...")
-                    code = await sms_provider.wait_for_code(
-                        sms_order_id, timeout=90, poll_interval=4
-                    )
+                log("   ⏳ attente code SMS...")
+                code = await sms_provider.wait_for_code(
+                    sms_order_id, timeout=90, poll_interval=4
+                )
 
             if not code:
                 log("   ⚠️ pas de code reçu")
