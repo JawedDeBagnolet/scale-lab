@@ -418,10 +418,10 @@ async def create_ig_account(
 
         # ── 4. Password ──
         elif screen == "password":
-            field = await driver.find_element("Mot de passe", contains=True, refresh=True)
-            if field and field.get("tap"):
-                await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
-                await asyncio.sleep(0.5)
+            # Password field is already focused when arriving on this screen,
+            # so no need to tap on it. Just clear any residual text and type.
+            await driver.ht._call("input_text", {"text": ""})
+            await asyncio.sleep(0.3)
 
             log(f"   saisie mot de passe ({len(password)} chars)")
             await driver.type_text(password)
