@@ -53,15 +53,17 @@ def _detect_screen(elements: list[dict]) -> str:
     if "rejoignez instagram" in all_text and "démarrer" in all_text:
         return "welcome"
 
-    # 2. Phone number entry
-    if "quel est votre numéro de mobile" in all_text or "numéro de mobile" in all_text:
-        if "code de confirmation" not in all_text:
-            return "phone_entry"
-
-    # 2b. Email entry (after tapping "S'inscrire avec une adresse e-mail")
+    # 2b. Email entry — MUST be checked BEFORE phone_entry because
+    # the email screen contains "numéro de mobile" in the toggle button
+    # ("S'inscrire avec un numéro de mobile"), which would match phone_entry.
     if "quelle est votre adresse e-mail" in all_text or ("adresse e-mail" in all_text and "suivant" in all_text):
         if "code de confirmation" not in all_text:
             return "email_entry"
+
+    # 2. Phone number entry
+    if "quel est votre numéro de mobile" in all_text:
+        if "code de confirmation" not in all_text:
+            return "phone_entry"
 
     # 3. Confirmation code
     if "entrez le code de confirmation" in all_text or "champ de saisie du code" in all_text:
@@ -276,12 +278,25 @@ async def create_ig_account(
     await driver.ht.launch_app("com.burbn.instagram")
     await asyncio.sleep(5)
 
-    max_steps = 30
+    max_steps = 20
     username_attempts = 0
+    last_screen = None
+    same_screen_count = 0
 
     for step in range(max_steps):
         screen = await _get_screen(driver, log)
         log(f"   [{step+1}/{max_steps}] écran: {screen}")
+
+        # Stuck detection: 3 consecutive times on the same screen → abort
+        if screen == last_screen:
+            same_screen_count += 1
+            if same_screen_count >= 3:
+                log(f"   ❌ bloqué sur '{screen}' depuis {same_screen_count} itérations, abandon")
+                stats["error"] = f"stuck_on_{screen}"
+                break
+        else:
+            same_screen_count = 1
+            last_screen = screen
 
         # ── 17. Feed = SUCCESS ──
         if screen == "feed":
