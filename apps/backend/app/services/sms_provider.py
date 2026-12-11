@@ -485,33 +485,87 @@ async def get_sms_offers(service: str = "instagram", country: str = "fr") -> dic
                 if "ACCESS_BALANCE" in bal_r.text:
                     hero_bal = float(bal_r.text.split(":")[1])
 
-                # SMS prices via getPrices (sms-activate compat)
+                # SMS prices via v1 API — GET /activations/offers/sms
+                # Returns detailed price tiers per service/country
                 svc_code = _HERO_SERVICES.get(service, service)
                 ctry_id = _HERO_COUNTRIES.get(country.lower(), 0)
 
                 sms_offers = []
                 try:
-                    prices_r = await client.get(_HERO_BASE, params={
-                        "api_key": hero_key, "action": "getPrices",
-                        "service": svc_code, "country": ctry_id,
-                    })
-                    if prices_r.status_code == 200:
-                        pdata = prices_r.json()
-                        # Response: {"16": {"ig": {"cost": 0.0455, "count": 92176, "physicalCount": 7852}}}
-                        ctry_data = pdata.get(str(ctry_id), {})
-                        svc_data = ctry_data.get(svc_code, {})
-                        if svc_data:
-                            sms_offers.append({
-                                "operator": "Tous opérateurs",
-                                "operator_code": "any",
-                                "price": float(svc_data.get("cost", 0)),
-                                "stock": int(svc_data.get("count", 0)),
-                                "country": country.upper()[:2],
-                            })
-                except Exception as e:
-                    logger.warning("[sms] hero getPrices error: %s", str(e)[:100])
+                    offers_r = await client.get(
+                        "https://hero-sms.com/api/v1/activations/offers/sms",
+                        params={
+                            "services": svc_code,
+                            "countries": str(ctry_id),
+                        },
+                        headers={"Authorization": f"ApiKey {hero_key}"},
+                    )
+                    if offers_r.status_code == 200:
+                        odata = offers_r.json()
+                        svc_data = odata.get("data", {}).get(svc_code, {})
+                        ctry_data = svc_data.get(str(ctry_id), {})
+                        if ctry_data:
+                            prices_info = ctry_data.get("prices", {})
+                            counts_info = ctry_data.get("counts", {})
+                            price_map = ctry_data.get("map", {})
+                            operators = ctry_data.get("operators", {})
 
-                # SMS: only the requested country, no extras
+                            # Build offers from price map (each tier = one offer)
+                            if price_map:
+                                for price_str, stock in sorted(price_map.items(), key=lambda x: float(x[0])):
+                                    sms_offers.append({
+                                        "operator": "Tous opérateurs",
+                                        "operator_code": "any",
+                                        "price": float(price_str),
+                                        "stock": int(stock),
+                                        "country": country.upper()[:2],
+                                    })
+
+                            # Also add per-operator offers if available
+                            for op_code, op_data in operators.items():
+                                op_map = op_data.get("map", {})
+                                op_counts = op_data.get("counts", {})
+                                if op_map:
+                                    for price_str, stock in sorted(op_map.items(), key=lambda x: float(x[0])):
+                                        sms_offers.append({
+                                            "operator": op_code,
+                                            "operator_code": op_code,
+                                            "price": float(price_str),
+                                            "stock": int(stock),
+                                            "country": country.upper()[:2],
+                                        })
+
+                            # Fallback: if no price_map but we have aggregated data
+                            if not sms_offers and prices_info.get("default"):
+                                sms_offers.append({
+                                    "operator": "Tous opérateurs",
+                                    "operator_code": "any",
+                                    "price": float(prices_info.get("default", 0)),
+                                    "stock": int(counts_info.get("total", 0)),
+                                    "country": country.upper()[:2],
+                                })
+                except Exception as e:
+                    logger.warning("[sms] hero v1 offers error: %s", str(e)[:100])
+                    # Fallback to old getPrices if v1 fails
+                    try:
+                        prices_r = await client.get(_HERO_BASE, params={
+                            "api_key": hero_key, "action": "getPrices",
+                            "service": svc_code, "country": ctry_id,
+                        })
+                        if prices_r.status_code == 200:
+                            pdata = prices_r.json()
+                            ctry_d = pdata.get(str(ctry_id), {})
+                            svc_d = ctry_d.get(svc_code, {})
+                            if svc_d:
+                                sms_offers.append({
+                                    "operator": "Tous opérateurs",
+                                    "operator_code": "any",
+                                    "price": float(svc_d.get("cost", 0)),
+                                    "stock": int(svc_d.get("count", 0)),
+                                    "country": country.upper()[:2],
+                                })
+                    except Exception:
+                        pass
 
                 # Email offers via v1 API (Authorization: ApiKey)
                 email_offers = []
