@@ -512,10 +512,16 @@ async def create_ig_account(
 
         # ── 8. Terms & conditions ──
         elif screen == "terms":
-            # Important: loading can take time, verify we're still on this screen
-            tapped = await driver.tap_element("J'accepte", contains=True, refresh=True)
-            if not tapped:
-                tapped = await driver.tap_element("accepte", contains=True, refresh=False)
+            # Exact match — "J'accepte" button only, not the description text
+            # that also contains "J'accepte" ("En appuyant sur J'accepte, vous...")
+            field = await driver.find_element("J'accepte", contains=False, refresh=True)
+            if not field:
+                # Fallback: pick the lowest element matching "accepte" (= the button)
+                all_matches = await driver.find_elements("accepte", contains=True)
+                if all_matches:
+                    field = max(all_matches, key=lambda e: e.get("tap", {}).get("y", 0))
+            if field and field.get("tap"):
+                await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
             log("   → J'accepte")
             # Long wait — IG processes the account creation here
             await asyncio.sleep(8)
