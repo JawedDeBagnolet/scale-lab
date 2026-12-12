@@ -543,14 +543,19 @@ async def create_ig_account(
                     field = all_matches[0]
 
             if field and field.get("tap"):
-                await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
+                cx, cy = field["tap"]["x"], field["tap"]["y"]
+                await driver.ht.tap(cx, cy)
                 await asyncio.sleep(0.5)
 
-            # Clear any pre-filled suggestion with input_text
-            await driver.ht._call("input_text", {"text": ""})
-            await asyncio.sleep(0.3)
+                # Triple-tap to select all pre-filled text (same as profile_config._clear_and_type)
+                for i in range(3):
+                    await driver.ht.tap(cx, cy)
+                    if i < 2:
+                        await asyncio.sleep(0.15)
+                await asyncio.sleep(0.6)
 
             log(f"   saisie username: @{username}")
+            # type_text replaces selected text on iOS
             await driver.type_text(username)
             await asyncio.sleep(2)  # Wait for validation check
 
