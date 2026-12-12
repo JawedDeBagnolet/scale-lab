@@ -53,17 +53,17 @@ def _detect_screen(elements: list[dict]) -> str:
     if "rejoignez instagram" in all_text and "démarrer" in all_text:
         return "welcome"
 
-    # 2b. Email entry — MUST be checked BEFORE phone_entry because
-    # the email screen contains "numéro de mobile" in the toggle button
-    # ("S'inscrire avec un numéro de mobile"), which would match phone_entry.
-    if "quelle est votre adresse e-mail" in all_text or ("adresse e-mail" in all_text and "suivant" in all_text):
-        if "code de confirmation" not in all_text:
-            return "email_entry"
-
-    # 2. Phone number entry
+    # 2. Phone number entry — match on TITLE only ("Quel est votre numéro de mobile ?")
+    # The phone screen also has "adresse e-mail" in its toggle button, so we
+    # can't use "adresse e-mail" to distinguish — must use the page titles.
     if "quel est votre numéro de mobile" in all_text:
         if "code de confirmation" not in all_text:
             return "phone_entry"
+
+    # 2b. Email entry — match on TITLE only ("Quelle est votre adresse e-mail ?")
+    if "quelle est votre adresse e-mail" in all_text:
+        if "code de confirmation" not in all_text:
+            return "email_entry"
 
     # 3. Confirmation code
     if "entrez le code de confirmation" in all_text or "champ de saisie du code" in all_text:
@@ -349,9 +349,11 @@ async def create_ig_account(
         # ── 2b. Email entry ──
         elif screen == "email_entry":
             if not email:
-                log("   ⚠️ écran email mais pas d'email fourni")
-                stats["error"] = "no_email"
-                break
+                # SMS channel but landed on email screen — switch to phone
+                log("   → Bascule vers numéro")
+                await driver.tap_element("numéro de mobile", contains=True, refresh=True)
+                await asyncio.sleep(2)
+                continue
 
             # Exact match "Adresse e-mail" — avoids matching the title
             # "Quelle est votre adresse e-mail ?" which contains=True would hit first.
