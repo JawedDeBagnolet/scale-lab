@@ -547,6 +547,9 @@ async def _create_single_account(
         provider_label = "DiddySMS" if sms_provider_name == "diddysms" else "Hero-SMS"
         log(f"[3/6] Achat {channel_label} via {provider_label} ({sms_country})")
 
+        max_buy_attempts = 3
+        buy_delay = 5  # seconds between retries
+
         try:
             from app.services.sms_provider import SMSProvider
 
@@ -556,20 +559,35 @@ async def _create_single_account(
             svc_map = {"ig": "instagram", "th": "instagram", "x": "twitter"}
             service = svc_map.get(platform, "instagram")
 
-            if sms_channel == "email":
-                order = await sms_provider_instance.buy_email(
-                    service, domain=sms_domain,
-                )
-                email_verif = order["email"]
-                sms_order_id = order["id"]
-                log(f"   email: {email_verif}")
-            else:
-                order = await sms_provider_instance.buy_number(
-                    service, country=sms_country,
-                )
-                phone = order["phone"]
-                sms_order_id = order["id"]
-                log(f"   numéro: {phone[:6]}****")
+            last_buy_error = None
+            for attempt in range(1, max_buy_attempts + 1):
+                try:
+                    if sms_channel == "email":
+                        order = await sms_provider_instance.buy_email(
+                            service, domain=sms_domain,
+                        )
+                        email_verif = order["email"]
+                        sms_order_id = order["id"]
+                        log(f"   email: {email_verif}")
+                    else:
+                        order = await sms_provider_instance.buy_number(
+                            service, country=sms_country,
+                        )
+                        phone = order["phone"]
+                        sms_order_id = order["id"]
+                        log(f"   numéro: {phone[:6]}****")
+                    last_buy_error = None
+                    break  # success
+                except Exception as buy_err:
+                    last_buy_error = buy_err
+                    if attempt < max_buy_attempts:
+                        log(f"   ⚠️ Tentative {attempt}/{max_buy_attempts} échouée: {str(buy_err)[:80]} — retry dans {buy_delay}s")
+                        await asyncio.sleep(buy_delay)
+                    else:
+                        log(f"   ❌ Tentative {attempt}/{max_buy_attempts} échouée: {str(buy_err)[:80]} — abandon")
+
+            if last_buy_error:
+                raise last_buy_error
 
         except Exception as e:
             log(f"   ⚠️ {channel_label} erreur: {str(e)[:100]}")
