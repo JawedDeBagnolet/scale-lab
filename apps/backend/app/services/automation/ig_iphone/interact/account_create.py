@@ -324,11 +324,23 @@ async def create_ig_account(
                 await asyncio.sleep(2)
                 continue
 
-            # Tap phone field (element 6, "Numéro de mobile", coords ~170,315)
-            field = await driver.find_element("Numéro de mobile", contains=True, refresh=True)
+            # Tap phone field — exact match to avoid hitting the title
+            # Title: "Quel est votre numéro de mobile ?" vs field: "Numéro de mobile"
+            field = await driver.find_element("Numéro de mobile", contains=False, refresh=True)
+            if not field:
+                # Fallback: pick the lowest element matching "mobile"
+                all_matches = await driver.find_elements("mobile", contains=True)
+                if len(all_matches) > 1:
+                    field = max(all_matches, key=lambda e: e.get("tap", {}).get("y", 0))
+                elif all_matches:
+                    field = all_matches[0]
+
             if field and field.get("tap"):
                 await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
-                await asyncio.sleep(0.5)
+                await asyncio.sleep(1.0)
+                # Clear any residual text from a previous attempt
+                await driver.ht._call("input_text", {"text": ""})
+                await asyncio.sleep(0.3)
 
             # Strip country code — IG already has "+33" prefix for France
             phone_local = phone
@@ -339,7 +351,7 @@ async def create_ig_account(
 
             log(f"   saisie numéro: {phone_local[:3]}****")
             await driver.type_text(phone_local)
-            await asyncio.sleep(1)
+            await asyncio.sleep(1.5)
 
             # Tap "Suivant"
             await driver.tap_element("Suivant", contains=True, refresh=True)
