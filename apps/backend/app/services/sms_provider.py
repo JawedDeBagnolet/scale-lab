@@ -359,6 +359,10 @@ class SMSProvider:
         }
         # Set maxPrice to avoid NO_NUMBERS when default price < cheapest tier
         params["maxPrice"] = max_price or 5.0
+        # fixedPrice ensures we get a number at exactly the selected tier price,
+        # not a cheaper one below maxPrice
+        if max_price:
+            params["fixedPrice"] = "true"
         r = await self._client.get(_HERO_BASE, params=params)
         r.raise_for_status()
         t = r.text
