@@ -363,6 +363,7 @@ async def _create_account_task(
             full_name=full_name,
             platform=platform,
             country=country,
+            is_scraper=is_scraper,
             create_threads=create_threads,
             warmup_after=warmup_after,
             sms_provider_name=sms_provider_name,
@@ -412,8 +413,9 @@ async def _create_single_account(
     full_name: str | None,
     platform: str,
     country: str,
-    create_threads: bool,
-    warmup_after: bool,
+    is_scraper: bool = False,
+    create_threads: bool = False,
+    warmup_after: bool = False,
     sms_provider_name: str = "herosms",
     sms_channel: str = "sms",
     sms_country: str = "france",
@@ -746,69 +748,8 @@ def _generate_password(length: int = 12) -> str:
 
 
 async def _send_creation_summary(job: dict):
-    """Send Telegram notification with creation summary."""
-    try:
-        import os
-        import httpx
-
-        # Read bot token from env
-        bot_token = os.environ.get("SNIPE_BOT_TOKEN", "")
-        chat_id = os.environ.get("SNIPE_CHAT_ID", "")
-
-        if not bot_token:
-            env_path = os.path.join(
-                os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-                ".env",
-            )
-            for line in open(env_path):
-                line = line.strip()
-                if line.startswith("SNIPE_BOT_TOKEN="):
-                    bot_token = line.split("=", 1)[1]
-                elif line.startswith("SNIPE_CHAT_ID="):
-                    chat_id = line.split("=", 1)[1]
-
-        if not bot_token or not chat_id:
-            return
-
-        total = job["total"]
-        ok = job["completed"]
-        fail = job["failed"]
-
-        lines = [
-            f"🏭 <b>Création en masse terminée</b>",
-            f"",
-            f"✅ {ok}/{total} comptes créés",
-        ]
-        if fail:
-            lines.append(f"❌ {fail} échecs")
-
-        # List created accounts
-        created = [r for r in job.get("results", []) if r.get("success")]
-        if created:
-            lines.append("")
-            lines.append("<b>Comptes créés :</b>")
-            for r in created[:10]:
-                lines.append(f"  • @{r['username']}")
-
-        # List failures
-        failed = [r for r in job.get("results", []) if not r.get("success")]
-        if failed:
-            lines.append("")
-            lines.append("<b>Échecs :</b>")
-            for r in failed[:5]:
-                lines.append(f"  • @{r['username']}: {r.get('error', '?')[:40]}")
-
-        text = "\n".join(lines)
-
-        async with httpx.AsyncClient(timeout=15, verify=False) as client:
-            await client.post(
-                f"https://api.telegram.org/bot{bot_token}/sendMessage",
-                json={
-                    "chat_id": chat_id,
-                    "text": text,
-                    "parse_mode": "HTML",
-                },
-            )
-
-    except Exception as e:
-        logger.warning("[mass] telegram notification failed: %s", str(e)[:100])
+    """Log creation summary. No Telegram — snipe bot is for snipes only."""
+    total = job.get("total", 0)
+    ok = job.get("completed", 0)
+    fail = job.get("failed", 0)
+    logger.info("[mass] résumé: %d/%d réussis, %d échecs", ok, total, fail)
