@@ -288,6 +288,7 @@ class MassCreateRequest(BaseModel):
     accounts: list[MassCreateItem]
     platform: str = "ig"
     country: str = "france"
+    is_scraper: bool = False            # True for scraping accounts, False for posting
     create_threads: bool = False
     warmup_after: bool = False
     delay_between: int = 30
@@ -337,6 +338,7 @@ async def mass_create_accounts(body: MassCreateRequest, db: AsyncSession = Depen
     config = {
         "platform": body.platform,
         "country": body.country,
+        "is_scraper": body.is_scraper,
         "create_threads": body.create_threads,
         "warmup_after": body.warmup_after,
         "delay_between": body.delay_between,

@@ -337,6 +337,7 @@ async def _create_account_task(
 
     platform = config.get("platform", "ig")
     country = config.get("country", "france")
+    is_scraper = config.get("is_scraper", False)
     create_threads = config.get("create_threads", False)
     warmup_after = config.get("warmup_after", False)
     delay_between = config.get("delay_between", 30)
@@ -460,6 +461,7 @@ async def _create_single_account(
             handle=username,
             plateforme=platform,
             persona_id=_uuid.UUID(persona_id) if persona_id else None,
+            is_scraper=is_scraper,
             workflow="Onboarding",
             status="creating",
             device_id=device_id,
