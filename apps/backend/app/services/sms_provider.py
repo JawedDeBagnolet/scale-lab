@@ -292,21 +292,34 @@ class SMSProvider:
                     logger.info("[email] order %s: %s", order_id[:12], st)
                     last_st = st
                 if st == "SUCCESS":
-                    # "value" contains the verification code, "message" the full email body
-                    code = data.get("value") or data.get("message")
-                    if code and str(code).strip():
-                        code_str = str(code).strip()
-                        # Extract numeric code from message if needed
+                    # "value" = extracted code by Hero-SMS, "message" = full email body
+                    # Always prefer "value" — "message" contains the full email text
+                    # which may include numbers from the email address itself
+                    value = data.get("value")
+                    if value and str(value).strip():
+                        code_str = str(value).strip()
                         nums = re.findall(r'\d{4,8}', code_str)
                         if nums:
-                            logger.info("[email] code reçu: %s", nums[0])
+                            logger.info("[email] code reçu (value): %s", nums[0])
                             return nums[0]
                         if code_str.isdigit():
-                            logger.info("[email] code reçu: %s", code_str)
+                            logger.info("[email] code reçu (value): %s", code_str)
                             return code_str
-                        # Return raw value if no numeric code found (might be a link)
-                        logger.info("[email] valeur reçue (non-numérique): %s", code_str[:80])
-                        return code_str
+
+                    # Fallback: extract from full email body, but skip numbers
+                    # that look like part of an email address (digits before @)
+                    message = data.get("message")
+                    if message and str(message).strip():
+                        msg_str = str(message).strip()
+                        # Remove email addresses to avoid extracting numbers from them
+                        msg_clean = re.sub(r'[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+', '', msg_str)
+                        nums = re.findall(r'\d{4,8}', msg_clean)
+                        if nums:
+                            logger.info("[email] code reçu (message): %s", nums[0])
+                            return nums[0]
+                        # Return raw value if no numeric code found
+                        logger.info("[email] valeur reçue (non-numérique): %s", msg_str[:80])
+                        return msg_str
                 if st == "CANCEL":
                     return None
             elif r.status_code == 409:
