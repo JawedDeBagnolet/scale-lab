@@ -924,6 +924,8 @@ async def _create_account(drv, nav, sess, values, log):
     birthday = values.get("birthday")
     full_name = values.get("full_name")
     channel = values.get("channel", "sms")
+    sms_country = values.get("sms_country")
+    sms_max_price = values.get("sms_max_price")
 
     sms = None
     if sms_order_id:
@@ -943,6 +945,8 @@ async def _create_account(drv, nav, sess, values, log):
             birthday=birthday,
             full_name=full_name,
             channel=channel,
+            sms_country=sms_country,
+            sms_max_price=sms_max_price,
             log=log,
         )
 

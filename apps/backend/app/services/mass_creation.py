@@ -618,6 +618,8 @@ async def _create_single_account(
                     "birthday": birthday,
                     "full_name": full_name,
                     "channel": sms_channel,
+                    "sms_country": sms_country,
+                    "sms_max_price": sms_max_price,
                 },
                 log=log,
             )

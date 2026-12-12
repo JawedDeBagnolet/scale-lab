@@ -244,6 +244,8 @@ async def create_ig_account(
     birthday: str | None = None,
     full_name: str | None = None,
     channel: str = "sms",
+    sms_country: str | None = None,
+    sms_max_price: float | None = None,
     log: Callable = print,
 ) -> dict:
     """Create a new Instagram account via UI automation on iPhone.
@@ -281,8 +283,10 @@ async def create_ig_account(
     await driver.ht.launch_app("com.burbn.instagram")
     await asyncio.sleep(5)
 
-    max_steps = 20
+    max_steps = 30  # extra room for SMS retries (back → phone → code per retry)
     username_attempts = 0
+    sms_retry_count = 0
+    max_sms_retries = 2  # up to 2 retries = 3 total attempts
     last_screen = None
     same_screen_count = 0
 
@@ -415,9 +419,42 @@ async def create_ig_account(
                     )
 
             if not code:
-                log("   ⚠️ pas de code reçu")
-                stats["error"] = "no_verification_code"
-                break
+                if sms_retry_count < max_sms_retries and sms_provider and channel == "sms" and sms_country:
+                    sms_retry_count += 1
+                    log(f"   ⚠️ pas de code reçu — retry {sms_retry_count}/{max_sms_retries}")
+
+                    # 1. Cancel old order
+                    try:
+                        await sms_provider.cancel(sms_order_id)
+                        log(f"   🗑️ ancien numéro annulé")
+                    except Exception:
+                        pass
+
+                    # 2. Buy new number (same country, same price tier)
+                    try:
+                        svc_map = {"ig": "instagram", "th": "instagram", "x": "twitter"}
+                        service = svc_map.get("ig", "instagram")
+                        new_order = await sms_provider.buy_number(
+                            service, country=sms_country, max_price=sms_max_price,
+                        )
+                        phone = new_order["phone"]
+                        sms_order_id = new_order["id"]
+                        log(f"   📱 nouveau numéro: {phone[:6]}****")
+                    except Exception as rebuy_err:
+                        log(f"   ❌ impossible de racheter un numéro: {str(rebuy_err)[:80]}")
+                        stats["error"] = "no_verification_code"
+                        break
+
+                    # 3. Tap "Retour" to go back to phone_entry
+                    await driver.tap_element("Retour", contains=False, refresh=True)
+                    log("   ← Retour vers saisie numéro")
+                    await asyncio.sleep(3)
+                    # Loop will re-enter on phone_entry and type the new number
+                    continue
+                else:
+                    log("   ⚠️ pas de code reçu")
+                    stats["error"] = "no_verification_code"
+                    break
 
             # Tap code field (element 3, "Champ de saisie du code", ~188,246)
             field = await driver.find_element("Champ de saisie du code", contains=True, refresh=True)
