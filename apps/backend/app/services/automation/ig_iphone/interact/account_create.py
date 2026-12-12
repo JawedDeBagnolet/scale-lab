@@ -543,16 +543,40 @@ async def create_ig_account(
                     field = all_matches[0]
 
             if field and field.get("tap"):
-                # Single tap on already-open field selects all pre-filled text
-                await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
+                # Tap the right side of the field to place cursor at end
+                await driver.ht.tap(330, field["tap"]["y"])
                 await asyncio.sleep(0.5)
 
-            # Clear pre-filled suggestion
-            await driver.ht._call("input_text", {"text": ""})
-            await asyncio.sleep(0.3)
+            # OCR to read pre-filled username and count chars to delete
+            try:
+                ocr_result = await driver.ht._call("ocr_screen")
+                if isinstance(ocr_result, str):
+                    ocr_data = __import__("json").loads(ocr_result)
+                else:
+                    ocr_data = ocr_result
+                field_y = field["tap"]["y"] if field and field.get("tap") else 252
+                prefilled = ""
+                for t in ocr_data.get("texts", []):
+                    ty = t.get("tap", {}).get("y", 0)
+                    if abs(ty - field_y) < 15 and t.get("text", "").strip() not in ("Nom de profil", ""):
+                        prefilled = t["text"].strip().strip("|").strip()
+                        break
+                if prefilled:
+                    # Tap supprimer key for each character to clear
+                    delete_count = len(prefilled) + 5  # extra margin
+                    log(f"   🗑️ suppression username pré-rempli ({len(prefilled)} chars)")
+                    for _ in range(delete_count):
+                        await driver.ht.tap(351, 659)
+                        await asyncio.sleep(0.03)
+                    await asyncio.sleep(0.3)
+            except Exception as ocr_err:
+                log(f"   ⚠️ OCR échoué: {str(ocr_err)[:50]}, fallback supprimer x30")
+                for _ in range(30):
+                    await driver.ht.tap(351, 659)
+                    await asyncio.sleep(0.03)
+                await asyncio.sleep(0.3)
 
             log(f"   saisie username: @{username}")
-            # Type naturally, character by character
             await driver.type_text(username)
             await asyncio.sleep(2)  # Wait for validation check
 
