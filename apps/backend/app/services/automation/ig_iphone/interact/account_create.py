@@ -345,9 +345,16 @@ async def create_ig_account(
             if field and field.get("tap"):
                 await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
                 await asyncio.sleep(1.0)
-                # Clear any residual text from a previous attempt
-                await driver.ht._call("input_text", {"text": ""})
-                await asyncio.sleep(0.3)
+
+                # Clear any residual text — tap the "Effacer le texte" button if present
+                clear_btn = await driver.find_element("Effacer le texte", contains=True, refresh=True)
+                if clear_btn and clear_btn.get("tap"):
+                    await driver.ht.tap(clear_btn["tap"]["x"], clear_btn["tap"]["y"])
+                    log("   🗑️ champ numéro effacé")
+                    await asyncio.sleep(0.5)
+                    # Re-tap the field to refocus after clearing
+                    await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
+                    await asyncio.sleep(0.5)
 
             # Strip country code — IG already has "+33" prefix for France
             phone_local = phone
