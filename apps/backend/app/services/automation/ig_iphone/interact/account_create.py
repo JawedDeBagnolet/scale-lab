@@ -174,9 +174,10 @@ async def _set_birthday(driver, day: int, month: int, year: int, log):
     current_year = 2026
     year_diff = current_year - year  # e.g., 2026 - 2002 = 24
 
-    # Swipe year DOWN (to go to past) — each swipe moves ~1 year
-    log(f"   [birthday] année {current_year} → {year} ({year_diff} swipes down)")
-    for i in range(year_diff):
+    # Swipe year DOWN (to go to past) — each swipe moves ~2 years on iOS picker
+    year_swipes = max(1, year_diff // 2)
+    log(f"   [birthday] année {current_year} → {year} ({year_swipes} swipes down)")
+    for i in range(year_swipes):
         await driver.ht.swipe(
             year_x, picker_y - 20,
             year_x, picker_y + 40,
@@ -195,9 +196,10 @@ async def _set_birthday(driver, day: int, month: int, year: int, log):
     month_diff = month - current_month
     if month_diff < 0:
         month_diff += 12  # loop around
-    if month_diff > 0:
-        log(f"   [birthday] mois → {month} ({month_diff} swipes up)")
-        for i in range(month_diff):
+    month_swipes = max(1, month_diff // 2) if month_diff > 0 else 0
+    if month_swipes > 0:
+        log(f"   [birthday] mois → {month} ({month_swipes} swipes up)")
+        for i in range(month_swipes):
             await driver.ht.swipe(
                 month_x, picker_y + 20,
                 month_x, picker_y - 40,
@@ -212,9 +214,10 @@ async def _set_birthday(driver, day: int, month: int, year: int, log):
     day_diff = day - current_day
     if day_diff < 0:
         day_diff += 31  # loop around
-    if day_diff > 0 and day_diff < 28:
-        log(f"   [birthday] jour → {day} ({day_diff} swipes up)")
-        for i in range(day_diff):
+    day_swipes = max(1, day_diff // 2) if (day_diff > 0 and day_diff < 28) else 0
+    if day_swipes > 0:
+        log(f"   [birthday] jour → {day} ({day_swipes} swipes up)")
+        for i in range(day_swipes):
             await driver.ht.swipe(
                 day_x, picker_y + 20,
                 day_x, picker_y - 40,
@@ -483,23 +486,24 @@ async def create_ig_account(
                 username = alt_username
                 stats["username"] = alt_username
 
-            # Clear and type username
-            field = await driver.find_element("Nom de profil", contains=True, refresh=True)
+            # Clear and type username — exact match to avoid title
+            field = await driver.find_element("Nom d'utilisateur", contains=False, refresh=True)
+            if not field:
+                field = await driver.find_element("Nom de profil", contains=False, refresh=True)
+            if not field:
+                # Fallback: lowest element matching "nom"
+                all_matches = await driver.find_elements("nom", contains=True)
+                if len(all_matches) > 1:
+                    field = max(all_matches, key=lambda e: e.get("tap", {}).get("y", 0))
+                elif all_matches:
+                    field = all_matches[0]
+
             if field and field.get("tap"):
                 await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
-                await asyncio.sleep(0.3)
-                # Triple tap to select all
-                await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
-                await asyncio.sleep(0.1)
-                await driver.ht.tap(field["tap"]["x"], field["tap"]["y"])
-                await asyncio.sleep(0.3)
+                await asyncio.sleep(0.5)
 
-            # Select all + delete via keyboard shortcut
-            from app.services.dispatch import mcp_call
-            mcp_port = driver.ht.mcp_port if hasattr(driver.ht, "mcp_port") else 8190
-            await mcp_call(mcp_port, "press_key", {"key": "select_all"}, timeout=5)
-            await asyncio.sleep(0.2)
-            await mcp_call(mcp_port, "press_key", {"key": "delete"}, timeout=5)
+            # Clear any pre-filled suggestion with input_text
+            await driver.ht._call("input_text", {"text": ""})
             await asyncio.sleep(0.3)
 
             log(f"   saisie username: @{username}")

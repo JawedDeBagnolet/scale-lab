@@ -442,10 +442,20 @@ async def _create_single_account(
     if job and device_id:
         job.setdefault("current_tasks", {})[device_id] = username
 
-    # ── Step 1: Create Compte in DB ──
+    # ── Step 1: Create Compte in DB + resolve persona name ──
     log(f"[1/6] Création entrée DB @{username}")
 
     async with AsyncSessionLocal() as db:
+        # Resolve full_name from persona if not provided
+        if not full_name and persona_id:
+            from app.models.persona import Persona
+            persona = await db.get(Persona, _uuid.UUID(persona_id))
+            if persona:
+                full_name = persona.first_name or ""
+                if persona.last_name:
+                    full_name += f" {persona.last_name}"
+                full_name = full_name.strip() or None
+
         compte = Compte(
             handle=username,
             plateforme=platform,
