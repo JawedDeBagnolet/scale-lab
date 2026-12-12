@@ -298,6 +298,7 @@ class MassCreateRequest(BaseModel):
     sms_country: str | None = None      # country code for SMS provider (e.g., "fr", "us")
     sms_operator: str | None = None     # operator code (hero) or carrier (diddy)
     sms_domain: str | None = None       # email domain when channel=email
+    sms_max_price: float | None = None   # max price per number (from selected offer)
 
 class MassCreateStatusResponse(BaseModel):
     id: str
@@ -347,6 +348,7 @@ async def mass_create_accounts(body: MassCreateRequest, db: AsyncSession = Depen
         "sms_country": body.sms_country or body.country,
         "sms_operator": body.sms_operator,
         "sms_domain": body.sms_domain,
+        "sms_max_price": body.sms_max_price,
     }
 
     job_id = await start_mass_creation(accounts, config)

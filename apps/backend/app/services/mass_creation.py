@@ -346,6 +346,7 @@ async def _create_account_task(
     sms_country = config.get("sms_country", country)
     sms_operator = config.get("sms_operator")
     sms_domain = config.get("sms_domain")
+    sms_max_price = config.get("sms_max_price")
 
     log_lines = []
 
@@ -371,6 +372,7 @@ async def _create_account_task(
             sms_country=sms_country,
             sms_operator=sms_operator,
             sms_domain=sms_domain,
+            sms_max_price=sms_max_price,
             delay_between=delay_between,
             log=log,
             job=job,
@@ -421,6 +423,7 @@ async def _create_single_account(
     sms_country: str = "france",
     sms_operator: str | None = None,
     sms_domain: str | None = None,
+    sms_max_price: float | None = None,
     delay_between: int = 30,
     log=print,
     job: dict = None,
@@ -571,7 +574,7 @@ async def _create_single_account(
                         log(f"   email: {email_verif}")
                     else:
                         order = await sms_provider_instance.buy_number(
-                            service, country=sms_country,
+                            service, country=sms_country, max_price=sms_max_price,
                         )
                         phone = order["phone"]
                         sms_order_id = order["id"]

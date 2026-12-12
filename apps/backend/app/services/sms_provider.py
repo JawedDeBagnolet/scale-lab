@@ -144,10 +144,10 @@ class SMSProvider:
             return await self._hero_balance()
         return await self._diddy_balance()
 
-    async def buy_number(self, service: str = "instagram", country: str | None = None) -> dict[str, Any]:
+    async def buy_number(self, service: str = "instagram", country: str | None = None, max_price: float | None = None) -> dict[str, Any]:
         country = (country or self.default_country).lower()
         if self.provider == "herosms":
-            return await self._hero_buy(service, country)
+            return await self._hero_buy(service, country, max_price=max_price)
         return await self._diddy_buy(service)
 
     async def wait_for_code(self, order_id: str, timeout: float = 120, poll_interval: float = 4) -> str | None:
