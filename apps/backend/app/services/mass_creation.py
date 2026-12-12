@@ -393,6 +393,24 @@ async def _create_account_task(
         else:
             job["failed"] += 1
 
+        # Persist session logs in journal for the Logs module modal
+        try:
+            from app.services.logs import emit_event
+            is_ok = result.get("success", False)
+            duration = result.get("duration_s", 0)
+            err_msg = result.get("error", "")
+            await emit_event(
+                module="comptes",
+                event_type="mass-create",
+                level="success" if is_ok else "error",
+                target=result.get("username", username),
+                message=f"Création @{result.get('username', username)} — {'✅' if is_ok else '❌ ' + str(err_msg)[:80]} ({duration}s)",
+                code="MASS_CREATE_OK" if is_ok else "MASS_CREATE_FAIL",
+                meta={"session_logs": log_lines, "job_id": job.get("id"), "device_id": device_id},
+            )
+        except Exception:
+            logger.warning("[mass] failed to emit log event for @%s", username)
+
     except Exception as e:
         logger.exception("[mass] erreur pour @%s", username)
         job["results"].append({
@@ -403,6 +421,21 @@ async def _create_account_task(
             "log": log_lines[-5:],
         })
         job["failed"] += 1
+
+        # Persist session logs in journal even on exception
+        try:
+            from app.services.logs import emit_event
+            await emit_event(
+                module="comptes",
+                event_type="mass-create",
+                level="error",
+                target=username,
+                message=f"Création @{username} — ❌ {str(e)[:80]}",
+                code="MASS_CREATE_EXCEPTION",
+                meta={"session_logs": log_lines, "job_id": job.get("id") if job else None, "device_id": device_id},
+            )
+        except Exception:
+            logger.warning("[mass] failed to emit log event for @%s", username)
 
 
 async def _create_single_account(
