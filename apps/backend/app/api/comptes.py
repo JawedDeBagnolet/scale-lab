@@ -360,8 +360,18 @@ async def mass_create_accounts(body: MassCreateRequest, db: AsyncSession = Depen
     5. Optionally creates Threads account + warmup
 
     Returns immediately with a job_id to track progress.
+    Rejects if another mass creation job is already running.
     """
-    from app.services.mass_creation import start_mass_creation
+    from app.services.mass_creation import start_mass_creation, has_running_job
+
+    running = has_running_job()
+    if running:
+        raise HTTPException(
+            409,
+            f"Un job de création est déjà en cours (id={running['id']}, "
+            f"{running['completed']}/{running['total']} terminés). "
+            f"Attends qu'il finisse avant d'en lancer un autre."
+        )
 
     accounts = [
         {
@@ -413,8 +423,19 @@ async def mass_create_threads(body: MassCreateThreadsRequest, db: AsyncSession =
     1. Opens Threads app in the account's container
     2. Logs in with IG credentials
     3. Completes Threads onboarding
+
+    Rejects if another mass creation job is already running.
     """
-    from app.services.mass_creation import start_mass_threads_creation
+    from app.services.mass_creation import start_mass_threads_creation, has_running_job
+
+    running = has_running_job()
+    if running:
+        raise HTTPException(
+            409,
+            f"Un job de création est déjà en cours (id={running['id']}, "
+            f"{running['completed']}/{running['total']} terminés). "
+            f"Attends qu'il finisse avant d'en lancer un autre."
+        )
 
     # Fetch IG accounts from DB
     stmt = select(Compte).where(Compte.id.in_([_uuid.UUID(cid) for cid in body.compte_ids]))

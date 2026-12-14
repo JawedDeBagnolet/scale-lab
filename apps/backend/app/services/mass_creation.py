@@ -92,6 +92,25 @@ def list_active_jobs() -> list[dict]:
     ]
 
 
+def has_running_job() -> dict | None:
+    """Check if any mass creation job is currently running.
+
+    Returns the running job dict if found, None otherwise.
+    Used to prevent launching multiple concurrent mass creation jobs
+    that would fight over devices and interleave operations.
+    """
+    for job in _active_jobs.values():
+        if job.get("status") == "running":
+            return {
+                "id": job["id"],
+                "total": job["total"],
+                "completed": job["completed"],
+                "failed": job["failed"],
+                "started_at": job.get("started_at"),
+            }
+    return None
+
+
 # ── Device selection ─────────────────────────────────────────────────────────
 
 async def _pick_eligible_iphones(
@@ -244,72 +263,80 @@ async def _dispatch_mass_creation(
     """
     job = _active_jobs[job_id]
 
-    # ── Step 1: Auto-distribute across iPhones ──
-    iphones = await _pick_eligible_iphones()
-    if not iphones:
-        logger.error("[mass] aucun iPhone éligible pour la création")
-        job["status"] = "error"
-        job["error"] = "Aucun iPhone disponible (en ligne, tunnel, sous le seuil de remplissage)"
+    try:
+        # ── Step 1: Auto-distribute across iPhones ──
+        iphones = await _pick_eligible_iphones()
+        if not iphones:
+            logger.error("[mass] aucun iPhone éligible pour la création")
+            job["status"] = "error"
+            job["error"] = "Aucun iPhone disponible (en ligne, tunnel, sous le seuil de remplissage)"
+            job["ended_at"] = datetime.now(UTC).isoformat()
+            await _send_creation_summary(job)
+            return
+
+        # Populate device_ids for accounts that don't have one
+        accounts = _distribute_accounts(accounts, iphones)
+
+        # Group accounts by device for logging
+        by_device: dict[str, list[str]] = {}
+        for a in accounts:
+            did = a.get("device_id", "?")
+            by_device.setdefault(did, []).append(a["username"])
+        for did, usernames in by_device.items():
+            iph_name = next((i["name"] for i in iphones if i["id"] == did), did[:8])
+            logger.info("[mass] %s : %d ordres (%s)", iph_name, len(usernames), ", ".join(usernames[:5]))
+
+        # ── Step 2: Prepare passwords ──
+        platform = config.get("platform", "ig")
+        country = config.get("country", "france")
+        delay_between = config.get("delay_between", 30)
+
+        for a in accounts:
+            if not a.get("password"):
+                a["password"] = _generate_password()
+
+        # ── Step 3: Launch one task per account ──
+        # Tasks acquire the per-device FIFO lock via DeviceSession internally.
+        # Same iPhone → sequential. Different iPhones → parallel.
+        tasks = []
+        for i, account_spec in enumerate(accounts):
+            task = asyncio.create_task(
+                _create_account_task(
+                    job_id=job_id,
+                    index=i,
+                    account_spec=account_spec,
+                    config=config,
+                ),
+                name=f"mass_create_{job_id}_{account_spec['username']}",
+            )
+            tasks.append(task)
+
+            # Small stagger to avoid thundering herd on SMS provider
+            # (100ms between task launches — they'll still queue on the device lock)
+            if i < len(accounts) - 1:
+                await asyncio.sleep(0.1)
+
+        # ── Step 4: Wait for all tasks ──
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+        # ── Step 5: Finalize ──
+        job["status"] = "completed"
+        job["current_tasks"] = {}
         job["ended_at"] = datetime.now(UTC).isoformat()
+
         await _send_creation_summary(job)
-        return
 
-    # Populate device_ids for accounts that don't have one
-    accounts = _distribute_accounts(accounts, iphones)
-
-    # Group accounts by device for logging
-    by_device: dict[str, list[str]] = {}
-    for a in accounts:
-        did = a.get("device_id", "?")
-        by_device.setdefault(did, []).append(a["username"])
-    for did, usernames in by_device.items():
-        iph_name = next((i["name"] for i in iphones if i["id"] == did), did[:8])
-        logger.info("[mass] %s : %d ordres (%s)", iph_name, len(usernames), ", ".join(usernames[:5]))
-
-    # ── Step 2: Prepare passwords ──
-    platform = config.get("platform", "ig")
-    country = config.get("country", "france")
-    delay_between = config.get("delay_between", 30)
-
-    for a in accounts:
-        if not a.get("password"):
-            a["password"] = _generate_password()
-
-    # ── Step 3: Launch one task per account ──
-    # Tasks acquire the per-device FIFO lock via DeviceSession internally.
-    # Same iPhone → sequential. Different iPhones → parallel.
-    tasks = []
-    for i, account_spec in enumerate(accounts):
-        task = asyncio.create_task(
-            _create_account_task(
-                job_id=job_id,
-                index=i,
-                account_spec=account_spec,
-                config=config,
-            ),
-            name=f"mass_create_{job_id}_{account_spec['username']}",
+        logger.info(
+            "[mass] job %s terminé — %d/%d réussis, %d échecs",
+            job_id, job["completed"], job["total"], job["failed"],
         )
-        tasks.append(task)
 
-        # Small stagger to avoid thundering herd on SMS provider
-        # (100ms between task launches — they'll still queue on the device lock)
-        if i < len(accounts) - 1:
-            await asyncio.sleep(0.1)
-
-    # ── Step 4: Wait for all tasks ──
-    await asyncio.gather(*tasks, return_exceptions=True)
-
-    # ── Step 5: Finalize ──
-    job["status"] = "completed"
-    job["current_tasks"] = {}
-    job["ended_at"] = datetime.now(UTC).isoformat()
-
-    await _send_creation_summary(job)
-
-    logger.info(
-        "[mass] job %s terminé — %d/%d réussis, %d échecs",
-        job_id, job["completed"], job["total"], job["failed"],
-    )
+    except Exception as e:
+        # Safety net: ensure job NEVER stays stuck in "running" status
+        logger.exception("[mass] dispatcher crash for job %s", job_id)
+        job["status"] = "error"
+        job["error"] = f"Dispatcher crash: {str(e)[:200]}"
+        job["ended_at"] = datetime.now(UTC).isoformat()
 
 
 async def _create_account_task(
@@ -831,105 +858,114 @@ async def start_mass_threads_creation(
     _active_jobs[job_id] = job
 
     async def _run_threads_creation():
-        for acc in accounts:
-            username = acc["username"]
-            compte_id = acc["compte_id"]
-            device_id = acc.get("device_id")
+        try:
+            for acc in accounts:
+                username = acc["username"]
+                compte_id = acc["compte_id"]
+                device_id = acc.get("device_id")
 
-            job["current_tasks"][device_id or "unknown"] = username
-            log_lines = []
+                job["current_tasks"][device_id or "unknown"] = username
+                log_lines = []
 
-            def log(msg):
-                log_lines.append(msg)
-                logger.info("[mass-th:%s] %s", username, msg)
-
-            try:
-                # Get creation lock for this device (serialize)
-                creation_lock = None
-                if device_id:
-                    creation_lock = await _get_creation_lock(device_id)
+                def log(msg):
+                    log_lines.append(msg)
+                    logger.info("[mass-th:%s] %s", username, msg)
 
                 try:
-                    if creation_lock:
-                        await creation_lock.acquire()
+                    # Get creation lock for this device (serialize)
+                    creation_lock = None
+                    if device_id:
+                        creation_lock = await _get_creation_lock(device_id)
 
-                    log(f"[1/2] Création compte Threads @{username}")
-
-                    from app.services.automation.th_runner import run_th_task
-
-                    ok, msg = await run_th_task(
-                        compte_id,
-                        "th_create",
-                        values={
-                            "username": username,
-                            "password": acc.get("password", ""),
-                            "totp_secret": acc.get("totp_secret"),
-                        },
-                        log=log,
-                    )
-
-                    if ok:
-                        log(f"   ✅ Threads @{username} créé")
-
-                        # Create Threads compte in DB
-                        from app.db import AsyncSessionLocal
-                        async with AsyncSessionLocal() as db:
-                            th_compte = Compte(
-                                handle=username,
-                                plateforme="th",
-                                persona_id=_uuid.UUID(acc["persona_id"]) if acc.get("persona_id") else None,
-                                device_id=device_id,
-                                workflow="Onboarding",
-                                status="ok",
-                                is_scraper=is_scraper,
-                            )
-                            db.add(th_compte)
-                            await db.commit()
-                            log(f"   ✅ compte Threads enregistré en DB")
-
-                        job["completed"] += 1
-                        job["results"].append({"username": username, "success": True})
-                    else:
-                        log(f"   ❌ Threads échoué: {msg}")
-                        job["failed"] += 1
-                        job["results"].append({"username": username, "success": False, "error": msg})
-
-                    # Persist session logs in journal
                     try:
-                        from app.services.logs import emit_event
-                        await emit_event(
-                            module="comptes",
-                            event_type="mass-create-ok" if ok else "mass-create-fail",
-                            level="success" if ok else "error",
-                            target=username if ok else "mass-create-threads",
-                            message=f"Création Threads @{username} — {'✅' if ok else '❌ ' + str(msg)[:80]}",
-                            code="MASS_TH_OK" if ok else "MASS_TH_FAIL",
-                            cause=str(msg)[:60] if not ok else None,
-                            meta={"session_logs": log_lines, "job_id": job_id, "device_id": device_id, "username": username},
+                        if creation_lock:
+                            await creation_lock.acquire()
+
+                        log(f"[1/2] Création compte Threads @{username}")
+
+                        from app.services.automation.th_runner import run_th_task
+
+                        ok, msg = await run_th_task(
+                            compte_id,
+                            "th_create",
+                            values={
+                                "username": username,
+                                "password": acc.get("password", ""),
+                                "totp_secret": acc.get("totp_secret"),
+                            },
+                            log=log,
                         )
-                    except Exception:
-                        pass
 
-                    # Delay between creations
-                    if delay_between > 0:
-                        jitter = random.randint(-3, 3)
-                        wait = max(5, delay_between + jitter)
-                        log(f"   ⏳ pause {wait}s")
-                        await asyncio.sleep(wait)
+                        if ok:
+                            log(f"   ✅ Threads @{username} créé")
 
-                finally:
-                    if creation_lock:
-                        creation_lock.release()
+                            # Create Threads compte in DB
+                            from app.db import AsyncSessionLocal
+                            async with AsyncSessionLocal() as db:
+                                th_compte = Compte(
+                                    handle=username,
+                                    plateforme="th",
+                                    persona_id=_uuid.UUID(acc["persona_id"]) if acc.get("persona_id") else None,
+                                    device_id=device_id,
+                                    workflow="Onboarding",
+                                    status="ok",
+                                    is_scraper=is_scraper,
+                                )
+                                db.add(th_compte)
+                                await db.commit()
+                                log(f"   ✅ compte Threads enregistré en DB")
 
-            except Exception as e:
-                logger.exception("[mass-th] erreur pour @%s", username)
-                job["failed"] += 1
-                job["results"].append({"username": username, "success": False, "error": str(e)[:200]})
+                            job["completed"] += 1
+                            job["results"].append({"username": username, "success": True})
+                        else:
+                            log(f"   ❌ Threads échoué: {msg}")
+                            job["failed"] += 1
+                            job["results"].append({"username": username, "success": False, "error": msg})
 
-            job["current_tasks"].pop(device_id or "unknown", None)
+                        # Persist session logs in journal
+                        try:
+                            from app.services.logs import emit_event
+                            await emit_event(
+                                module="comptes",
+                                event_type="mass-create-ok" if ok else "mass-create-fail",
+                                level="success" if ok else "error",
+                                target=username if ok else "mass-create-threads",
+                                message=f"Création Threads @{username} — {'✅' if ok else '❌ ' + str(msg)[:80]}",
+                                code="MASS_TH_OK" if ok else "MASS_TH_FAIL",
+                                cause=str(msg)[:60] if not ok else None,
+                                meta={"session_logs": log_lines, "job_id": job_id, "device_id": device_id, "username": username},
+                            )
+                        except Exception:
+                            pass
 
-        job["status"] = "done"
-        logger.info("[mass-th] job %s terminé — %d/%d réussis", job_id, job["completed"], job["total"])
+                        # Delay between creations
+                        if delay_between > 0:
+                            jitter = random.randint(-3, 3)
+                            wait = max(5, delay_between + jitter)
+                            log(f"   ⏳ pause {wait}s")
+                            await asyncio.sleep(wait)
+
+                    finally:
+                        if creation_lock:
+                            creation_lock.release()
+
+                except Exception as e:
+                    logger.exception("[mass-th] erreur pour @%s", username)
+                    job["failed"] += 1
+                    job["results"].append({"username": username, "success": False, "error": str(e)[:200]})
+
+                job["current_tasks"].pop(device_id or "unknown", None)
+
+            job["status"] = "completed"
+            job["ended_at"] = datetime.now(UTC).isoformat()
+            logger.info("[mass-th] job %s terminé — %d/%d réussis", job_id, job["completed"], job["total"])
+
+        except Exception as e:
+            # Safety net: ensure job NEVER stays stuck in "running" status
+            logger.exception("[mass-th] dispatcher crash for job %s", job_id)
+            job["status"] = "error"
+            job["error"] = f"Dispatcher crash: {str(e)[:200]}"
+            job["ended_at"] = datetime.now(UTC).isoformat()
 
     asyncio.create_task(_run_threads_creation(), name=f"mass_threads_{job_id}")
     logger.info("[mass-th] job %s démarré — %d comptes", job_id, len(accounts))
