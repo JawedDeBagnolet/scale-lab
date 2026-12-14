@@ -1752,7 +1752,7 @@ class Component extends DCLogic {
         if (scr && s.status !== 'all') filtered = filtered.filter(a => { if (s.status === 'session') return a.status === 'session' || a.status === 'error'; if (s.status === 'pending') return !a.has_session; if (s.status === 'ok') return a.status === 'ok' && a.has_session; return false; });
         if (!scr && (s.market !== 'all' || s.persona !== 'all')) return [];
         return filtered.map((a, i) => {
-          const se = SESS[a.status] || ['Login en attente','#f5c77e','245,199,126','#f5c77e'];
+          const se = [...(SESS[a.status] || ['Login en attente','#f5c77e','245,199,126','#f5c77e'])];
           const hasSess = a.has_session;
           if (!hasSess) { se[0] = 'Login en attente'; se[1] = '#f5c77e'; se[2] = '245,199,126'; se[3] = '#f5c77e'; }
           return {
