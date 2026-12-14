@@ -291,9 +291,9 @@ async def switch_device_container(
         log(f"   [scalectl] container {uuid[:8]} déjà actif, skip switch")
         return True
 
-    log(f"   [scalectl] bascule {ctx.get('username', ctx['device_id'])} → {uuid[:8]} ({bundle})")
+    log(f"   [scalectl] bascule {ctx.get('username', ctx['device_id'])} → {uuid[:8]} ({lookup_bundle})")
 
-    ok = await scalectl_switch_container(ssh_port, uuid, bundle)
+    ok = await scalectl_switch_container(ssh_port, uuid, lookup_bundle)
     if not ok:
         raise RuntimeError(f"Bascule container KO pour {uuid}")
 
