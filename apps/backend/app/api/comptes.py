@@ -455,6 +455,7 @@ async def mass_create_threads(body: MassCreateThreadsRequest, db: AsyncSession =
             "totp_secret": creds.get("two_fa"),
             "device_id": c.device_id,
             "persona_id": str(c.persona_id) if c.persona_id else None,
+            "container_uuid": (c.env or {}).get("container_uuid"),
         })
 
     config = {

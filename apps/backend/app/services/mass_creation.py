@@ -899,8 +899,9 @@ async def start_mass_threads_creation(
                         if ok:
                             log(f"   ✅ Threads @{username} créé")
 
-                            # Create Threads compte in DB
+                            # Create Threads compte in DB — copy container_uuid from IG account
                             from app.db import AsyncSessionLocal
+                            container_uuid = acc.get("container_uuid")
                             async with AsyncSessionLocal() as db:
                                 th_compte = Compte(
                                     handle=username,
@@ -910,10 +911,11 @@ async def start_mass_threads_creation(
                                     workflow="Onboarding",
                                     status="ok",
                                     is_scraper=is_scraper,
+                                    env={"container_uuid": container_uuid} if container_uuid else {},
                                 )
                                 db.add(th_compte)
                                 await db.commit()
-                                log(f"   ✅ compte Threads enregistré en DB")
+                                log(f"   ✅ compte Threads enregistré en DB (container={container_uuid[:8] if container_uuid else '?'})")
 
                             job["completed"] += 1
                             job["results"].append({"username": username, "success": True})
