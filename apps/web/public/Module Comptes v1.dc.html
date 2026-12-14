@@ -1214,7 +1214,7 @@ class Component extends DCLogic {
         } else {
           this.toastMsg('Création terminée : ' + job.completed + '/' + job.total + ' réussis' + (job.failed ? ' · ' + job.failed + ' échecs' : ''));
           this._loadScrapers();
-          SD.apiAsync('GET', '/comptes').then(list => { if (list) { const mapped = list.map(c => { var m = SD.x.compte(c); m.username = m.username || m.handle; var pp = this.P(m.persona); m.niche = m.niche || (pp && pp.niche) || ''; return m; }); this.setState({ accounts: mapped }); } }).catch(() => {});
+          SD.apiAsync('GET', '/comptes').then(list => { if (list) { const mapped = list.filter(c => !c.is_scraper).map(c => { var m = SD.x.compte(c); m.username = m.username || m.handle; var pp = this.P(m.persona); m.niche = m.niche || (pp && pp.niche) || ''; return m; }); this.setState({ accounts: mapped }); } }).catch(() => {});
         }
       }).catch(() => {});
     };
