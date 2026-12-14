@@ -2,43 +2,56 @@
 th_iphone/interact/account_create.py — Creation compte Threads (async).
 
 Cree un profil Threads a partir d'un compte IG existant.
-Flow: login IG → privacy → confirm → notif → suggestions → feed
+Le compte IG est deja connecte via le container partage — pas de login.
+
+Flow reel (sans 2FA):
+    1. welcome    — "Rejoindre la plateforme" → tap sur le username IG
+    2. privacy    — "Configurez votre experience" → "Suivant" (public pre-selectionne)
+    3. confirm    — "Confirmer et rejoindre Threads" (chargement 10-15s)
+    4. suggestions — "Suggestions de suivi" → "Ignorer"
+    5. feed       — succes
 
 Usage:
     from ..interact.account_create import create_threads_account
 """
 
 import asyncio
-import random
 import time
 
 
-def _detect_creation_screen_sync(els):
-    """Detecte l'ecran actuel du flow de creation (from cached elements)."""
+def _detect_screen(els):
+    """Detecte l'ecran actuel du flow de creation Threads."""
     all_text = " ".join([e.get("text", "").lower() for e in els])
 
+    # Feed = succes (priorite haute)
     if "menu latéral" in all_text or "quoi de neuf" in all_text:
         return "feed"
-    if "choisissez comment vous inscrire" in all_text or "rejoindre la plateforme" in all_text:
+
+    # Welcome — premiere page quand on ouvre Threads
+    if "rejoindre la plateforme" in all_text:
         return "welcome"
-    if "threads de meta" in all_text and "mot de passe" in all_text:
-        return "login_form"
-    if "vérifiez vos notifications" in all_text:
-        return "2fa_notif"
-    if "choisissez un moyen de confirmer" in all_text:
-        return "2fa_choice"
-    if "accédez à votre application" in all_text or ("authentification" in all_text and "code" in all_text):
-        return "2fa_code"
+
+    # Privacy setup — choix public/prive
     if "configurez votre expérience" in all_text:
-        return "privacy_setup"
+        return "privacy"
+
+    # Confirm & join — CGU + confirmation
     if "confirmer et rejoindre threads" in all_text:
-        return "confirm_join"
-    if "enregistrer vos informations de connexion" in all_text:
-        return "save_login"
+        return "confirm"
+
+    # Follow suggestions
+    if "suggestions de suivi" in all_text:
+        return "suggestions"
+
+    # Notification popup (peut apparaitre parfois)
     if "veuillez activer les notifications" in all_text:
         return "notif_popup"
-    if "suggestions de suivi" in all_text:
-        return "follow_suggestions"
+
+    # Save login (peut apparaitre parfois)
+    if "enregistrer vos informations de connexion" in all_text:
+        return "save_login"
+
+    # Erreurs
     if "challenge" in all_text or "suspect" in all_text:
         return "checkpoint"
     if "incorrect" in all_text or "réessayer" in all_text:
@@ -47,15 +60,14 @@ def _detect_creation_screen_sync(els):
     return "unknown"
 
 
-async def _detect_creation_screen(driver, log):
-    els = await driver.get_elements(refresh=True)
-    return _detect_creation_screen_sync(els)
-
-
 async def create_threads_account(driver, navigator, username, password,
                                   totp_secret=None, code_2fa=None,
                                   private=False, log=print):
-    """Cree un compte Threads a partir d'un compte IG."""
+    """Cree un compte Threads a partir d'un compte IG deja connecte.
+
+    Le container IG est partage avec Threads — pas besoin de login.
+    On tape simplement sur le username pour se connecter en un clic.
+    """
     start = time.time()
     stats = {
         "success": False,
@@ -71,233 +83,157 @@ async def create_threads_account(driver, navigator, username, password,
     await driver.wait('transition')
     await asyncio.sleep(4)
 
-    max_steps = 20
+    max_steps = 15
     for step in range(max_steps):
-        screen = await _detect_creation_screen(driver, log)
+        els = await driver.get_elements(refresh=True)
+        screen = _detect_screen(els)
         log("   [create] ecran: %s (step %d)" % (screen, step + 1))
 
-        # Feed = succes
+        # ── Feed = succes ──
         if screen == "feed":
             stats["success"] = True
             log("   ✅ compte Threads cree!")
             break
 
-        # Welcome — "Rejoindre la plateforme avec votre Compte Meta"
-        # The screen shows the IG username as a tappable button (e.g. "cassie.vibes97")
-        # or sometimes "Continuer avec Instagram".
+        # ── Welcome — tap sur le username IG ──
+        # Elements: "Rejoindre la plateforme...", "<username>",
+        #           "Utiliser un numero de mobile", "Utiliser un autre profil"
         elif screen == "welcome":
-            if await driver.tap_element(contains="Continuer avec Instagram", refresh=True):
-                log("   -> Continuer avec Instagram")
-            elif await driver.tap_element(contains=username, refresh=True):
-                log("   -> %s (pseudo IG)" % username)
-            else:
-                # Fallback: tap the username-like element (second element, typically)
-                els = await driver.get_elements(refresh=True)
-                tapped = False
+            tapped = False
+
+            # Cherche le username exact dans les elements
+            for e in els:
+                t = e.get("text", "").strip()
+                if t.lower() == username.lower() and e.get("tap"):
+                    await driver.ht.tap(e["tap"]["x"], e["tap"]["y"])
+                    log("   -> %s" % t)
+                    tapped = True
+                    break
+
+            # Fallback: tap sur le premier element qui n'est pas un texte connu
+            if not tapped:
+                skip = {"rejoindre la plateforme", "utiliser un numéro",
+                        "utiliser un autre profil", "retour", ""}
                 for e in els:
                     t = e.get("text", "").strip().lower()
-                    # Skip known non-username items
-                    if t in ["", "rejoindre la plateforme avec votre compte meta",
-                             "utiliser un numéro de mobile", "utiliser un autre profil"]:
+                    if any(s in t for s in skip) or not t:
                         continue
-                    # This should be the username button
                     if e.get("tap"):
                         await driver.ht.tap(e["tap"]["x"], e["tap"]["y"])
                         log("   -> %s (auto-detect)" % e.get("text", "?"))
                         tapped = True
                         break
-                if not tapped:
-                    log("   ! aucun bouton trouvé sur welcome")
-            await driver.wait('transition')
-            await asyncio.sleep(3)
 
-        # Login form
-        elif screen == "login_form":
-            user_field = await driver.find_element(contains="Nom de profil", clickable=True, refresh=True)
-            if not user_field:
-                user_field = await driver.find_element(contains="e-mail", clickable=True, refresh=True)
-
-            if user_field and user_field.get("tap"):
-                await driver.ht.tap(user_field["tap"]["x"], user_field["tap"]["y"])
-                await driver.wait('tap')
-                await asyncio.sleep(0.5)
-                log("   saisie username")
-                await driver.type_text(username, method="slow")
-                await asyncio.sleep(0.8)
-
-            pw_field = await driver.find_element(contains="Mot de passe", clickable=True, refresh=True)
-            if pw_field and pw_field.get("tap"):
-                await driver.ht.tap(pw_field["tap"]["x"], pw_field["tap"]["y"])
-                await driver.wait('tap')
-                await asyncio.sleep(0.5)
-                log("   saisie mot de passe")
-                await driver.type_text(password, method="slow")
-                await asyncio.sleep(0.8)
-
-            if await driver.tap_element(contains="Se connecter", refresh=True):
-                log("   -> Se connecter")
-            await driver.wait('transition')
-            await asyncio.sleep(5)
-
-        # 2FA notification
-        elif screen == "2fa_notif":
-            if await driver.tap_element(contains="Essayer d'une autre", refresh=True):
-                log("   -> Essayer d'une autre façon")
-            await driver.wait('transition')
-            await asyncio.sleep(2)
-
-        # 2FA choix methode
-        elif screen == "2fa_choice":
-            if await driver.tap_element(contains="Application d'authentification", refresh=True):
-                log("   -> Application d'authentification")
-                await driver.wait('tap')
-                await asyncio.sleep(1)
-            if await driver.tap_element(contains="Continuer", refresh=True):
-                log("   -> Continuer")
-            await driver.wait('transition')
-            await asyncio.sleep(3)
-
-        # 2FA code
-        elif screen == "2fa_code":
-            actual_code = code_2fa
-            if totp_secret:
-                try:
-                    import pyotp
-                    actual_code = pyotp.TOTP(totp_secret).now()
-                    log("   code TOTP genere: %s" % actual_code)
-                except Exception as e:
-                    log("   ! erreur TOTP: %s" % str(e)[:60])
-
-            if not actual_code:
-                log("   ⚠️  code 2FA requis mais non fourni")
-                stats["needs_2fa"] = True
-                stats["error"] = "needs_2fa_code"
+            if not tapped:
+                log("   ! aucun bouton username trouve")
+                stats["error"] = "welcome_no_username"
                 break
 
-            code_field = await driver.find_element(text="Code", clickable=True, refresh=True)
-            if not code_field:
-                els = await driver.get_elements(refresh=True)
-                for e in els:
-                    if e.get("text", "").strip() == "Code" and e.get("tap", {}).get("y", 0) > 400:
-                        code_field = e
-                        break
-
-            if code_field and code_field.get("tap"):
-                await driver.ht.tap(code_field["tap"]["x"], code_field["tap"]["y"])
-                await driver.wait('tap')
-                await asyncio.sleep(0.5)
-                log("   saisie code 2FA")
-                await driver.type_text(str(actual_code), method="slow")
-                await asyncio.sleep(0.8)
-
-            if await driver.tap_element(contains="Continuer", refresh=True):
-                log("   -> Continuer")
-            await driver.wait('transition')
-            await asyncio.sleep(5)
-
-        # Privacy setup
-        elif screen == "privacy_setup":
-            if private:
-                if await driver.tap_element(contains="Profil privé", refresh=True):
-                    log("   -> Profil prive")
-            else:
-                if await driver.tap_element(contains="Profil public", refresh=True):
-                    log("   -> Profil public")
-            await driver.wait('tap')
-            await asyncio.sleep(1)
-
-            if await driver.tap_element(contains="Suivant", refresh=True):
-                log("   -> Suivant")
             await driver.wait('transition')
             await asyncio.sleep(3)
 
-        # Confirm join
-        elif screen == "confirm_join":
-            els = await driver.get_elements(refresh=True)
+        # ── Privacy — "Suivant" (public pre-selectionne) ──
+        elif screen == "privacy":
+            # Public est deja selectionne par defaut, on tape juste "Suivant"
+            if await driver.tap_element(contains="Suivant", refresh=False):
+                log("   -> Suivant (profil public)")
+            else:
+                log("   ! bouton Suivant non trouve")
+            await driver.wait('transition')
+            await asyncio.sleep(3)
+
+        # ── Confirm & join — chargement 10-15s ──
+        elif screen == "confirm":
+            # Le bouton "Confirmer et rejoindre Threads" est en bas (y > 650)
             confirm_btn = None
             for e in els:
-                if "confirmer et rejoindre" in e.get("text", "").lower() and e.get("tap", {}).get("y", 0) > 680:
-                    confirm_btn = e
-                    break
+                if "confirmer et rejoindre" in e.get("text", "").lower():
+                    if e.get("tap", {}).get("y", 0) > 650:
+                        confirm_btn = e
+                        break
+
+            if not confirm_btn:
+                # Fallback: prend celui avec le y le plus grand
+                matches = [e for e in els
+                           if "confirmer et rejoindre" in e.get("text", "").lower()
+                           and e.get("tap")]
+                if matches:
+                    confirm_btn = max(matches, key=lambda e: e["tap"].get("y", 0))
 
             if confirm_btn:
                 await driver.ht.tap(confirm_btn["tap"]["x"], confirm_btn["tap"]["y"])
                 log("   -> Confirmer et rejoindre Threads")
             else:
-                log("   ! bouton confirmer non trouve, fallback")
-                els_match = [e for e in els if "confirmer et rejoindre" in e.get("text", "").lower()]
-                if els_match:
-                    last = max(els_match, key=lambda e: e.get("tap", {}).get("y", 0))
-                    await driver.ht.tap(last["tap"]["x"], last["tap"]["y"])
-                    log("   -> Confirmer (fallback y:%d)" % last["tap"]["y"])
-            await driver.wait('transition')
-            await asyncio.sleep(5)
+                log("   ! bouton confirmer non trouve")
 
-        # Save login
-        elif screen == "save_login":
-            els = await driver.get_elements(refresh=True)
-            save_btn = None
-            for e in els:
-                if "enregistrer" in e.get("text", "").lower() and e.get("tap", {}).get("y", 0) > 600:
-                    save_btn = e
-                    break
-            if save_btn:
-                await driver.ht.tap(save_btn["tap"]["x"], save_btn["tap"]["y"])
-                log("   -> Enregistrer")
+            # Chargement long (10-15s typiquement)
+            await driver.wait('transition')
+            await asyncio.sleep(15)
+
+        # ── Follow suggestions — "Ignorer" ──
+        elif screen == "suggestions":
+            if await driver.tap_element(contains="Ignorer", refresh=False):
+                log("   -> Ignorer (suggestions)")
             else:
-                await driver.tap_element(contains="Plus tard", refresh=True)
-                log("   -> Plus tard (save)")
+                log("   ! bouton Ignorer non trouve")
             await driver.wait('transition')
             await asyncio.sleep(3)
 
-        # Notification popup
+        # ── Popups optionnels ──
         elif screen == "notif_popup":
-            if await driver.tap_element(contains="Plus tard", refresh=True):
+            if await driver.tap_element(contains="Plus tard", refresh=False):
                 log("   -> Plus tard (notifications)")
             await driver.wait('transition')
             await asyncio.sleep(2)
 
-        # Follow suggestions
-        elif screen == "follow_suggestions":
-            if await driver.tap_element(contains="Ignorer", refresh=True):
-                log("   -> Ignorer (suggestions)")
+        elif screen == "save_login":
+            if await driver.tap_element(contains="Plus tard", refresh=False):
+                log("   -> Plus tard (save login)")
+            elif await driver.tap_element(contains="Enregistrer", refresh=False):
+                log("   -> Enregistrer")
             await driver.wait('transition')
-            await asyncio.sleep(3)
+            await asyncio.sleep(2)
 
-        # Login error
-        elif screen == "login_error":
-            log("   ❌ erreur de login")
-            stats["error"] = "wrong_credentials"
-            break
-
-        # Checkpoint
+        # ── Erreurs ──
         elif screen == "checkpoint":
             log("   ⚠️  CHECKPOINT detecte")
             stats["checkpoint"] = True
             stats["error"] = "checkpoint"
             break
 
-        # Unknown
+        elif screen == "login_error":
+            log("   ❌ erreur de login")
+            stats["error"] = "login_error"
+            break
+
+        # ── Ecran inconnu ──
         elif screen == "unknown":
             log("   ? ecran inconnu, attente...")
             await asyncio.sleep(3)
-            screen2 = await _detect_creation_screen(driver, log)
+
+            # Retry detection
+            els2 = await driver.get_elements(refresh=True)
+            screen2 = _detect_screen(els2)
             log("   [create] retry: %s" % screen2)
+
             if screen2 == "unknown":
-                els = await driver.get_elements(refresh=True)
-                for e in els:
-                    text = e.get("text", "").lower()
+                # Tente de fermer un popup generique
+                for e in els2:
+                    t = e.get("text", "").lower().strip()
                     y = e.get("tap", {}).get("y", 0)
-                    if text in ["ok", "plus tard", "ne pas autoriser", "autoriser"] and y > 400:
+                    if t in ["ok", "plus tard", "ne pas autoriser",
+                             "autoriser", "ignorer"] and y > 400:
                         await driver.ht.tap(e["tap"]["x"], e["tap"]["y"])
-                        log("   popup fermee: %s" % text)
+                        log("   popup fermee: %s" % t)
                         await asyncio.sleep(2)
                         break
                 else:
-                    screen3 = await _detect_creation_screen(driver, log)
+                    # Troisieme tentative
+                    els3 = await driver.get_elements(refresh=True)
+                    screen3 = _detect_screen(els3)
                     if screen3 == "unknown":
                         log("   !! ecran toujours inconnu, abort")
-                        stats["error"] = "unknown_screen"
+                        stats["error"] = "stuck_on_unknown"
                         break
 
     stats["duration_s"] = round(time.time() - start)
