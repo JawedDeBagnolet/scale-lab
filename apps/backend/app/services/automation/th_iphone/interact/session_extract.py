@@ -57,8 +57,14 @@ async def extract_threads_session(log=print):
     log("   [session] extraction via Frida...")
 
     # ── 1. Run Frida ──
+    # Use absolute path — systemd services have a stripped-down PATH
+    # that may not include /usr/local/bin where pip installs frida-tools
+    frida_bin = "/usr/local/bin/frida"
+    if not os.path.exists(frida_bin):
+        frida_bin = "frida"  # fallback to PATH lookup
+
     frida_cmd = [
-        "frida", "-H", "127.0.0.1",
+        frida_bin, "-H", "127.0.0.1",
         "-n", "Threads",
         "-l", FRIDA_JS,
         "-q",

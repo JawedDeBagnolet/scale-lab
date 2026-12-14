@@ -362,6 +362,7 @@ async def _login(drv, nav, sess, values, preset_ids, log):
 
     # ── 2. Extract session via Frida ──
     log("   [session] extraction via Frida...")
+    session_ok = False
     try:
         from app.services.automation.th_iphone.interact.session_extract import extract_threads_session
 
@@ -380,6 +381,7 @@ async def _login(drv, nav, sess, values, preset_ids, log):
                     flag_modified(compte, "session_data")
                     await db.commit()
                     log(f"   [session] ✅ session sauvegardee pour @{username}")
+                    session_ok = True
                 else:
                     log("   [session] ⚠️ compte introuvable en DB")
         else:
@@ -387,7 +389,9 @@ async def _login(drv, nav, sess, values, preset_ids, log):
     except Exception as e:
         log(f"   [session] ⚠️ erreur extraction: {str(e)[:100]}")
 
-    return True, "Connecté + session extraite"
+    if session_ok:
+        return True, "Connecté + session extraite"
+    return True, "Connecté mais session non extraite"
 
 
 # ── Account creation ─────────────────────────────────────────────────────────
