@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import uuid as _uuid
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -84,6 +85,44 @@ async def get_sms_offers(
     except Exception as e:
         logger.error("sms-offers error: %s", str(e)[:200])
         return {"herosms": {"balance": 0, "sms": [], "email": []}, "diddysms": {"balance": 0, "sms": []}, "error": str(e)[:200]}
+
+
+@router.get("/ig-without-threads")
+async def list_ig_without_threads(
+    is_scraper: bool = Query(False),
+    db: AsyncSession = Depends(get_db),
+):
+    """List IG accounts that don't have a matching Threads account.
+    Filtered by is_scraper to separate posting/scraping accounts.
+    """
+    from sqlalchemy import and_, not_, exists
+
+    # Subquery: handles that already have a Threads account
+    th_handles = select(Compte.handle).where(Compte.plateforme == "th").correlate(None)
+
+    stmt = (
+        select(Compte)
+        .where(
+            Compte.plateforme == "ig",
+            Compte.is_scraper == is_scraper,
+            ~Compte.handle.in_(th_handles),
+            Compte.status.in_(["ok", "idle"]),
+        )
+        .order_by(Compte.created_at.desc())
+    )
+    result = await db.execute(stmt)
+    comptes = result.scalars().all()
+    return [
+        {
+            "id": str(c.id),
+            "handle": c.handle,
+            "persona_id": str(c.persona_id) if c.persona_id else None,
+            "device_id": c.device_id,
+            "status": c.status,
+            "is_scraper": c.is_scraper,
+        }
+        for c in comptes
+    ]
 
 
 @router.get("/{compte_id}", response_model=CompteOut)
@@ -356,6 +395,57 @@ async def mass_create_accounts(body: MassCreateRequest, db: AsyncSession = Depen
     await _log_compte_event(db, "comptes.mass-create", "info",
         f"Création en masse lancée — {len(accounts)} comptes ({body.platform})",
         meta={"job_id": job_id, "count": len(accounts), "platform": body.platform, "country": body.country})
+
+    return {"job_id": job_id, "queued": len(accounts)}
+
+
+class MassCreateThreadsRequest(BaseModel):
+    compte_ids: list[str]              # IDs of existing IG accounts to create Threads for
+    is_scraper: bool = False
+    delay_between: int = 20
+
+
+@router.post("/mass-create-threads", status_code=202)
+async def mass_create_threads(body: MassCreateThreadsRequest, db: AsyncSession = Depends(get_db)):
+    """Start mass creation of Threads accounts from existing IG accounts.
+
+    Each IG account gets a Threads account via UI automation on iPhone:
+    1. Opens Threads app in the account's container
+    2. Logs in with IG credentials
+    3. Completes Threads onboarding
+    """
+    from app.services.mass_creation import start_mass_threads_creation
+
+    # Fetch IG accounts from DB
+    stmt = select(Compte).where(Compte.id.in_([_uuid.UUID(cid) for cid in body.compte_ids]))
+    result = await db.execute(stmt)
+    comptes = result.scalars().all()
+
+    if not comptes:
+        raise HTTPException(400, "Aucun compte trouvé")
+
+    accounts = []
+    for c in comptes:
+        creds = c.creds_encrypted or {}
+        accounts.append({
+            "compte_id": str(c.id),
+            "username": c.handle,
+            "password": creds.get("password", ""),
+            "totp_secret": creds.get("two_fa"),
+            "device_id": c.device_id,
+            "persona_id": str(c.persona_id) if c.persona_id else None,
+        })
+
+    config = {
+        "is_scraper": body.is_scraper,
+        "delay_between": body.delay_between,
+    }
+
+    job_id = await start_mass_threads_creation(accounts, config)
+
+    await _log_compte_event(db, "comptes.mass-create-threads", "info",
+        f"Création en masse Threads lancée — {len(accounts)} comptes",
+        meta={"job_id": job_id, "count": len(accounts)})
 
     return {"job_id": job_id, "queued": len(accounts)}
 

@@ -364,7 +364,7 @@ async def _create(drv, nav, sess, values, preset_ids, log):
     )
 
     if isinstance(result, dict):
-        ok = result.get("ok", False)
+        ok = result.get("success", False)
         msg = f"Compte créé" if ok else f"Échec création : {result.get('error', '?')}"
         return ok, msg
     elif isinstance(result, bool):

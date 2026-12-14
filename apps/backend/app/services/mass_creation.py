@@ -791,6 +791,151 @@ async def _update_compte_status(compte_id, status: str):
         pass
 
 
+async def start_mass_threads_creation(
+    accounts: list[dict],
+    config: dict | None = None,
+) -> str:
+    """Start a mass Threads creation job.
+
+    Each account already exists as an IG account. We just run th_create
+    to onboard them into Threads.
+
+    Args:
+        accounts: List of dicts with:
+            - compte_id: str (existing IG account ID)
+            - username: str
+            - password: str
+            - totp_secret: str | None
+            - device_id: str | None
+            - persona_id: str | None
+        config:
+            - is_scraper: bool
+            - delay_between: int
+    """
+    config = config or {}
+    job_id = str(_uuid.uuid4())[:12]
+    is_scraper = config.get("is_scraper", False)
+    delay_between = config.get("delay_between", 20)
+
+    job = {
+        "id": job_id,
+        "status": "running",
+        "total": len(accounts),
+        "completed": 0,
+        "failed": 0,
+        "results": [],
+        "current_tasks": {},
+        "started_at": datetime.now(UTC).isoformat(),
+        "config": config,
+    }
+    _active_jobs[job_id] = job
+
+    async def _run_threads_creation():
+        for acc in accounts:
+            username = acc["username"]
+            compte_id = acc["compte_id"]
+            device_id = acc.get("device_id")
+
+            job["current_tasks"][device_id or "unknown"] = username
+            log_lines = []
+
+            def log(msg):
+                log_lines.append(msg)
+                logger.info("[mass-th:%s] %s", username, msg)
+
+            try:
+                # Get creation lock for this device (serialize)
+                creation_lock = None
+                if device_id:
+                    creation_lock = await _get_creation_lock(device_id)
+
+                try:
+                    if creation_lock:
+                        await creation_lock.acquire()
+
+                    log(f"[1/2] Création compte Threads @{username}")
+
+                    from app.services.automation.th_runner import run_th_task
+
+                    ok, msg = await run_th_task(
+                        compte_id,
+                        "th_create",
+                        values={
+                            "username": username,
+                            "password": acc.get("password", ""),
+                            "totp_secret": acc.get("totp_secret"),
+                        },
+                        log=log,
+                    )
+
+                    if ok:
+                        log(f"   ✅ Threads @{username} créé")
+
+                        # Create Threads compte in DB
+                        from app.db import AsyncSessionLocal
+                        async with AsyncSessionLocal() as db:
+                            th_compte = Compte(
+                                handle=username,
+                                plateforme="th",
+                                persona_id=_uuid.UUID(acc["persona_id"]) if acc.get("persona_id") else None,
+                                device_id=device_id,
+                                workflow="Onboarding",
+                                status="ok",
+                                is_scraper=is_scraper,
+                            )
+                            db.add(th_compte)
+                            await db.commit()
+                            log(f"   ✅ compte Threads enregistré en DB")
+
+                        job["completed"] += 1
+                        job["results"].append({"username": username, "success": True})
+                    else:
+                        log(f"   ❌ Threads échoué: {msg}")
+                        job["failed"] += 1
+                        job["results"].append({"username": username, "success": False, "error": msg})
+
+                    # Persist session logs in journal
+                    try:
+                        from app.services.logs import emit_event
+                        await emit_event(
+                            module="comptes",
+                            event_type="mass-create-ok" if ok else "mass-create-fail",
+                            level="success" if ok else "error",
+                            target=username if ok else "mass-create-threads",
+                            message=f"Création Threads @{username} — {'✅' if ok else '❌ ' + str(msg)[:80]}",
+                            code="MASS_TH_OK" if ok else "MASS_TH_FAIL",
+                            cause=str(msg)[:60] if not ok else None,
+                            meta={"session_logs": log_lines, "job_id": job_id, "device_id": device_id, "username": username},
+                        )
+                    except Exception:
+                        pass
+
+                    # Delay between creations
+                    if delay_between > 0:
+                        jitter = random.randint(-3, 3)
+                        wait = max(5, delay_between + jitter)
+                        log(f"   ⏳ pause {wait}s")
+                        await asyncio.sleep(wait)
+
+                finally:
+                    if creation_lock:
+                        creation_lock.release()
+
+            except Exception as e:
+                logger.exception("[mass-th] erreur pour @%s", username)
+                job["failed"] += 1
+                job["results"].append({"username": username, "success": False, "error": str(e)[:200]})
+
+            job["current_tasks"].pop(device_id or "unknown", None)
+
+        job["status"] = "done"
+        logger.info("[mass-th] job %s terminé — %d/%d réussis", job_id, job["completed"], job["total"])
+
+    asyncio.create_task(_run_threads_creation(), name=f"mass_threads_{job_id}")
+    logger.info("[mass-th] job %s démarré — %d comptes", job_id, len(accounts))
+    return job_id
+
+
 def _generate_password(length: int = 12) -> str:
     """Generate a random password."""
     chars = string.ascii_letters + string.digits + "!@#$%"
