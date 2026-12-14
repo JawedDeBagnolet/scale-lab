@@ -263,8 +263,14 @@ async def switch_device_container(
     uuid = ctx["container_uuid"]
     ssh_port = ctx["ssh_port"]
 
-    # Get container list from plist
-    containers = await scalectl_list_containers(ssh_port, bundle)
+    # Get container list from plist.
+    # Threads (com.burbn.barcelona) shares the same containers as Instagram
+    # (com.burbn.instagram) — a Threads account lives inside the IG container.
+    # So we look up the container in the IG plist, then switch it for the
+    # Threads bundle.
+    lookup_bundle = BUNDLE_INSTAGRAM if bundle == BUNDLE_THREADS else bundle
+
+    containers = await scalectl_list_containers(ssh_port, lookup_bundle)
     if not containers:
         raise ContainerNotFound(
             f"Aucun container sur {ctx['device_label']} — "
