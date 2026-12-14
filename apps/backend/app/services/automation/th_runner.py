@@ -113,8 +113,10 @@ async def run_th_task(
             # Change RTI posture for this session (randomizes gravity/motion)
             await drv.ht.change_posture()
 
-            # Ensure login
-            await sess.ensure_login(drv, None)
+            # Ensure login (skip for th_create — the creation script handles
+            # launching the app and the full onboarding flow itself)
+            if action_type != "th_create":
+                await sess.ensure_login(drv, None)
 
             _check_abort(abort_event)
 
@@ -346,10 +348,10 @@ async def _create(drv, nav, sess, values, preset_ids, log):
     from app.services.automation.th_iphone.interact.account_create import create_threads_account
 
     username = values.get("username", "")
-    password = values.get("password", "")
+    password = values.get("password", "")  # kept for compat, not used in flow
 
-    if not username or not password:
-        return False, "username et password requis pour th_create"
+    if not username:
+        return False, "username requis pour th_create"
 
     totp_secret = values.get("totp_secret")
     private = values.get("private", False)
