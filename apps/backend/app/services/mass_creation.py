@@ -399,14 +399,16 @@ async def _create_account_task(
             is_ok = result.get("success", False)
             duration = result.get("duration_s", 0)
             err_msg = result.get("error", "")
+            uname = result.get("username", username)
             await emit_event(
                 module="comptes",
-                event_type="mass-create",
+                event_type="mass-create-ok" if is_ok else "mass-create-fail",
                 level="success" if is_ok else "error",
-                target=result.get("username", username),
-                message=f"Création @{result.get('username', username)} — {'✅' if is_ok else '❌ ' + str(err_msg)[:80]} ({duration}s)",
+                target=uname if is_ok else "mass-create",
+                message=f"Création @{uname} — {'✅' if is_ok else '❌ ' + str(err_msg)[:80]} ({duration}s)",
                 code="MASS_CREATE_OK" if is_ok else "MASS_CREATE_FAIL",
-                meta={"session_logs": log_lines, "job_id": job.get("id"), "device_id": device_id},
+                cause=str(err_msg)[:60] if not is_ok else None,
+                meta={"session_logs": log_lines, "job_id": job.get("id"), "device_id": device_id, "username": uname},
             )
         except Exception:
             logger.warning("[mass] failed to emit log event for @%s", username)
@@ -427,12 +429,13 @@ async def _create_account_task(
             from app.services.logs import emit_event
             await emit_event(
                 module="comptes",
-                event_type="mass-create",
+                event_type="mass-create-fail",
                 level="error",
-                target=username,
+                target="mass-create",
                 message=f"Création @{username} — ❌ {str(e)[:80]}",
                 code="MASS_CREATE_EXCEPTION",
-                meta={"session_logs": log_lines, "job_id": job.get("id") if job else None, "device_id": device_id},
+                cause=str(e)[:60],
+                meta={"session_logs": log_lines, "job_id": job.get("id") if job else None, "device_id": device_id, "username": username},
             )
         except Exception:
             logger.warning("[mass] failed to emit log event for @%s", username)
