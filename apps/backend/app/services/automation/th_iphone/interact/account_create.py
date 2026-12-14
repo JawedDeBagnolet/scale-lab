@@ -19,7 +19,7 @@ def _detect_creation_screen_sync(els):
 
     if "menu latéral" in all_text or "quoi de neuf" in all_text:
         return "feed"
-    if "choisissez comment vous inscrire" in all_text:
+    if "choisissez comment vous inscrire" in all_text or "rejoindre la plateforme" in all_text:
         return "welcome"
     if "threads de meta" in all_text and "mot de passe" in all_text:
         return "login_form"
@@ -82,12 +82,32 @@ async def create_threads_account(driver, navigator, username, password,
             log("   ✅ compte Threads cree!")
             break
 
-        # Welcome
+        # Welcome — "Rejoindre la plateforme avec votre Compte Meta"
+        # The screen shows the IG username as a tappable button (e.g. "cassie.vibes97")
+        # or sometimes "Continuer avec Instagram".
         elif screen == "welcome":
             if await driver.tap_element(contains="Continuer avec Instagram", refresh=True):
                 log("   -> Continuer avec Instagram")
-            elif await driver.tap_element(contains="Se connecter", refresh=True):
-                log("   -> Se connecter")
+            elif await driver.tap_element(contains=username, refresh=True):
+                log("   -> %s (pseudo IG)" % username)
+            else:
+                # Fallback: tap the username-like element (second element, typically)
+                els = await driver.get_elements(refresh=True)
+                tapped = False
+                for e in els:
+                    t = e.get("text", "").strip().lower()
+                    # Skip known non-username items
+                    if t in ["", "rejoindre la plateforme avec votre compte meta",
+                             "utiliser un numéro de mobile", "utiliser un autre profil"]:
+                        continue
+                    # This should be the username button
+                    if e.get("tap"):
+                        await driver.ht.tap(e["tap"]["x"], e["tap"]["y"])
+                        log("   -> %s (auto-detect)" % e.get("text", "?"))
+                        tapped = True
+                        break
+                if not tapped:
+                    log("   ! aucun bouton trouvé sur welcome")
             await driver.wait('transition')
             await asyncio.sleep(3)
 
