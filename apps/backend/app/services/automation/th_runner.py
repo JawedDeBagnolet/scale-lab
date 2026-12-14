@@ -367,8 +367,47 @@ async def _create(drv, nav, sess, values, preset_ids, log):
 
     if isinstance(result, dict):
         ok = result.get("success", False)
-        msg = f"Compte créé" if ok else f"Échec création : {result.get('error', '?')}"
-        return ok, msg
+        if not ok:
+            return False, f"Échec création : {result.get('error', '?')}"
+
+        # ── Extract session via Frida while Threads app is still open ──
+        log("[session] Extraction session Threads via Frida...")
+        try:
+            from app.services.automation.th_iphone.interact.session_extract import extract_threads_session
+
+            session = await extract_threads_session(log=log)
+            if session:
+                # Store session_data on the Threads Compte in DB
+                from app.db import AsyncSessionLocal
+                from app.models.compte import Compte
+                from sqlalchemy import select, and_
+
+                async with AsyncSessionLocal() as db:
+                    # Find the Threads compte for this username
+                    stmt = select(Compte).where(
+                        and_(
+                            Compte.handle == username,
+                            Compte.plateforme == "th",
+                        )
+                    ).order_by(Compte.created_at.desc())
+                    row = await db.execute(stmt)
+                    th_compte = row.scalars().first()
+
+                    if th_compte:
+                        th_compte.session_data = session
+                        from sqlalchemy.orm.attributes import flag_modified
+                        flag_modified(th_compte, "session_data")
+                        await db.commit()
+                        log("   [session] ✅ session sauvegardee en DB pour @%s" % username)
+                    else:
+                        log("   [session] ⚠️ compte Threads @%s introuvable en DB" % username)
+            else:
+                log("   [session] ⚠️ extraction echouee — session_data reste vide")
+        except Exception as e:
+            log("   [session] ⚠️ erreur extraction: %s" % str(e)[:100])
+
+        return True, "Compte créé"
+
     elif isinstance(result, bool):
         return result, "Compte créé" if result else "Échec création"
 

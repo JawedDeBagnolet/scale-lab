@@ -1,77 +1,183 @@
 """
-th_iphone/interact/session_extract.py — Extraction session Threads (async).
+th_iphone/interact/session_extract.py — Extraction session Threads via Frida.
 
-Extrait les cookies de session, verifie le statut du compte
-(checkpoint, ban, etc.) via l'API privee.
+Extrait le bearer Threads depuis la memoire de l'app via frida-server,
+enrichit avec sessionid (base64), mid et rur (API call).
+
+Le bearer Threads est DIFFERENT du bearer IG :
+- ds_user_id = Threads PK (pas IG PK)
+- App-ID = 1546306509211461
+- User-Agent = Barcelona ... (pas Instagram ...)
+- Stocke en memoire, pas dans le plist → extraction via Frida uniquement
+
+Prerequis:
+- frida-server sur iPhone (port 27042, tunnel reverse SSH)
+- frida-tools installe sur le VPS (pip3 install frida-tools)
+- App Threads ouverte et connectee au compte
 
 Usage:
-    from ..interact.session_extract import extract_session_from_device, check_account_status
+    from ..interact.session_extract import extract_threads_session
 """
 
 import asyncio
+import base64
 import json
 import logging
+import os
+import re
 
 import httpx
 
 logger = logging.getLogger("automation.th_session_extract")
 
-IG_API_BASE = "https://i.instagram.com/api/v1"
+# Path to the Frida JS script on the VPS
+# __file__ = .../app/services/automation/th_iphone/interact/session_extract.py
+# target  = .../scripts/threads/frida_extract_bearer.js
+# That's 5 levels up from __file__'s dir to reach apps/backend/
+FRIDA_JS = os.path.normpath(os.path.join(
+    os.path.dirname(__file__),
+    "..", "..", "..", "..", "..",  # → apps/backend/
+    "scripts", "threads", "frida_extract_bearer.js",
+))
+
+TH_APP_ID = "1546306509211461"
 
 
-async def extract_session_from_device(driver, log=print):
-    """Extrait les cookies de session Threads depuis le device iOS."""
-    log("-> Extraction session Threads")
+async def extract_threads_session(log=print):
+    """Extract Threads session via Frida + API enrichment.
+
+    1. Run frida on VPS → connects to iPhone frida-server (port 27042 via tunnel)
+    2. Parse bearer, username, ds_user_id, device_id, user_agent from Frida output
+    3. Decode sessionid from bearer (base64)
+    4. API call to get mid and rur from set-cookie headers
+    5. Return full session dict
+
+    Returns dict with session data, or None on failure.
+    """
+    log("   [session] extraction via Frida...")
+
+    # ── 1. Run Frida ──
+    frida_cmd = [
+        "frida", "-H", "127.0.0.1",
+        "-n", "Threads",
+        "-l", FRIDA_JS,
+        "-q",
+    ]
 
     try:
-        r = await driver.ht._call("run_command", {
-            "command": (
-                'find /var/mobile/Containers/Data/Application -maxdepth 1 -type d | '
-                'while read d; do if [ -f "$d/Library/Preferences/com.burbn.barcelona.plist" ]; then '
-                'echo "$d"; break; fi; done'
-            ),
-            "timeout": 10,
-        })
-        data_path = ""
-        if isinstance(r, dict) and "content" in r:
-            raw = r["content"][0].get("text", "")
-            data_path = raw.strip()
+        proc = await asyncio.create_subprocess_exec(
+            *frida_cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=30)
+        output = stdout.decode("utf-8", errors="replace")
+    except asyncio.TimeoutError:
+        log("   [session] ❌ Frida timeout (30s)")
+        return None
+    except FileNotFoundError:
+        log("   [session] ❌ frida-tools non installe (pip3 install frida-tools)")
+        return None
+    except Exception as e:
+        log("   [session] ❌ Frida erreur: %s" % str(e)[:100])
+        return None
 
-        if not data_path:
-            log("   ! container Threads non trouve")
-            return None
+    # ── 2. Parse BEARER_JSON line ──
+    bearer_line = None
+    for line in output.splitlines():
+        if line.startswith("BEARER_JSON:"):
+            bearer_line = line[len("BEARER_JSON:"):]
+            break
 
-        log("   container: %s" % data_path[-40:])
+    if not bearer_line:
+        log("   [session] ❌ pas de BEARER_JSON dans la sortie Frida")
+        if output.strip():
+            # Log first few lines for debugging
+            for dbg_line in output.strip().splitlines()[:5]:
+                log("   [frida] %s" % dbg_line)
+        return None
 
-        r2 = await driver.ht._call("run_command", {
-            "command": (
-                "python3 -c \"import plistlib,json;f=open('%s/Library/Preferences/com.burbn.barcelona.plist','rb');"
-                "d=plistlib.load(f);out={};"
-                "[out.update({k:str(v)}) for k,v in d.items() if any(x in k.lower() for x in "
-                "['session','device','csrf','ds_user','mid','token','auth'])];"
-                "print(json.dumps(out))\"" % data_path
-            ),
-            "timeout": 10,
-        })
+    try:
+        data = json.loads(bearer_line)
+    except json.JSONDecodeError:
+        log("   [session] ❌ JSON invalide: %s" % bearer_line[:100])
+        return None
 
-        session_data = {}
-        if isinstance(r2, dict) and "content" in r2:
-            raw = r2["content"][0].get("text", "")
-            try:
-                session_data = json.loads(raw.strip())
-            except Exception:
-                log("   ! parsing plist KO: %s" % raw[:100])
+    bearer = data.get("bearer", "")
+    ds_user_id = data.get("ds_user_id", "")
+    username = data.get("username", "")
+    device_id = data.get("device_id", "")
+    user_agent = data.get("user_agent", "")
 
-        if session_data:
-            log("   session extraite: %d cles" % len(session_data))
-        else:
-            log("   ! aucune donnee de session trouvee")
+    if not bearer:
+        log("   [session] ❌ bearer vide")
+        return None
 
-        return session_data if session_data else None
+    log("   [session] ✅ bearer @%s (pk=%s)" % (username, ds_user_id))
+
+    # ── 3. Decode sessionid from bearer ──
+    sessionid = ""
+    try:
+        token_b64 = bearer.replace("Bearer IGT:2:", "")
+        decoded = json.loads(base64.b64decode(token_b64))
+        sessionid = decoded.get("sessionid", "")
+    except Exception:
+        log("   [session] ⚠️ impossible de decoder sessionid du bearer")
+
+    if sessionid:
+        log("   [session] ✅ sessionid extrait")
+
+    # ── 4. API call for mid + rur ──
+    mid = ""
+    rur = ""
+
+    cookies = f"ds_user_id={ds_user_id}"
+    if sessionid:
+        cookies = f"sessionid={sessionid};{cookies}"
+
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            resp = await client.get(
+                "https://i.instagram.com/api/v1/accounts/current_user/?edit=true",
+                headers={
+                    "Authorization": bearer,
+                    "X-IG-App-ID": TH_APP_ID,
+                    "User-Agent": user_agent or "Barcelona 458.0.0.33.128",
+                    "X-IG-Device-ID": device_id,
+                    "Cookie": cookies,
+                },
+            )
+
+            # Extract mid from set-cookie header (not ig-set-x-mid anymore)
+            for cookie_header in resp.headers.get_list("set-cookie"):
+                if cookie_header.startswith("mid="):
+                    mid = cookie_header.split(";")[0].replace("mid=", "")
+                elif cookie_header.startswith("rur="):
+                    rur = cookie_header.split(";")[0].replace("rur=", "").strip('"')
+
+            if mid:
+                log("   [session] ✅ mid: %s" % mid)
+            else:
+                log("   [session] ⚠️ pas de mid (non critique pour lecture)")
 
     except Exception as e:
-        log("   ! erreur extraction: %s" % str(e)[:100])
-        return None
+        log("   [session] ⚠️ API enrichment echoue: %s" % str(e)[:80])
+
+    # ── 5. Build session dict ──
+    session = {
+        "bearer": bearer,
+        "ds_user_id": ds_user_id,
+        "username": username,
+        "device_id": device_id,
+        "user_agent": user_agent,
+        "app_id": TH_APP_ID,
+        "sessionid": sessionid,
+        "mid": mid,
+        "rur": rur,
+    }
+
+    log("   [session] ✅ session complete (%d cles)" % len([v for v in session.values() if v]))
+    return session
 
 
 async def check_account_status(sessionid, user_id=None, log=print, proxy=None):
@@ -102,7 +208,7 @@ async def check_account_status(sessionid, user_id=None, log=print, proxy=None):
     try:
         async with httpx.AsyncClient(proxy=proxy, timeout=10) as client:
             # Test 1: timeline feed
-            r = await client.get("%s/feed/timeline/" % IG_API_BASE, headers=headers)
+            r = await client.get("%s/feed/timeline/" % "https://i.instagram.com/api/v1", headers=headers)
 
             if r.status_code == 200:
                 status["active"] = True
@@ -139,7 +245,7 @@ async def check_account_status(sessionid, user_id=None, log=print, proxy=None):
             # Test 2: info du compte
             if user_id:
                 r2 = await client.get(
-                    "%s/users/%s/info/" % (IG_API_BASE, user_id),
+                    "%s/users/%s/info/" % ("https://i.instagram.com/api/v1", user_id),
                     headers=headers,
                 )
                 if r2.status_code == 200:
@@ -159,20 +265,3 @@ async def check_account_status(sessionid, user_id=None, log=print, proxy=None):
         log("   ❌ erreur: %s" % str(e)[:100])
 
     return status
-
-
-async def full_health_check(driver, sessionid=None, user_id=None, log=print, proxy=None):
-    """Check complet : extraction session + verification statut."""
-    result = {"session": None, "status": None}
-
-    if not sessionid:
-        session = await extract_session_from_device(driver, log=log)
-        result["session"] = session
-        if session:
-            sessionid = session.get("sessionid", "")
-
-    if sessionid:
-        status = await check_account_status(sessionid, user_id=user_id, log=log, proxy=proxy)
-        result["status"] = status
-
-    return result
