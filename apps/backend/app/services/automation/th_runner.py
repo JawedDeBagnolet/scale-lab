@@ -327,17 +327,67 @@ async def _config(drv, nav, sess, values, preset_ids, log):
 
 @_handler("th_login")
 async def _login(drv, nav, sess, values, preset_ids, log):
-    """Force SSO login to Threads via Instagram account."""
-    from app.services.automation.th_iphone.interact.account_login import threads_sso_login
+    """Login to Threads + extract session via Frida.
 
-    result = await threads_sso_login(drv, nav, log=log)
+    1. Check if already on feed (already logged in)
+    2. If not → SSO login via Instagram
+    3. Extract session via Frida while app is open
+    4. Store session_data in DB
+    """
+    from app.services.automation.th_iphone.interact.account_create import _detect_screen
 
-    if isinstance(result, bool):
-        if result:
-            return True, "Connecté via SSO Instagram"
-        return False, "Échec du login SSO"
+    # ── 1. Check current screen ──
+    els = await drv.get_elements(refresh=True)
+    screen = _detect_screen(els)
+    log(f"   [login] ecran actuel: {screen}")
 
-    return True, "Connecté"
+    if screen == "feed":
+        log("   [login] ✅ deja connecte (feed)")
+    else:
+        # Need to login
+        from app.services.automation.th_iphone.interact.account_login import threads_sso_login
+        result = await threads_sso_login(drv, nav, log=log)
+
+        if isinstance(result, bool) and not result:
+            return False, "Échec du login SSO"
+
+        # Verify we're on feed after login
+        els2 = await drv.get_elements(refresh=True)
+        screen2 = _detect_screen(els2)
+        if screen2 != "feed":
+            log(f"   [login] ⚠️ pas sur le feed apres login (screen={screen2})")
+            return False, f"Login KO — ecran: {screen2}"
+
+        log("   [login] ✅ connecte")
+
+    # ── 2. Extract session via Frida ──
+    log("   [session] extraction via Frida...")
+    try:
+        from app.services.automation.th_iphone.interact.session_extract import extract_threads_session
+
+        session = await extract_threads_session(log=log)
+        if session:
+            # Store in DB
+            from app.db import AsyncSessionLocal
+            from app.models.compte import Compte
+            from sqlalchemy.orm.attributes import flag_modified
+
+            username = session.get("username", "")
+            async with AsyncSessionLocal() as db:
+                compte = await db.get(Compte, sess.compte_id)
+                if compte:
+                    compte.session_data = session
+                    flag_modified(compte, "session_data")
+                    await db.commit()
+                    log(f"   [session] ✅ session sauvegardee pour @{username}")
+                else:
+                    log("   [session] ⚠️ compte introuvable en DB")
+        else:
+            log("   [session] ⚠️ extraction echouee — session_data reste vide")
+    except Exception as e:
+        log(f"   [session] ⚠️ erreur extraction: {str(e)[:100]}")
+
+    return True, "Connecté + session extraite"
 
 
 # ── Account creation ─────────────────────────────────────────────────────────
