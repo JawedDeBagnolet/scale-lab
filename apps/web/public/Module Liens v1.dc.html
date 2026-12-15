@@ -622,7 +622,6 @@ a:hover { color: #b9d0ff; }
 <div style="display:flex;align-items:center;gap:8px;width:100%"><span style="flex:1;font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#8a91a8">Aperçu en direct</span><span style="font-size:11px;color:#6b7289">{city} = Paris</span></div>
 <div style="{{ le.phone }}">
 <div style="{{ le.bgLayer }}"></div>
-<sc-if value="{{ le.hasBg }}"><span style="position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:2;display:flex;align-items:center;gap:5px;font-size:9.5px;font-weight:600;color:#ffffff;padding:2px 8px;border-radius:99px;background:rgba(11,13,22,.5)"><i class="{{ le.bgIcon }}" style="font-size:10px"></i>{{ le.bgBadge }}</span></sc-if>
 <div style="{{ le.screen }}">
 <sc-if value="{{ le.hasSocials }}"><div style="display:flex;justify-content:center;gap:12px;padding-top:8px"><sc-for list="{{ le.socPrev }}" as="x" hint-placeholder-count="3"><i class="{{ x.icon }}" style="{{ x.style }}"></i></sc-for></div></sc-if>
 <sc-if value="{{ le.showPp }}"><div style="display:flex;flex-direction:column;align-items:center;gap:5px;margin-top:10px"><span style="{{ le.avatar }}"><i class="{{ le.ppIcon }}" style="font-size:22px;opacity:.8"></i></span><sc-if value="{{ le.isSlides }}"><div style="display:flex;gap:4px"><sc-for list="{{ le.slideDots }}" as="d" hint-placeholder-count="3"><span style="{{ d }}"></span></sc-for></div></sc-if></div></sc-if>
@@ -649,7 +648,6 @@ a:hover { color: #b9d0ff; }
 <sc-if value="{{ le.loc2 }}"><div style="display:flex;justify-content:center;margin-top:10px"><span style="{{ le.locChip }}"><i class="ph-fill ph-map-pin" style="font-size:11px"></i>{{ le.locText }}</span></div></sc-if>
 <sc-if value="{{ le.audioOn }}"><div style="display:flex;align-items:center;gap:8px;margin:12px auto 0;padding:6px 12px 6px 6px;border-radius:99px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.2);width:max-content;max-width:100%"><span style="width:26px;height:26px;border-radius:99px;display:flex;align-items:center;justify-content:center;background:#ffffff;color:#0b0d16"><i class="ph-fill ph-play" style="font-size:11px"></i></span><span style="font-size:11px;font-weight:600;color:#ffffff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ le.audioCtaPrev }}</span></div></sc-if>
 <div style="flex:1;min-height:14px"></div>
-<sc-if value="{{ le.showFooter }}"><div style="text-align:center;font-size:9.5px;opacity:.55;padding:8px 0 2px">Scale Lab</div></sc-if>
 </div>
 </div>
 <div style="font-size:11.5px;color:#8a91a8;text-align:center">{{ le.statsLine }}</div>
@@ -1239,8 +1237,8 @@ class Component extends DCLogic {
     const seg = (cur, opts, fn, extra) => opts.map(o => ({ label: o[1], title: o[2] || '', style: Object.assign(this.segStyle(cur === o[0]), extra || {}), go: () => fn(o[0]) }));
     const mTile = (m, w, h, round) => ({ position: 'relative', width: w, height: h, flex: 'none', borderRadius: round ? 99 : 10, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, cursor: 'pointer', border: '1px ' + (m ? 'solid rgba(255,255,255,.14)' : 'dashed rgba(255,255,255,.2)'), background: m && m.url ? 'url(' + (m.thumbnail_url || m.url) + ') center/cover no-repeat' : m ? 'linear-gradient(140deg,rgba(' + this.rgb(col) + ',.75),rgba(' + this.rgb(col) + ',.2))' : 'rgba(255,255,255,.02)' });
     const mIcon = m => !m ? 'ph ph-plus' : m.type === 'video' ? 'ph ph-video-camera' : m.type === 'audio' ? 'ph ph-waveform' : 'ph ph-image';
-    const _ctMap = { bg: 'lp_bg', pp: 'lp_avatar', slide: 'lp_avatar', audio: 'lp_audio', seo: 'lp_tile' };
-    const pick = (target, accept, title) => () => this.setState({ lpPick: { target, accept, title, ct: _ctMap[target] || (target.startsWith('blk:') || target.startsWith('sld:') ? 'lp_tile' : null) } });
+    const _ctMap = { bg: 'lp_bg', pp: 'lp_avatar', slide: 'lp_avatar', audio: 'lp_audio', seo: null };
+    const pick = (target, accept, title) => () => this.setState({ lpPick: { target, accept, title, ct: _ctMap[target] || null } });
     const le = { name: E.name, setName: e => set({ name: e.target.value }), url: E.dom + '/' + (E.slug || '…'), personaFirst: p ? p.first : '' };
     le.secs = [['profile', 'Profil', 'ph ph-user-circle'], ['media', 'Médias', 'ph ph-image'], ['theme', 'Thème', 'ph ph-palette'], ['blocks', 'Blocs', 'ph ph-stack', E.blocks.length], ['page', 'Page', 'ph ph-sliders-horizontal'], ['tracking', 'Tracking', 'ph ph-crosshair'], ['ab', 'A/B testing', 'ph ph-flask']].map(x => ({ label: x[1], icon: x[2], hasCount: x[3] != null, count: String(x[3] || ''), go: () => this.setState({ lpSec: x[0], lpAdd: false }), style: { display: 'flex', alignItems: 'center', gap: 9, height: 38, padding: '0 12px', borderRadius: 10, cursor: 'pointer', fontSize: 12.5, fontWeight: sec === x[0] ? 600 : 500, color: sec === x[0] ? '#ffffff' : '#aab0c5', background: sec === x[0] ? 'linear-gradient(135deg,rgba(109,94,240,.85),rgba(75,123,245,.85))' : 'transparent' } }));
     ['profile', 'media', 'theme', 'blocks', 'page', 'tracking', 'ab'].forEach(k => { le['is' + { profile: 'Profile', media: 'Media', theme: 'Theme', blocks: 'Blocks', page: 'Page', tracking: 'Tracking', ab: 'Ab' }[k]] = sec === k; });
