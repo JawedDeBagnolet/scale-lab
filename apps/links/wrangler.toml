@@ -5,10 +5,7 @@ compatibility_date = "2024-09-23"
 # KV namespace for links, domains, templates, clicks, leads
 [[kv_namespaces]]
 binding = "LINKS_KV"
-id = ""  # Fill after: wrangler kv namespace create LINKS_KV
+id = "1be251cd5c024b278e029d9340cecb12"
 
 [vars]
-# API_TOKEN = ""  # Set via wrangler secret
-# CF_ACCOUNT = "" # Set via wrangler secret
-# CF_API_TOKEN = "" # Set via wrangler secret
 CF_WORKER_NAME = "scale-links"

@@ -698,12 +698,28 @@ async function upsertDomain(request, env) {
   const hostname = (body.hostname || "").toLowerCase().trim();
   if (!hostname) return json({ ok: false, error: "hostname required" }, 400);
 
+  // Auto-setup DNS: configure CNAME + Worker route on Cloudflare
+  let dnsStatus = "skipped";
+  let dnsError = "";
+  if (body.auto_dns !== false && env.CF_API_TOKEN && env.CF_ACCOUNT_ID) {
+    try {
+      const setup = await setupDomainDNS(hostname, env);
+      dnsStatus = setup.ok ? "configured" : "error";
+      dnsError = setup.error || "";
+    } catch (e) {
+      dnsStatus = "error";
+      dnsError = e.message || "unknown error";
+    }
+  }
+
   const domain = {
     id,
     hostname,
     persona_id: body.persona_id || "",
     max_links: body.max_links || 200,
     active: body.active !== false,
+    dns_status: dnsStatus,
+    dns_error: dnsError,
     created_at: body.created_at || new Date().toISOString(),
   };
   await setKV(env, `domain:${id}`, JSON.stringify(domain));
@@ -713,9 +729,139 @@ async function upsertDomain(request, env) {
 
 async function deleteDomain(request, env) {
   const body = await request.json();
+  // Look up domain to get hostname for DNS cleanup
+  const domData = await getKV(env, `domain:${body.id}`);
+  if (domData && env.CF_API_TOKEN && env.CF_ACCOUNT_ID) {
+    try {
+      const dom = JSON.parse(domData);
+      await cleanupDomainDNS(dom.hostname, env);
+    } catch {}
+  }
   await delKV(env, `domain:${body.id}`);
   await removeFromIndex(env, "index:domains", body.id);
   return json({ ok: true });
+}
+
+
+// ═══════════════════════════════════════════════════════════════════════
+// DNS AUTO-SETUP — Cloudflare API (Zone + CNAME + Worker Custom Domain)
+// ═══════════════════════════════════════════════════════════════════════
+
+const CF_API = "https://api.cloudflare.com/client/v4";
+
+async function cfFetch(path, env, options = {}) {
+  const resp = await fetch(`${CF_API}${path}`, {
+    ...options,
+    headers: {
+      "Authorization": `Bearer ${env.CF_API_TOKEN}`,
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+  return await resp.json();
+}
+
+/**
+ * Auto-setup a custom domain to route to this Worker:
+ * 1. Find the zone for this hostname
+ * 2. Add a proxied CNAME record (or A record) pointing to the Worker
+ * 3. Add a Worker Custom Domain (routes all traffic to this Worker)
+ */
+async function setupDomainDNS(hostname, env) {
+  // Step 1: Find the Cloudflare zone for this domain
+  // Extract the root domain (e.g. "links.example.com" → "example.com")
+  const parts = hostname.split(".");
+  const rootDomain = parts.length > 2 ? parts.slice(-2).join(".") : hostname;
+
+  const zones = await cfFetch(`/zones?name=${rootDomain}&status=active`, env);
+  if (!zones.success || !zones.result || zones.result.length === 0) {
+    // The domain might not be on this Cloudflare account
+    return { ok: false, error: `Zone not found for ${rootDomain}. Add the domain to Cloudflare first.` };
+  }
+  const zoneId = zones.result[0].id;
+
+  // Step 2: Check if DNS record already exists
+  const existing = await cfFetch(`/zones/${zoneId}/dns_records?type=CNAME&name=${hostname}`, env);
+  let dnsRecordId = null;
+
+  if (existing.success && existing.result && existing.result.length > 0) {
+    // Update existing record
+    dnsRecordId = existing.result[0].id;
+    await cfFetch(`/zones/${zoneId}/dns_records/${dnsRecordId}`, env, {
+      method: "PATCH",
+      body: JSON.stringify({
+        type: "CNAME",
+        name: hostname,
+        content: `scale-links.timothee-aubree3.workers.dev`,
+        proxied: true,
+        ttl: 1,  // Auto TTL when proxied
+      }),
+    });
+  } else {
+    // Create new CNAME record pointing to the Worker subdomain
+    const created = await cfFetch(`/zones/${zoneId}/dns_records`, env, {
+      method: "POST",
+      body: JSON.stringify({
+        type: "CNAME",
+        name: hostname,
+        content: `scale-links.timothee-aubree3.workers.dev`,
+        proxied: true,
+        ttl: 1,
+      }),
+    });
+    if (!created.success) {
+      return { ok: false, error: `DNS record creation failed: ${JSON.stringify(created.errors)}` };
+    }
+    dnsRecordId = created.result.id;
+  }
+
+  // Step 3: Add Worker Custom Domain (routes traffic from this hostname to scale-links Worker)
+  const customDomain = await cfFetch(`/accounts/${env.CF_ACCOUNT_ID}/workers/domains`, env, {
+    method: "PUT",
+    body: JSON.stringify({
+      hostname: hostname,
+      zone_id: zoneId,
+      service: "scale-links",
+      environment: "production",
+    }),
+  });
+  if (!customDomain.success) {
+    // Custom Domain might already exist, that's fine
+    const errMsg = JSON.stringify(customDomain.errors || []);
+    if (!errMsg.includes("already exists")) {
+      return { ok: false, error: `Worker domain setup failed: ${errMsg}` };
+    }
+  }
+
+  return { ok: true, zone_id: zoneId, dns_record_id: dnsRecordId };
+}
+
+/**
+ * Cleanup DNS when removing a domain
+ */
+async function cleanupDomainDNS(hostname, env) {
+  const parts = hostname.split(".");
+  const rootDomain = parts.length > 2 ? parts.slice(-2).join(".") : hostname;
+
+  const zones = await cfFetch(`/zones?name=${rootDomain}`, env);
+  if (!zones.success || !zones.result || zones.result.length === 0) return;
+  const zoneId = zones.result[0].id;
+
+  // Remove DNS record
+  const records = await cfFetch(`/zones/${zoneId}/dns_records?name=${hostname}`, env);
+  if (records.success && records.result) {
+    for (const rec of records.result) {
+      await cfFetch(`/zones/${zoneId}/dns_records/${rec.id}`, env, { method: "DELETE" });
+    }
+  }
+
+  // Remove Worker Custom Domain
+  const domains = await cfFetch(`/accounts/${env.CF_ACCOUNT_ID}/workers/domains?hostname=${hostname}`, env);
+  if (domains.success && domains.result) {
+    for (const d of domains.result) {
+      await cfFetch(`/accounts/${env.CF_ACCOUNT_ID}/workers/domains/${d.id}`, env, { method: "DELETE" });
+    }
+  }
 }
 
 
