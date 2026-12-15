@@ -416,23 +416,23 @@ export const useDeleteDomain = () =>
 // --- Worker Analytics (Scale Links Worker) ------------------------------------
 
 export function useWorkerAnalytics(linkId: string, days = 7) {
-  return useApiQuery<{ ok: boolean; analytics: import('../types/lien').WorkerAnalytics }>(
-    ['workerAnalytics', linkId, days],
-    `/api/liens/worker/analytics?link_id=${linkId}&days=${days}`,
-    { enabled: !!linkId },
-  )
+  return useQuery({
+    queryKey: ['workerAnalytics', linkId, days] as const,
+    queryFn: () => api<{ ok: boolean; analytics: { total: number; unique: number; cta: number; cvr: number; bots: number; leads: number; conversions: number; revenue: number; by_day: Record<string, { clicks: number; unique: number; bots: number; cta: number; cvr: number }>; by_button: Record<string, { clicks: number; label: string; type: string; cvr: number }> } }>(`/api/liens/worker/analytics?link_id=${linkId}&days=${days}`),
+    enabled: !!linkId,
+  })
 }
 
 export function useWorkerDomainAnalytics(domain: string, days = 7) {
-  return useApiQuery<{ ok: boolean; analytics: import('../types/lien').WorkerAnalytics }>(
-    ['workerDomainAnalytics', domain, days],
-    `/api/liens/worker/analytics?domain=${domain}&days=${days}`,
-    { enabled: !!domain },
-  )
+  return useQuery({
+    queryKey: ['workerDomainAnalytics', domain, days] as const,
+    queryFn: () => api<{ ok: boolean; analytics: { total: number; unique: number; cta: number; cvr: number; bots: number; leads: number; conversions: number; revenue: number; by_day: Record<string, { clicks: number; unique: number; bots: number; cta: number; cvr: number }>; by_button: Record<string, { clicks: number; label: string; type: string; cvr: number }> } }>(`/api/liens/worker/analytics?domain=${domain}&days=${days}`),
+    enabled: !!domain,
+  })
 }
 
 export function useWorkerLeads(domain = '', limit = 50) {
-  return useApiQuery<{ ok: boolean; leads: import('../types/lien').WorkerLead[]; total: number }>(
+  return useApiQuery<{ ok: boolean; leads: { id: string; country: string; device: string; status: string; click_count: number; first_domain: string; last_slug: string; platform: string; revenue: number }[]; total: number }>(
     ['workerLeads', domain, limit],
     `/api/liens/worker/leads?domain=${domain}&limit=${limit}`,
   )

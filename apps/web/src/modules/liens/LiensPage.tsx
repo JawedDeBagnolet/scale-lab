@@ -1,8 +1,6 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
-  ArrowSquareOut,
-  ChartBar,
   FloppyDisk,
   Globe,
   Link,
@@ -32,7 +30,6 @@ import {
   type LinkInput,
   type LinkType,
   type TrackedLink,
-  type WorkerAnalytics,
 } from '../../types/lien'
 
 // ---------------------------------------------------------------------------
@@ -609,7 +606,7 @@ function AnalyticsTab({ domains }: { domains: Domain[] }) {
   const linkAnalytics = useWorkerAnalytics(selectedLink, days)
   const domainAnalytics = useWorkerDomainAnalytics(selectedDomain, days)
 
-  const analytics: WorkerAnalytics | null =
+  const analytics =
     (selectedLink ? linkAnalytics.data?.analytics : domainAnalytics.data?.analytics) ?? null
 
   const isLoading = selectedLink ? linkAnalytics.isLoading : domainAnalytics.isLoading
