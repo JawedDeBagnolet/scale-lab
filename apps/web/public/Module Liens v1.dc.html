@@ -486,7 +486,8 @@ a:hover { color: #b9d0ff; }
 <div onClick="{{ le.pickBg }}" style="{{ le.bgTile }}" style-hover="border-color:rgba(148,163,184,.6)"><sc-if value="{{ !le.hasBg }}"><i class="{{ le.bgIcon }}" style="font-size:20px;color:rgba(255,255,255,.75)"></i><span style="font-size:10.5px;color:#e8eaf3;text-align:center;padding:0 6px">{{ le.bgName }}</span></sc-if></div>
 <div style="flex:1;display:flex;flex-direction:column;gap:10px">
 <div style="display:flex;gap:8px"><div onClick="{{ le.pickBg }}" style="display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:9px;border:1px solid rgba(255,255,255,.1);font-size:12px;font-weight:600;color:#e8eaf3;cursor:pointer" style-hover="background:rgba(255,255,255,.06)"><i class="ph ph-image" style="font-size:13px"></i>Choisir</div><sc-if value="{{ le.hasBg }}"><div onClick="{{ le.clearBg }}" style="display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:9px;border:1px solid rgba(255,255,255,.1);font-size:12px;font-weight:600;color:#c5c9d8;cursor:pointer" style-hover="background:rgba(255,255,255,.06)">Retirer</div></sc-if></div>
-<div onClick="{{ le.toggleBlur }}" style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:12.5px;color:#e8eaf3"><div style="{{ le.blurTrack }}"><div style="{{ knob }}"></div></div>Flou « verre dépoli » sur le fond</div>
+<div style="display:flex;align-items:center;gap:10px;font-size:12.5px;color:#e8eaf3"><span style="width:80px;font-size:11.5px;color:#8a91a8">Flou</span><input type="range" min="0" max="100" value="{{ le.blurVal }}" onInput="{{ le.setBlur }}" style="flex:1;height:4px;accent-color:#6d5ef0;cursor:pointer"><span style="width:36px;text-align:right;font-size:11px;color:#8a91a8;font-family:'Geist Mono',monospace">{{ le.blurLabel }}</span></div>
+<div style="display:flex;align-items:center;gap:10px;font-size:12.5px;color:#e8eaf3"><span style="width:80px;font-size:11.5px;color:#8a91a8">Fondue</span><input type="range" min="0" max="100" value="{{ le.fadeVal }}" onInput="{{ le.setFade }}" style="flex:1;height:4px;accent-color:#6d5ef0;cursor:pointer"><span style="width:36px;text-align:right;font-size:11px;color:#8a91a8;font-family:'Geist Mono',monospace">{{ le.fadeLabel }}</span></div>
 </div>
 </div>
 </div>
@@ -501,9 +502,6 @@ a:hover { color: #b9d0ff; }
 <div onClick="{{ le.toggleAudio }}" style="display:flex;align-items:center;gap:12px;cursor:pointer"><i class="ph ph-music-notes" style="font-size:17px;color:#aab0c5"></i><div style="flex:1"><div style="font-size:12.5px;font-weight:600;color:#e8eaf3">Lecteur audio</div><div style="font-size:11.5px;color:#8a91a8;margin-top:1px">Un son ou une voix joué sur la page</div></div><div style="{{ le.audioTrack }}"><div style="{{ knob }}"></div></div></div>
 <sc-if value="{{ le.audioOn }}">
 <div style="display:flex;align-items:center;gap:10px;padding-left:29px"><div onClick="{{ le.pickAudio }}" style="display:flex;align-items:center;gap:7px;height:32px;padding:0 12px;border-radius:9px;border:1px solid rgba(255,255,255,.1);font-size:12px;font-weight:600;color:#e8eaf3;cursor:pointer" style-hover="background:rgba(255,255,255,.06)"><i class="ph ph-waveform" style="font-size:13px"></i>{{ le.audioName }}</div></div>
-<div style="display:flex;align-items:center;gap:16px;padding-left:29px;flex-wrap:wrap"><div onClick="{{ le.toggleAutoplay }}" style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;color:#e8eaf3"><div style="{{ le.autoplayTrack }}"><div style="{{ knob }}"></div></div>Lecture auto</div><div onClick="{{ le.toggleLoop }}" style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;color:#e8eaf3"><div style="{{ le.loopTrack }}"><div style="{{ knob }}"></div></div>En boucle</div><span style="font-size:11.5px;color:#6b7289">Style pastille</span></div>
-<div style="display:flex;align-items:center;gap:8px;padding-left:29px;font-size:12px;color:#8a91a8">Texte<input value="{{ le.audioCta }}" onChange="{{ le.setAudioCta }}" placeholder="ex : Écoute mon message" style="flex:1;height:32px;padding:0 10px;border-radius:8px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);color:#e8eaf3;outline:none;font-family:inherit;font-size:12.5px"></div>
-<div style="font-size:11px;color:#6b7289;padding-left:29px">Le navigateur peut couper le son en lecture auto.</div>
 </sc-if>
 </div>
 </sc-if>
@@ -622,6 +620,7 @@ a:hover { color: #b9d0ff; }
 <div style="display:flex;align-items:center;gap:8px;width:100%"><span style="flex:1;font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#8a91a8">Aperçu en direct</span><span style="font-size:11px;color:#6b7289">{city} = Paris</span></div>
 <div style="{{ le.phone }}">
 <div style="{{ le.bgLayer }}"></div>
+<sc-if value="{{ le.hasFade }}"><div style="{{ le.fadeLayer }}"></div></sc-if>
 <div style="{{ le.screen }}">
 <sc-if value="{{ le.hasSocials }}"><div style="display:flex;justify-content:center;gap:12px;padding-top:8px"><sc-for list="{{ le.socPrev }}" as="x" hint-placeholder-count="3"><i class="{{ x.icon }}" style="{{ x.style }}"></i></sc-for></div></sc-if>
 <sc-if value="{{ le.showPp }}"><div style="display:flex;flex-direction:column;align-items:center;gap:5px;margin-top:10px"><span style="{{ le.avatar }}"><i class="{{ le.ppIcon }}" style="font-size:22px;opacity:.8"></i></span><sc-if value="{{ le.isSlides }}"><div style="display:flex;gap:4px"><sc-for list="{{ le.slideDots }}" as="d" hint-placeholder-count="3"><span style="{{ d }}"></span></sc-for></div></sc-if></div></sc-if>
@@ -1171,7 +1170,7 @@ class Component extends DCLogic {
 
   openLp(x) {
     const D = this.data; let E;
-    if (!x) { const p = D.personas[0]; E = { id: null, src: 'sl', persona: p.id, name: '', dname: p.first, uname: '', bio: '', notes: '', group: '', dom: 'links.scalelab.win', slug: '', sources: ['ig'], bg: null, blur: false, showPp: true, ppMode: 'single', pp: null, slides: [], audio: { on: false, name: '', autoplay: true, loop: true, cta: '' }, verified: false, verifiedColor: '#8db4fd', online: false, resp: '1h', loc: { display: 0, position: 0, style: 1 }, locFallback: '', socials: [], template: 0, font: 0, bgColor: '', textColor: '', disableLogos: false, blocks: [this._blk('2', { label: 'Mon OnlyFans' })], recovery: { on: false, url: '' }, deeplink: true, strict: false, bot: 'none', challenge: false, seo: { title: '', desc: '', card: 'summary_large_image', img: null }, agency: { ga: '', fb: '', tt: '', sc: '', x: '', xev: '', hj: '' }, tparams: [], white: false, ab: { enabled: false, control: 100, variants: [] } }; }
+    if (!x) { const p = D.personas[0]; E = { id: null, src: 'sl', persona: p.id, name: '', dname: p.first, uname: '', bio: '', notes: '', group: '', dom: 'links.scalelab.win', slug: '', sources: ['ig'], bg: null, blur: 0, fade: 0, showPp: true, ppMode: 'single', pp: null, slides: [], audio: { on: false, name: '', autoplay: true, loop: true, cta: '' }, verified: false, verifiedColor: '#8db4fd', online: false, resp: '1h', loc: { display: 0, position: 0, style: 1 }, locFallback: '', socials: [], template: 0, font: 0, bgColor: '', textColor: '', disableLogos: false, blocks: [this._blk('2', { label: 'Mon OnlyFans' })], recovery: { on: false, url: '' }, deeplink: true, strict: false, bot: 'none', challenge: false, seo: { title: '', desc: '', card: 'summary_large_image', img: null }, agency: { ga: '', fb: '', tt: '', sc: '', x: '', xev: '', hj: '' }, tparams: [], white: false, ab: { enabled: false, control: 100, variants: [] } }; }
     else E = JSON.parse(JSON.stringify(x));
     this.setState({ lp: E, lpSec: 'profile', lpBlk: x ? null : 0, lpAdd: false, lpPick: null, lpDel: false, lpTried: false, lpNewGroup: '' });
   }
@@ -1187,8 +1186,10 @@ class Component extends DCLogic {
     // preview
     const bgImg = E.bg && E.bg.url ? 'url(' + E.bg.url + ') center/cover no-repeat' : E.bg ? 'linear-gradient(160deg,rgba(' + this.rgb(col) + ',.95),rgba(20,22,40,.9) 70%)' : (E.bgColor || tp.bg);
     V.phone = { position: 'relative', width: 300, height: 600, flex: 'none', borderRadius: 38, overflow: 'hidden', border: '7px solid #1b1e2e', boxShadow: '0 22px 50px rgba(0,0,0,.5)', fontFamily: FONTS[E.font] || FONTS[0], color: txc, background: E.bgColor || tp.bg };
-    V.bgLayer = { position: 'absolute', inset: E.blur ? -12 : 0, background: bgImg, filter: E.bg && E.blur ? 'blur(8px)' : 'none', opacity: 1 };
-    V.screen = { position: 'absolute', inset: 0, overflowY: 'auto', padding: '26px 16px 10px', display: 'flex', flexDirection: 'column', zIndex: 1, background: E.bg && E.blur ? 'rgba(11,13,22,.18)' : 'transparent' };
+    const blurPx = E.blur === true ? 8 : Math.round((E.blur || 0) * 0.2); const fadePct = E.fade || 0;
+    V.bgLayer = { position: 'absolute', inset: blurPx > 0 ? -Math.max(12, blurPx) : 0, background: bgImg, filter: E.bg && blurPx ? 'blur(' + blurPx + 'px)' : 'none', opacity: 1 };
+    V.fadeLayer = { position: 'absolute', inset: 0, background: fadePct ? 'linear-gradient(180deg, transparent 20%, rgba(' + this.rgb(E.bgColor || tp.bg.replace(/[^#0-9a-fA-F]/g, '') || '#0b0d16') + ',' + (fadePct / 100).toFixed(2) + ') 100%)' : 'transparent', pointerEvents: 'none', zIndex: 0 }; V.hasFade = fadePct > 0;
+    V.screen = { position: 'absolute', inset: 0, overflowY: 'auto', padding: '26px 16px 10px', display: 'flex', flexDirection: 'column', zIndex: 1, background: E.bg && blurPx ? 'rgba(11,13,22,.18)' : 'transparent' };
     V.hasSocials = E.socials.length > 0; V.socPrev = E.socials.map(x => ({ icon: spI[x.platform] || 'ph ph-globe', style: { fontSize: 17, color: txc, opacity: .9 } }));
     V.isSlides = E.ppMode === 'slides' && E.slides.length > 1; V.slideDots = E.slides.map((_, i) => ({ width: i === 0 ? 12 : 5, height: 5, borderRadius: 99, background: txc, opacity: i === 0 ? .9 : .4 }));
     const ppM = E.ppMode === 'slides' ? E.slides[0] : E.pp; V.ppIcon = ppM && ppM.type === 'video' ? 'ph-fill ph-play' : (ppM ? '' : 'ph ph-user');
@@ -1263,7 +1264,9 @@ class Component extends DCLogic {
     le.addSocial = () => set(L => ({ socials: L.socials.concat([{ platform: 'instagram', url: '' }]) }));
     // media
     le.hasBg = !!E.bg; le.bgTile = mTile(E.bg, 96, 140); le.bgIcon = mIcon(E.bg); le.bgName = E.bg ? E.bg.name : 'Aucun fond'; le.bgBadge = E.bg ? (E.bg.type === 'video' ? 'Vidéo de fond' : 'Image de fond') : '';
-    le.pickBg = pick('bg', 'visual', 'Fond de page'); le.clearBg = () => set({ bg: null }); le.blurTrack = tg(E.blur); le.toggleBlur = () => set({ blur: !E.blur });
+    le.pickBg = pick('bg', 'visual', 'Fond de page'); le.clearBg = () => set({ bg: null });
+    le.blurVal = E.blur === true ? 50 : (E.blur || 0); le.blurLabel = le.blurVal + ' %'; le.setBlur = e => set({ blur: parseInt(e.target.value) || 0 });
+    le.fadeVal = E.fade || 0; le.fadeLabel = le.fadeVal + ' %'; le.setFade = e => set({ fade: parseInt(e.target.value) || 0 });
     le.showPp = E.showPp; le.ppTrack = tg(E.showPp); le.toggleShowPp = () => set({ showPp: !E.showPp });
     le.ppMode = seg(E.ppMode, [['single', 'Image fixe'], ['slides', 'Diaporama']], v => set({ ppMode: v }));
     const ppList = E.ppMode === 'slides' ? E.slides : (E.pp ? [E.pp] : []);
