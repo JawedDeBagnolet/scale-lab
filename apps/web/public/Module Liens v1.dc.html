@@ -615,7 +615,10 @@ a:hover { color: #b9d0ff; }
 </div>
 <div style="display:flex;flex-direction:column;align-items:center;gap:10px;min-height:0;overflow-y:auto">
 <div style="display:flex;align-items:center;gap:8px;width:100%"><span style="flex:1;font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#8a91a8">Aperçu en direct</span><div style="display:flex;gap:2px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:8px;padding:2px"><div onClick="{{ le.setMobile }}" style="{{ le.mobileStyle }}"><i class="ph ph-device-mobile" style="font-size:13px"></i></div><div onClick="{{ le.setDesktop }}" style="{{ le.desktopStyle }}"><i class="ph ph-desktop" style="font-size:13px"></i></div></div></div>
-<div style="{{ le.phone }}">
+<div style="{{ le.frame }}">
+<sc-if value="{{ le.isDesktop }}"><div style="height:30px;display:flex;align-items:center;gap:6px;padding:0 10px;background:#1a1d2e;border-bottom:1px solid rgba(255,255,255,.07)"><span style="width:9px;height:9px;border-radius:99px;background:#3a3f58"></span><span style="width:9px;height:9px;border-radius:99px;background:#3a3f58"></span><span style="width:9px;height:9px;border-radius:99px;background:#3a3f58"></span><span style="flex:1;margin:0 40px;height:20px;border-radius:6px;background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;font-size:10.5px;color:#aab0c5;font-family:'Geist Mono',monospace">{{ le.url }}</span></div></sc-if>
+<sc-if value="{{ !le.isDesktop }}"><span style="position:absolute;z-index:2;left:50%;top:8px;transform:translateX(-50%);width:30%;height:14px;border-radius:99px;background:#1a1c26"></span></sc-if>
+<div style="{{ le.viewport }}">
 <div style="{{ le.bgLayer }}"></div>
 <sc-if value="{{ le.hasFade }}"><div style="{{ le.fadeLayer }}"></div></sc-if>
 <div style="{{ le.screen }}">
@@ -644,6 +647,7 @@ a:hover { color: #b9d0ff; }
 <sc-if value="{{ le.loc2 }}"><div style="display:flex;justify-content:center;margin-top:10px"><span style="{{ le.locChip }}"><i class="ph-fill ph-map-pin" style="font-size:11px"></i>{{ le.locText }}</span></div></sc-if>
 <sc-if value="{{ le.audioOn }}"><div style="display:flex;align-items:center;gap:8px;margin:12px auto 0;padding:6px 12px 6px 6px;border-radius:99px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.2);width:max-content;max-width:100%"><span style="width:26px;height:26px;border-radius:99px;display:flex;align-items:center;justify-content:center;background:#ffffff;color:#0b0d16"><i class="ph-fill ph-play" style="font-size:11px"></i></span><span style="font-size:11px;font-weight:600;color:#ffffff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ le.audioCtaPrev }}</span></div></sc-if>
 <div style="flex:1;min-height:14px"></div>
+</div>
 </div>
 </div>
 <div style="font-size:11.5px;color:#8a91a8;text-align:center">{{ le.statsLine }}</div>
@@ -1371,11 +1375,17 @@ class Component extends DCLogic {
     le.abTitle = AB.enabled ? 'Test en cours · ' + (AB.variants.length + 1) + ' versions' : 'Aucun test A/B'; le.abSub = AB.enabled ? 'Répartition des visiteurs, fixée par visiteur pendant toute la durée du test' : 'Les variantes créées dans Scale Lab apparaîtront ici'; le.abState = AB.enabled ? 'Actif' : 'Inactif'; le.abPill = AB.enabled ? this.pill('#86efac', 'rgba(74,222,128,.1)') : this.pill('#aab0c5', 'rgba(255,255,255,.06)');
     le.abRows = [{ name: 'Original (contrôle)', weight: AB.control }].concat(AB.variants).map((r, i) => ({ name: r.name, weight: r.weight + ' %', dot: this.dotSt(abC[i]), seg: { flex: Math.max(.01, r.weight), background: abC[i], borderRadius: 3 } }));
     Object.assign(le, this.lpPreview(E));
-    const isDesk = s.lpViewMode === 'desktop';
+    const isDesk = s.lpViewMode === 'desktop'; le.isDesktop = isDesk;
     le.setMobile = () => this.setState({ lpViewMode: 'mobile' }); le.setDesktop = () => this.setState({ lpViewMode: 'desktop' });
-    le.mobileStyle = { width: 28, height: 24, borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: !isDesk ? '#ffffff' : '#8a91a8', background: !isDesk ? 'linear-gradient(135deg,rgba(109,94,240,.85),rgba(75,123,245,.85))' : 'transparent' };
-    le.desktopStyle = { width: 28, height: 24, borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: isDesk ? '#ffffff' : '#8a91a8', background: isDesk ? 'linear-gradient(135deg,rgba(109,94,240,.85),rgba(75,123,245,.85))' : 'transparent' };
-    if (isDesk) { le.phone = Object.assign({}, le.phone, { width: '100%', height: 500, borderRadius: 16, border: '4px solid #1b1e2e' }); }
+    const _segBtn = on => ({ width: 28, height: 24, borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: on ? '#ffffff' : '#8a91a8', background: on ? 'linear-gradient(135deg,rgba(109,94,240,.85),rgba(75,123,245,.85))' : 'transparent' });
+    le.mobileStyle = _segBtn(!isDesk); le.desktopStyle = _segBtn(isDesk);
+    if (isDesk) {
+      le.frame = { position: 'relative', width: '100%', borderRadius: 10, overflow: 'hidden', background: '#15182a', border: '1px solid rgba(255,255,255,.12)', boxShadow: '0 24px 60px rgba(0,0,0,.5)' };
+      le.viewport = { position: 'relative', width: '100%', height: 460, overflow: 'hidden', fontFamily: le.phone.fontFamily, color: le.phone.color, background: le.phone.background };
+    } else {
+      le.frame = { position: 'relative', width: 300, padding: '28px 8px 10px', borderRadius: 42, background: '#05060a', border: '1px solid rgba(255,255,255,.14)', boxShadow: '0 24px 60px rgba(0,0,0,.5), inset 0 0 0 2px #1d2030' };
+      le.viewport = { position: 'relative', width: '100%', height: 560, borderRadius: 34, overflow: 'hidden', fontFamily: le.phone.fontFamily, color: le.phone.color, background: le.phone.background };
+    }
     // media picker — fetches real R2 medias from API
     const PK = s.lpPick; le.pickOpen = !!PK; le.closePick = () => this.setState({ lpPick: null, _lpPickKey: null });
     if (PK) { const _SD = window.SCALE_DATA;
