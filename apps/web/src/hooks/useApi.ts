@@ -413,6 +413,45 @@ export const useDeleteDomain = () =>
     success: 'Domaine supprime',
   })
 
+// --- Worker Analytics (Scale Links Worker) ------------------------------------
+
+export function useWorkerAnalytics(linkId: string, days = 7) {
+  return useApiQuery<{ ok: boolean; analytics: import('../types/lien').WorkerAnalytics }>(
+    ['workerAnalytics', linkId, days],
+    `/api/liens/worker/analytics?link_id=${linkId}&days=${days}`,
+    { enabled: !!linkId },
+  )
+}
+
+export function useWorkerDomainAnalytics(domain: string, days = 7) {
+  return useApiQuery<{ ok: boolean; analytics: import('../types/lien').WorkerAnalytics }>(
+    ['workerDomainAnalytics', domain, days],
+    `/api/liens/worker/analytics?domain=${domain}&days=${days}`,
+    { enabled: !!domain },
+  )
+}
+
+export function useWorkerLeads(domain = '', limit = 50) {
+  return useApiQuery<{ ok: boolean; leads: import('../types/lien').WorkerLead[]; total: number }>(
+    ['workerLeads', domain, limit],
+    `/api/liens/worker/leads?domain=${domain}&limit=${limit}`,
+  )
+}
+
+export function useWorkerLeadStats(days = 7) {
+  return useApiQuery<{ ok: boolean; stats: Record<string, unknown> }>(
+    ['workerLeadStats', days],
+    `/api/liens/worker/lead-stats?days=${days}`,
+  )
+}
+
+export function useWorkerTemplates() {
+  return useApiQuery<{ ok: boolean; templates: { id: string; name: string; category: string }[] }>(
+    ['workerTemplates'],
+    '/api/liens/worker/templates',
+  )
+}
+
 // --- Veille ------------------------------------------------------------------
 
 export const useVeilleOverview = () =>

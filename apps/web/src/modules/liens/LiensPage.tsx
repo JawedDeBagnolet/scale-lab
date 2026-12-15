@@ -1,6 +1,15 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { FloppyDisk, Globe, Link, PencilSimple, Plus, Trash } from '@phosphor-icons/react'
+import {
+  ArrowSquareOut,
+  ChartBar,
+  FloppyDisk,
+  Globe,
+  Link,
+  PencilSimple,
+  Plus,
+  Trash,
+} from '@phosphor-icons/react'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import Modal from '../../components/Modal'
 import PlatformBadge, { PLATFORM_META } from '../../components/PlatformBadge'
@@ -12,6 +21,8 @@ import {
   useLinks,
   useSaveDomain,
   useSaveLink,
+  useWorkerAnalytics,
+  useWorkerDomainAnalytics,
 } from '../../hooks/useApi'
 import { PLATFORMS, type Platform } from '../../types/compte'
 import {
@@ -21,6 +32,7 @@ import {
   type LinkInput,
   type LinkType,
   type TrackedLink,
+  type WorkerAnalytics,
 } from '../../types/lien'
 
 // ---------------------------------------------------------------------------
@@ -40,9 +52,10 @@ const truncate = (s: string, max = 50) => (s.length > max ? `${s.slice(0, max)}.
 // Tab constants
 // ---------------------------------------------------------------------------
 
-type Tab = 'liens' | 'domaines'
+type Tab = 'liens' | 'analytics' | 'domaines'
 const TABS: { key: Tab; label: string }[] = [
   { key: 'liens', label: 'Liens' },
+  { key: 'analytics', label: 'Analytics' },
   { key: 'domaines', label: 'Domaines' },
 ]
 
@@ -571,13 +584,172 @@ function DomainsTab({ domains }: { domains: Domain[] }) {
 }
 
 // ---------------------------------------------------------------------------
+// Analytics Tab
+// ---------------------------------------------------------------------------
+
+const fmtN = (n: number) => n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n)
+const fmtPct = (n: number) => `${n.toFixed(1)}%`
+
+function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div className="card p-4">
+      <div className="text-[11px] uppercase tracking-wider text-muted mb-1">{label}</div>
+      <div className="text-[22px] font-bold">{value}</div>
+      {sub && <div className="text-[12px] text-muted mt-0.5">{sub}</div>}
+    </div>
+  )
+}
+
+function AnalyticsTab({ domains }: { domains: Domain[] }) {
+  const links = useLinks()
+  const [selectedLink, setSelectedLink] = useState('')
+  const [selectedDomain, setSelectedDomain] = useState('')
+  const [days, setDays] = useState(7)
+
+  const linkAnalytics = useWorkerAnalytics(selectedLink, days)
+  const domainAnalytics = useWorkerDomainAnalytics(selectedDomain, days)
+
+  const analytics: WorkerAnalytics | null =
+    (selectedLink ? linkAnalytics.data?.analytics : domainAnalytics.data?.analytics) ?? null
+
+  const isLoading = selectedLink ? linkAnalytics.isLoading : domainAnalytics.isLoading
+
+  // Sort days chronologically
+  const sortedDays = analytics
+    ? Object.entries(analytics.by_day).sort(([a], [b]) => a.localeCompare(b))
+    : []
+
+  return (
+    <>
+      <div className="mb-6 flex items-center gap-3 flex-wrap">
+        <select
+          className="field w-56"
+          value={selectedLink}
+          onChange={(e) => { setSelectedLink(e.target.value); setSelectedDomain('') }}
+        >
+          <option value="">Choisir un lien</option>
+          {links.data?.map((l) => (
+            <option key={l.id} value={l.id}>/{l.slug} — {l.destination.slice(0, 40)}</option>
+          ))}
+        </select>
+        <span className="text-[12px] text-muted">ou</span>
+        <select
+          className="field w-48"
+          value={selectedDomain}
+          onChange={(e) => { setSelectedDomain(e.target.value); setSelectedLink('') }}
+        >
+          <option value="">Choisir un domaine</option>
+          {domains.map((d) => (
+            <option key={d.id} value={d.host}>{d.host}</option>
+          ))}
+        </select>
+        <select className="field w-32" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+          <option value={7}>7 jours</option>
+          <option value={14}>14 jours</option>
+          <option value={30}>30 jours</option>
+        </select>
+      </div>
+
+      {!selectedLink && !selectedDomain && (
+        <Empty>Sélectionne un lien ou un domaine pour voir les analytics.</Empty>
+      )}
+
+      {isLoading && <Loading />}
+
+      {analytics && (
+        <>
+          {/* KPI Cards */}
+          <div className="grid grid-cols-5 gap-3 mb-6">
+            <StatCard label="Vues" value={fmtN(analytics.total)} />
+            <StatCard label="Uniques" value={fmtN(analytics.unique)} />
+            <StatCard label="CTA" value={fmtN(analytics.cta)} />
+            <StatCard label="CVR" value={fmtPct(analytics.cvr)} sub={`${analytics.cta} clicks / ${analytics.total} vues`} />
+            <StatCard label="Bots bloqués" value={fmtN(analytics.bots)} />
+          </div>
+
+          {/* Daily table */}
+          {sortedDays.length > 0 && (
+            <div className="card overflow-hidden mb-6">
+              <div className="px-5 py-3 border-b border-line">
+                <span className="text-[12px] font-semibold uppercase tracking-wider text-muted">Par jour</span>
+              </div>
+              <table className="w-full text-left text-[13px]">
+                <thead>
+                  <tr className="border-b border-line text-[11px] uppercase tracking-wider text-muted">
+                    <th className="px-5 py-2.5 font-semibold">Date</th>
+                    <th className="px-5 py-2.5 font-semibold text-right">Vues</th>
+                    <th className="px-5 py-2.5 font-semibold text-right">Uniques</th>
+                    <th className="px-5 py-2.5 font-semibold text-right">CTA</th>
+                    <th className="px-5 py-2.5 font-semibold text-right">CVR</th>
+                    <th className="px-5 py-2.5 font-semibold text-right">Bots</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sortedDays.map(([day, d]) => (
+                    <tr key={day} className="border-b border-line last:border-0 hover:bg-white/[0.02]">
+                      <td className="px-5 py-2.5 font-medium">{day}</td>
+                      <td className="px-5 py-2.5 text-right">{d.clicks}</td>
+                      <td className="px-5 py-2.5 text-right">{d.unique}</td>
+                      <td className="px-5 py-2.5 text-right">{d.cta}</td>
+                      <td className="px-5 py-2.5 text-right" style={{ color: d.cvr > 30 ? '#22c55e' : d.cvr > 15 ? '#f59e0b' : '#ef4444' }}>
+                        {fmtPct(d.cvr)}
+                      </td>
+                      <td className="px-5 py-2.5 text-right text-muted">{d.bots}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Per-button stats */}
+          {Object.keys(analytics.by_button).length > 0 && (
+            <div className="card overflow-hidden">
+              <div className="px-5 py-3 border-b border-line">
+                <span className="text-[12px] font-semibold uppercase tracking-wider text-muted">Par bouton</span>
+              </div>
+              <table className="w-full text-left text-[13px]">
+                <thead>
+                  <tr className="border-b border-line text-[11px] uppercase tracking-wider text-muted">
+                    <th className="px-5 py-2.5 font-semibold">#</th>
+                    <th className="px-5 py-2.5 font-semibold">Bouton</th>
+                    <th className="px-5 py-2.5 font-semibold">Type</th>
+                    <th className="px-5 py-2.5 font-semibold text-right">Clicks</th>
+                    <th className="px-5 py-2.5 font-semibold text-right">CVR</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.entries(analytics.by_button)
+                    .sort(([, a], [, b]) => b.clicks - a.clicks)
+                    .map(([idx, btn]) => (
+                    <tr key={idx} className="border-b border-line last:border-0 hover:bg-white/[0.02]">
+                      <td className="px-5 py-2.5 text-muted">{idx}</td>
+                      <td className="px-5 py-2.5 font-medium">{btn.label || `Bloc ${idx}`}</td>
+                      <td className="px-5 py-2.5 text-muted">{btn.type}</td>
+                      <td className="px-5 py-2.5 text-right font-semibold">{btn.clicks}</td>
+                      <td className="px-5 py-2.5 text-right" style={{ color: btn.cvr > 20 ? '#22c55e' : btn.cvr > 10 ? '#f59e0b' : '#ef4444' }}>
+                        {fmtPct(btn.cvr)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Main Page
 // ---------------------------------------------------------------------------
 
 export default function LiensPage() {
   const [params, setParams] = useSearchParams()
   const tabParam = params.get('tab')
-  const tab: Tab = tabParam === 'domaines' ? 'domaines' : 'liens'
+  const tab: Tab = tabParam === 'domaines' ? 'domaines' : tabParam === 'analytics' ? 'analytics' : 'liens'
 
   const setTab = (t: Tab) => {
     const next = new URLSearchParams(params)
@@ -611,6 +783,7 @@ export default function LiensPage() {
       {domains.isError && <ErrorState error={domains.error} onRetry={() => domains.refetch()} />}
 
       {domains.data && tab === 'liens' && <LinksTab domains={domains.data} />}
+      {domains.data && tab === 'analytics' && <AnalyticsTab domains={domains.data} />}
       {domains.data && tab === 'domaines' && <DomainsTab domains={domains.data} />}
     </>
   )
