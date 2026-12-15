@@ -2871,7 +2871,7 @@ class Component extends DCLogic {
   }
   acc(id) { return this.accounts().find(a => a.id === id) || null; }
   accByName(u) { return this.accounts().find(a => a.username === u); }
-  typeOf(id) { if (id === 'th_img' || id === 'th_car') id = 'th_media'; if (id === 'post') id = 'car'; for (const pl of ['th', 'ig', 'x']) { const t = this.TYPES[pl].find(x => x[0] === id); if (t) return { id: t[0], label: t[1], mode: t[2], plat: pl }; } return null; }
+  typeOf(id) { if (id === 'th_img' || id === 'th_car') id = 'th_media'; if (id === 'post') id = 'car'; for (const pl of ['th', 'ig', 'x', 'links']) { const t = this.TYPES[pl].find(x => x[0] === id); if (t) return { id: t[0], label: t[1], mode: t[2], plat: pl }; } return null; }
   mediaLib() {
     if (this._m) return this.withExtra();
     if (this._isLive()) {
@@ -5205,8 +5205,8 @@ class Component extends DCLogic {
     const u = s.upload;
     if (u) {
       const uupd = p => this.setState(x => ({ upload: { ...x.upload, ...p } }));
-      const plats = ['th', 'ig', 'x'].filter(p => u.plats[p]);
-      const types = Object.keys(u.types).filter(t => u.types[t] && plats.indexOf(this.typeOf(t).plat) >= 0);
+      const plats = ['th', 'ig', 'x', 'links'].filter(p => u.plats[p]);
+      const types = Object.keys(u.types).filter(t => { if (!u.types[t]) return false; const info = this.typeOf(t); return info && plats.indexOf(info.plat) >= 0; });
       const addFiles = fl => { const arr = Array.from(fl || []).map((f, i) => ({ id: 'f' + Date.now() + i, name: f.name, url: URL.createObjectURL(f), raw: f, thumbUrl: null, kind: (f.type || '').indexOf('video') === 0 ? 'video' : (f.type || '').indexOf('audio') === 0 ? 'audio' : 'image' })); this.setState(x => ({ upload: { ...x.upload, files: x.upload.files.concat(arr), drag: false } }));
         // Generate thumbnails async, revoke heavy blob URLs
         arr.forEach(async a => { if (a.kind === 'audio') return; const th = await this._genThumbFile(a.raw); if (th) { await this._idbPut('t_' + a.name + '_' + a.raw.size, th); URL.revokeObjectURL(a.url); a.thumbUrl = th; a.url = th; this.setState(x => ({ upload: x.upload ? { ...x.upload, files: x.upload.files.map(f => f.id === a.id ? { ...f, url: th, thumbUrl: th } : f) } : x.upload })); } }); };
