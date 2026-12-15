@@ -3271,7 +3271,7 @@ class Component extends DCLogic {
                 img.onload = () => { const c = document.createElement('canvas'); c.width = TW; c.height = TH; const iw = img.naturalWidth, ih = img.naturalHeight, s = Math.max(TW/iw, TH/ih), sw = iw*s, sh = ih*s; c.getContext('2d').drawImage(img, (TW-sw)/2, (TH-sh)/2, sw, sh); c.toBlob(b => { URL.revokeObjectURL(img.src); resolve(b); }, 'image/jpeg', 0.6); };
                 img.onerror = () => { URL.revokeObjectURL(img.src); reject(); };
               }
-              setTimeout(() => reject(), 8000);
+              setTimeout(() => resolve(null), 8000);
             });
             if (blob) {
               const tf = new File([blob], q.name.replace(/\.\w+$/, '_thumb.jpg'), { type: 'image/jpeg' });
@@ -3284,7 +3284,10 @@ class Component extends DCLogic {
         // Create media records
         const mediaType = q.kind === 'video' ? 'video' : q.kind === 'audio' ? 'audio' : 'image';
         for (const t of q.types) {
-          await SD.apiAsync('POST', '/posting/medias', { persona_id: q.persona, media_type: mediaType, url: r2Url, thumbnail_url: thumbUrl, filename: q.name, folder: t });
+          const tInfo = this.typeOf(t);
+          const rec = { persona_id: q.persona, media_type: mediaType, url: r2Url, thumbnail_url: thumbUrl, filename: q.name, folder: t };
+          if (tInfo && tInfo.plat === 'links') { rec.plateforme = 'links'; rec.content_type = t; } else if (tInfo) { rec.plateforme = tInfo.plat; rec.content_type = t; }
+          await SD.apiAsync('POST', '/posting/medias', rec);
         }
       } else {
         clearInterval(progTimer);
@@ -5215,7 +5218,7 @@ class Component extends DCLogic {
       Object.assign(out, {
         upOpen: true, upOuter: this.ovStyle(60), upClose: () => this.setState({ upload: null }),
         upInner: { width: 'min(760px,100%)', maxHeight: 'calc(100vh - 48px)', overflowY: 'auto', overscrollBehavior: 'contain', borderRadius: 22, padding: '22px 26px 24px', display: 'flex', flexDirection: 'column', gap: 18, ...this.glassPanel() },
-        upPlats: ['th', 'ig', 'x', 'links'].map(p => ({ label: this.platLabel(p), icon: this.platIcon(p), style: this.chip(!!u.plats[p]), go: () => { if (p === 'links') uupd({ plats: { links: !u.plats.links }, types: {} }); else uupd({ plats: { ...u.plats, links: false, [p]: !u.plats[p] }, types: u.plats.links ? {} : u.types }); } })),
+        upPlats: ['th', 'ig', 'x', 'links'].map(p => ({ label: this.platLabel(p), icon: this.platIcon(p), style: this.chip(!!u.plats[p]), go: () => uupd({ plats: { ...u.plats, [p]: !u.plats[p] } }) })),
         upNoPlat: !plats.length,
         upTypes: [].concat.apply([], plats.map(p => this.TYPES[p].filter(t => t[2]).map(t => ({ label: t[1], icon: this.platIcon(p), style: this.chip(!!u.types[t[0]]), go: () => uupd({ types: { ...u.types, [t[0]]: !u.types[t[0]] } }) })))),
         upPers: this.pers().map(p => ({ name: p.name, dotStyle: this.dot(p.color, 8), style: this.chip(u.persona === p.id, p.color), go: () => uupd({ persona: p.id }) })),
