@@ -1239,7 +1239,8 @@ class Component extends DCLogic {
     const seg = (cur, opts, fn, extra) => opts.map(o => ({ label: o[1], title: o[2] || '', style: Object.assign(this.segStyle(cur === o[0]), extra || {}), go: () => fn(o[0]) }));
     const mTile = (m, w, h, round) => ({ position: 'relative', width: w, height: h, flex: 'none', borderRadius: round ? 99 : 10, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, cursor: 'pointer', border: '1px ' + (m ? 'solid rgba(255,255,255,.14)' : 'dashed rgba(255,255,255,.2)'), background: m && m.url ? 'url(' + (m.thumbnail_url || m.url) + ') center/cover no-repeat' : m ? 'linear-gradient(140deg,rgba(' + this.rgb(col) + ',.75),rgba(' + this.rgb(col) + ',.2))' : 'rgba(255,255,255,.02)' });
     const mIcon = m => !m ? 'ph ph-plus' : m.type === 'video' ? 'ph ph-video-camera' : m.type === 'audio' ? 'ph ph-waveform' : 'ph ph-image';
-    const pick = (target, accept, title) => () => this.setState({ lpPick: { target, accept, title } });
+    const _ctMap = { bg: 'lp_bg', pp: 'lp_avatar', slide: 'lp_avatar', audio: 'lp_audio', seo: 'lp_tile' };
+    const pick = (target, accept, title) => () => this.setState({ lpPick: { target, accept, title, ct: _ctMap[target] || (target.startsWith('blk:') || target.startsWith('sld:') ? 'lp_tile' : null) } });
     const le = { name: E.name, setName: e => set({ name: e.target.value }), url: E.dom + '/' + (E.slug || '…'), personaFirst: p ? p.first : '' };
     le.secs = [['profile', 'Profil', 'ph ph-user-circle'], ['media', 'Médias', 'ph ph-image'], ['theme', 'Thème', 'ph ph-palette'], ['blocks', 'Blocs', 'ph ph-stack', E.blocks.length], ['page', 'Page', 'ph ph-sliders-horizontal'], ['tracking', 'Tracking', 'ph ph-crosshair'], ['ab', 'A/B testing', 'ph ph-flask']].map(x => ({ label: x[1], icon: x[2], hasCount: x[3] != null, count: String(x[3] || ''), go: () => this.setState({ lpSec: x[0], lpAdd: false }), style: { display: 'flex', alignItems: 'center', gap: 9, height: 38, padding: '0 12px', borderRadius: 10, cursor: 'pointer', fontSize: 12.5, fontWeight: sec === x[0] ? 600 : 500, color: sec === x[0] ? '#ffffff' : '#aab0c5', background: sec === x[0] ? 'linear-gradient(135deg,rgba(109,94,240,.85),rgba(75,123,245,.85))' : 'transparent' } }));
     ['profile', 'media', 'theme', 'blocks', 'page', 'tracking', 'ab'].forEach(k => { le['is' + { profile: 'Profile', media: 'Media', theme: 'Theme', blocks: 'Blocks', page: 'Page', tracking: 'Tracking', ab: 'Ab' }[k]] = sec === k; });
@@ -1351,14 +1352,14 @@ class Component extends DCLogic {
     const PK = s.lpPick; le.pickOpen = !!PK; le.closePick = () => this.setState({ lpPick: null, _lpPickKey: null });
     if (PK) { const _SD = window.SCALE_DATA;
       const apply = m => { const tgt = PK.target; if (tgt === 'bg') set({ bg: m }); else if (tgt === 'pp') set({ pp: m }); else if (tgt === 'slide') set(L => ({ slides: L.slides.concat([m]).slice(0, 5) })); else if (tgt === 'audio') setIn('audio', { name: m.name, url: m.url }); else if (tgt === 'seo') setIn('seo', { img: m }); else if (tgt.startsWith('blk:')) { const q = tgt.split(':'); setB(+q[1], B => ({ imgs: Object.assign({}, B.imgs, { [q[2]]: m }) })); } else if (tgt.startsWith('sld:')) { const q = tgt.split(':'); setB(+q[1], B => ({ slides: B.slides.map((y, k) => k === +q[2] ? Object.assign({}, y, { img: m }) : y) })); } this.setState({ lpPick: null, _lpPickKey: null }); };
-      // load media from API (async fetch, non-blocking)
-      const pickKey = (E.persona || '') + ':' + PK.accept;
+      // load media from API (async fetch, non-blocking) — filtered by content_type
+      const pickKey = (E.persona || '') + ':' + (PK.ct || PK.accept);
       if (s._lpPickKey !== pickKey) { this.state._lpPickKey = pickKey; this.state._lpPickMedia = null;
-        if (_SD && _SD._live) { const qs = 'plateforme=links' + (E.persona ? '&persona_id=' + E.persona : '') + (PK.accept === 'audio' ? '&media_type=audio' : PK.accept === 'image' ? '&media_type=image' : '');
+        if (_SD && _SD._live) { const qs = 'plateforme=links' + (E.persona ? '&persona_id=' + E.persona : '') + (PK.ct ? '&content_type=' + PK.ct : '') + (PK.accept === 'audio' ? '&media_type=audio' : '');
           _SD.apiAsync('GET', '/posting/medias?' + qs).then(r => { if (r && r.length !== undefined) this.setState({ _lpPickMedia: r }); }); }
         else this.state._lpPickMedia = []; }
-      let items = (s._lpPickMedia || []).map(m => ({ id: m.id, type: m.media_type, name: m.folder || m.url.split('/').pop(), url: m.url, thumbnail_url: m.thumbnail_url, content_type: m.content_type }));
-      items = items.filter(m => PK.accept === 'audio' ? m.type === 'audio' : PK.accept === 'image' ? m.type === 'image' : m.type !== 'audio');
+      const _ctNames = { lp_avatar: 'Photo de profil', lp_bg: 'Fond de page', lp_tile: 'Image bloc', lp_audio: 'Message vocal' };
+      let items = (s._lpPickMedia || []).map(m => ({ id: m.id, type: m.media_type, name: m.filename || (m.url ? m.url.split('/').pop().split('.')[0].slice(0, 12) : ''), url: m.url, thumbnail_url: m.thumbnail_url, content_type: m.content_type }));
       le.pickTitle = PK.title; le.pickItems = items.map(m => ({ name: m.name, icon: mIcon(m), tile: Object.assign(mTile(m, '100%', 100), { width: '100%' }), go: () => apply(m) }));
       le.pickLoading = !s._lpPickMedia; le.pickEmpty = s._lpPickMedia && items.length === 0;
       le.pickUpload = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = PK.accept === 'audio' ? 'audio/*' : PK.accept === 'image' ? 'image/*' : 'image/*,video/*';
