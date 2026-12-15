@@ -2879,7 +2879,7 @@ class Component extends DCLogic {
       const SD = window.SCALE_DATA || {};
       this._m = (SD.medias || []).map(m => ({
         id: m.id, persona: m.persona || null, plat: m.plat || 'ig',
-        type: (m.folder === 'pp' ? 'pfp' : m.folder) || (m.type === 'video' ? 'reel' : m.type === 'audio' ? 'reel' : 'car'),
+        type: m.content_type || (m.folder === 'pp' ? 'pfp' : m.folder) || (m.type === 'video' ? 'reel' : m.type === 'audio' ? 'reel' : 'car'),
         seed: 0, video: m.type === 'video',
         kind: m.type || 'image',
         url: m.url || null, r2: m.url || null, thumb: m.thumb || null,
@@ -3271,7 +3271,7 @@ class Component extends DCLogic {
                 img.onload = () => { const c = document.createElement('canvas'); c.width = TW; c.height = TH; const iw = img.naturalWidth, ih = img.naturalHeight, s = Math.max(TW/iw, TH/ih), sw = iw*s, sh = ih*s; c.getContext('2d').drawImage(img, (TW-sw)/2, (TH-sh)/2, sw, sh); c.toBlob(b => { URL.revokeObjectURL(img.src); resolve(b); }, 'image/jpeg', 0.6); };
                 img.onerror = () => { URL.revokeObjectURL(img.src); reject(); };
               }
-              setTimeout(() => resolve(null), 8000);
+              setTimeout(() => reject(), 8000);
             });
             if (blob) {
               const tf = new File([blob], q.name.replace(/\.\w+$/, '_thumb.jpg'), { type: 'image/jpeg' });
@@ -3284,10 +3284,7 @@ class Component extends DCLogic {
         // Create media records
         const mediaType = q.kind === 'video' ? 'video' : q.kind === 'audio' ? 'audio' : 'image';
         for (const t of q.types) {
-          const tInfo = this.typeOf(t);
-          const rec = { persona_id: q.persona, media_type: mediaType, url: r2Url, thumbnail_url: thumbUrl, filename: q.name, folder: t };
-          if (tInfo && tInfo.plat === 'links') { rec.plateforme = 'links'; rec.content_type = t; } else if (tInfo) { rec.plateforme = tInfo.plat; rec.content_type = t; }
-          await SD.apiAsync('POST', '/posting/medias', rec);
+          await SD.apiAsync('POST', '/posting/medias', { persona_id: q.persona, media_type: mediaType, url: r2Url, thumbnail_url: thumbUrl, filename: q.name, folder: t });
         }
       } else {
         clearInterval(progTimer);

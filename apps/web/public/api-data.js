@@ -581,6 +581,8 @@ if ('serviceWorker' in navigator) {
       id: m.id,
       persona: m.persona_id || null,
       type: m.media_type || 'image',
+      plat: m.plateforme || 'ig',
+      content_type: m.content_type || null,
       url: m.url || '',
       thumb: m.thumbnail_url || '',
       dur: m.duration || 0,
