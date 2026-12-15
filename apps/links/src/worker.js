@@ -53,6 +53,9 @@ export default {
     // ── Health ──
     if (path === "/health") return json({ ok: true, worker: "scale-links", ts: Date.now() });
 
+    // ── Button click tracking (called from LP JS, no auth) ──
+    if (path === "/e" && method === "POST") return await handleButtonEvent(request, env);
+
     // ── Public link: detect → route → track ──
     return await handleClick(host, path, request, env);
   }
@@ -697,9 +700,28 @@ function renderLP(template, link) {
     }
   }
 
+  // Track button click via beacon (non-blocking, fires before redirect)
+  function trackBtn(idx) {
+    try {
+      var data = JSON.stringify({ l: "${link.id}", i: idx, h: location.hostname, s: "${link.slug}" });
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon("/e", data);
+      } else {
+        var x = new XMLHttpRequest();
+        x.open("POST", "/e", true);
+        x.setRequestHeader("Content-Type", "application/json");
+        x.send(data);
+      }
+    } catch(e) {}
+  }
+
   window.go = function(el) {
     var d = decodeURIComponent(atob(el.dataset.d));
     var mode = el.dataset.esc || "none";
+    var idx = el.dataset.idx || "0";
+    // Track the button click
+    trackBtn(idx);
+    // Then redirect
     if (mode === "on_tap") {
       escapeAndGo(d);
     } else {
@@ -711,6 +733,7 @@ function renderLP(template, link) {
   var onLoads = document.querySelectorAll('[data-esc="on_load"]');
   if (onLoads.length > 0) {
     var d = decodeURIComponent(atob(onLoads[0].dataset.d));
+    trackBtn(onLoads[0].dataset.idx || "0");
     setTimeout(function() { escapeAndGo(d); }, 300);
   }
 })();
@@ -1065,6 +1088,50 @@ async function unassignLink(request, env) {
 // ANALYTICS
 // ═══════════════════════════════════════════════════════════════════════
 
+// ═══════════════════════════════════════════════════════════════════════
+// BUTTON EVENT TRACKING — CTA clicks within LPs for CVR calculation
+// Called from LP JS via sendBeacon (no auth, lightweight)
+// ═══════════════════════════════════════════════════════════════════════
+
+async function handleButtonEvent(request, env) {
+  try {
+    const body = await request.json();
+    const linkId = body.l || "";
+    const blockIdx = body.i || "0";
+    const host = body.h || "";
+    const slug = body.s || "";
+
+    if (!linkId) return json({ ok: false }, 400);
+
+    const day = new Date().toISOString().split("T")[0];
+
+    // Total CTA clicks for this link (all buttons combined)
+    const ctaKey = `cta:${linkId}:${day}`;
+    const ctaCur = parseInt(await getKV(env, ctaKey, "0"));
+    await setKV(env, ctaKey, String(ctaCur + 1));
+
+    // All-time CTA counter
+    const ctaTotalKey = `cta:${linkId}:total`;
+    const ctaTotal = parseInt(await getKV(env, ctaTotalKey, "0"));
+    await setKV(env, ctaTotalKey, String(ctaTotal + 1));
+
+    // Per-button click counter (by block index)
+    const btnKey = `btn:${linkId}:${blockIdx}:${day}`;
+    const btnCur = parseInt(await getKV(env, btnKey, "0"));
+    await setKV(env, btnKey, String(btnCur + 1));
+
+    // Per-button all-time
+    const btnTotalKey = `btn:${linkId}:${blockIdx}:total`;
+    const btnTotal = parseInt(await getKV(env, btnTotalKey, "0"));
+    await setKV(env, btnTotalKey, String(btnTotal + 1));
+
+    return new Response("ok", { status: 200, headers: corsHeaders() });
+  } catch {
+    return new Response("err", { status: 400 });
+  }
+}
+
+
 async function storeClick(click, env) {
   const day = new Date(click.ts).toISOString().split("T")[0];
 
@@ -1117,7 +1184,21 @@ async function getAnalytics(url, env) {
   const domain = url.searchParams.get("domain") || "";
   const days = parseInt(url.searchParams.get("days") || "7");
 
-  const result = { total: 0, unique: 0, by_day: {}, conversions: 0, revenue: 0, leads: 0, bots: 0 };
+  const result = {
+    total: 0, unique: 0, cta: 0, cvr: 0, by_day: {},
+    conversions: 0, revenue: 0, leads: 0, bots: 0,
+    by_button: {},  // per-button stats { "0": { clicks: N, label: "" }, ... }
+  };
+
+  // Get link data to know button labels
+  let linkBlocks = [];
+  if (link_id) {
+    const linkData = await getKV(env, `link:${link_id}`);
+    if (linkData) {
+      const link = JSON.parse(linkData);
+      linkBlocks = link.blocks || [];
+    }
+  }
 
   for (let i = 0; i < days; i++) {
     const d = new Date(Date.now() - i * 86400000).toISOString().split("T")[0];
@@ -1125,10 +1206,27 @@ async function getAnalytics(url, env) {
       const c = parseInt(await getKV(env, `count:${link_id}:${d}`, "0"));
       const u = parseInt(await getKV(env, `unique:${link_id}:${d}`, "0"));
       const b = parseInt(await getKV(env, `bots:${link_id}:${d}`, "0"));
-      result.by_day[d] = { clicks: c, unique: u, bots: b };
+      const ct = parseInt(await getKV(env, `cta:${link_id}:${d}`, "0"));
+      result.by_day[d] = { clicks: c, unique: u, bots: b, cta: ct, cvr: c > 0 ? +(ct / c * 100).toFixed(2) : 0 };
       result.total += c;
       result.unique += u;
       result.bots += b;
+      result.cta += ct;
+
+      // Per-button stats for this day
+      for (let bi = 0; bi < Math.max(linkBlocks.length, 10); bi++) {
+        const btnClicks = parseInt(await getKV(env, `btn:${link_id}:${bi}:${d}`, "0"));
+        if (btnClicks > 0) {
+          if (!result.by_button[bi]) {
+            result.by_button[bi] = {
+              clicks: 0,
+              label: linkBlocks[bi] ? (linkBlocks[bi].t || "") : "",
+              type: linkBlocks[bi] ? (linkBlocks[bi].ty || "") : "",
+            };
+          }
+          result.by_button[bi].clicks += btnClicks;
+        }
+      }
     } else if (domain) {
       const c = parseInt(await getKV(env, `count:dom:${domain}:${d}`, "0"));
       result.by_day[d] = { clicks: c };
@@ -1136,6 +1234,15 @@ async function getAnalytics(url, env) {
     }
     result.conversions += parseInt(await getKV(env, `conv:${d}`, "0"));
     result.revenue += parseFloat(await getKV(env, `rev:${d}`, "0"));
+  }
+
+  // Global CVR = CTA clicks / page views
+  result.cvr = result.total > 0 ? +(result.cta / result.total * 100).toFixed(2) : 0;
+
+  // Per-button CVR
+  for (const bi of Object.keys(result.by_button)) {
+    result.by_button[bi].cvr = result.total > 0
+      ? +(result.by_button[bi].clicks / result.total * 100).toFixed(2) : 0;
   }
 
   if (link_id) {
