@@ -457,7 +457,7 @@ a:hover { color: #b9d0ff; }
 </div>
 <div style="padding:14px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);display:flex;flex-direction:column;gap:12px">
 <div onClick="{{ le.toggleVerified }}" style="display:flex;align-items:center;gap:12px;cursor:pointer"><i class="ph-fill ph-seal-check" style="font-size:17px;color:#8db4fd"></i><div style="flex:1"><div style="font-size:12.5px;font-weight:600;color:#e8eaf3">Badge vérifié</div><div style="font-size:11.5px;color:#8a91a8;margin-top:1px">À côté du nom affiché</div></div><div style="{{ le.verifiedTrack }}"><div style="{{ knob }}"></div></div></div>
-<sc-if value="{{ le.verified }}"><div style="display:flex;align-items:center;gap:8px;padding-left:29px"><span style="font-size:11.5px;color:#8a91a8">Couleur</span><sc-for list="{{ le.badgeColors }}" as="c" hint-placeholder-count="5"><span onClick="{{ c.go }}" style="{{ c.style }}"></span></sc-for></div></sc-if>
+<sc-if value="{{ le.verified }}"><div style="display:flex;align-items:center;gap:8px;padding-left:29px"><span style="font-size:11.5px;color:#8a91a8">Couleur</span><sc-for list="{{ le.badgeColors }}" as="c" hint-placeholder-count="5"><span onClick="{{ c.go }}" style="{{ c.style }}"></span></sc-for><span onClick="{{ le.openBadgeCp }}" style="{{ le.badgeCpBtn }}"><span style="{{ le.badgeCpDot }}"><i class="ph ph-plus" style="font-size:10px;color:#8a91a8"></i></span></span></div></sc-if>
 <div onClick="{{ le.toggleOnline }}" style="display:flex;align-items:center;gap:12px;cursor:pointer;padding-top:10px;border-top:1px solid rgba(255,255,255,.05)"><span style="width:17px;display:flex;justify-content:center"><span style="width:9px;height:9px;border-radius:99px;background:#4ade80;box-shadow:0 0 8px rgba(74,222,128,.7)"></span></span><div style="flex:1"><div style="font-size:12.5px;font-weight:600;color:#e8eaf3">Indicateur « en ligne »</div><div style="font-size:11.5px;color:#8a91a8;margin-top:1px">Point vert + délai de réponse affiché</div></div><div style="{{ le.onlineTrack }}"><div style="{{ knob }}"></div></div></div>
 <sc-if value="{{ le.online }}"><div style="display:flex;align-items:center;gap:8px;padding-left:29px;font-size:12px;color:#8a91a8">Répond en<input value="{{ le.respTime }}" onChange="{{ le.setResp }}" placeholder="1h" style="width:120px;height:30px;padding:0 10px;border-radius:8px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);color:#e8eaf3;outline:none;font-family:inherit;font-size:12.5px"></div></sc-if>
 </div>
@@ -514,7 +514,7 @@ a:hover { color: #b9d0ff; }
 </div>
 <div style="padding:14px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);display:flex;flex-direction:column;gap:12px">
 <div style="font-size:12.5px;font-weight:600;color:#e8eaf3">Couleurs</div>
-<sc-for list="{{ le.colorRows }}" as="r" hint-placeholder-count="2"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="width:110px;font-size:12px;color:#8a91a8">{{ r.label }}</span><sc-for list="{{ r.swatches }}" as="c" hint-placeholder-count="6"><span onClick="{{ c.go }}" title="{{ c.hex }}" style="{{ c.style }}"></span></sc-for><input value="{{ r.hex }}" onChange="{{ r.setHex }}" placeholder="#RRGGBB" style="width:96px;height:28px;padding:0 8px;border-radius:7px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);color:#e8eaf3;outline:none;font-family:'Geist Mono',monospace;font-size:11.5px"><sc-if value="{{ r.isSet }}"><span onClick="{{ r.clear }}" style="font-size:11.5px;color:#8a91a8;cursor:pointer" style-hover="color:#f2f3fa">Thème</span></sc-if></div></sc-for>
+<sc-for list="{{ le.colorRows }}" as="r" hint-placeholder-count="2"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="width:110px;font-size:12px;color:#8a91a8">{{ r.label }}</span><sc-for list="{{ r.swatches }}" as="c" hint-placeholder-count="6"><span onClick="{{ c.go }}" title="{{ c.hex }}" style="{{ c.style }}"></span></sc-for><span onClick="{{ r.openCp }}" style="{{ r.cpBtn }}"><span style="{{ r.cpDot }}"><i class="ph ph-plus" style="font-size:10px;color:#8a91a8"></i></span></span><sc-if value="{{ r.isSet }}"><span onClick="{{ r.clear }}" style="font-size:11.5px;color:#8a91a8;cursor:pointer" style-hover="color:#f2f3fa">Thème</span></sc-if></div></sc-for>
 <div onClick="{{ le.toggleLogos }}" style="display:flex;align-items:center;gap:12px;cursor:pointer;padding-top:10px;border-top:1px solid rgba(255,255,255,.05)"><div style="flex:1"><div style="font-size:12.5px;font-weight:600;color:#e8eaf3">Masquer les logos automatiques</div><div style="font-size:11.5px;color:#8a91a8;margin-top:1px">Les icônes de plateforme détectées sur chaque bouton</div></div><div style="{{ le.logosTrack }}"><div style="{{ knob }}"></div></div></div>
 </div>
 </sc-if>
@@ -542,8 +542,8 @@ a:hover { color: #b9d0ff; }
 <sc-if value="{{ b.hasStyle }}"><div style="display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:11px;background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.05)">
 <div style="font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#8a91a8">Apparence</div>
 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="width:76px;font-size:11.5px;color:#8a91a8">Style</span><div style="display:flex;gap:2px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:9px;padding:2px"><sc-for list="{{ b.cstyles }}" as="t" hint-placeholder-count="4"><div onClick="{{ t.go }}" style="{{ t.style }}" style-hover="color:#f2f3fa">{{ t.label }}</div></sc-for></div></div>
-<sc-if value="{{ b.isCustom }}"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="width:76px;font-size:11.5px;color:#8a91a8">Fond</span><sc-for list="{{ b.ccolors }}" as="c" hint-placeholder-count="6"><span onClick="{{ c.go }}" style="{{ c.style }}"></span></sc-for></div></sc-if>
-<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="width:76px;font-size:11.5px;color:#8a91a8">Texte</span><sc-for list="{{ b.tcolors }}" as="c" hint-placeholder-count="6"><span onClick="{{ c.go }}" style="{{ c.style }}"></span></sc-for></div>
+<sc-if value="{{ b.isCustom }}"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="width:76px;font-size:11.5px;color:#8a91a8">Fond</span><sc-for list="{{ b.ccolors }}" as="c" hint-placeholder-count="6"><span onClick="{{ c.go }}" style="{{ c.style }}"></span></sc-for><span onClick="{{ b.ccCp.openCp }}" style="{{ b.ccCp.cpBtn }}"><span style="{{ b.ccCp.cpDot }}"><i class="ph ph-plus" style="font-size:10px;color:#8a91a8"></i></span></span></div></sc-if>
+<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="width:76px;font-size:11.5px;color:#8a91a8">Texte</span><sc-for list="{{ b.tcolors }}" as="c" hint-placeholder-count="6"><span onClick="{{ c.go }}" style="{{ c.style }}"></span></sc-for><span onClick="{{ b.tcCp.openCp }}" style="{{ b.tcCp.cpBtn }}"><span style="{{ b.tcCp.cpDot }}"><i class="ph ph-plus" style="font-size:10px;color:#8a91a8"></i></span></span></div>
 <sc-if value="{{ b.hasGrid }}"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="width:76px;font-size:11.5px;color:#8a91a8">Taille</span><div style="display:flex;gap:2px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:9px;padding:2px"><sc-for list="{{ b.grids }}" as="t" hint-placeholder-count="4"><div onClick="{{ t.go }}" style="{{ t.style }}" style-hover="color:#f2f3fa">{{ t.label }}</div></sc-for></div><span style="font-size:11px;color:#6b7289">grille de 2 colonnes</span></div></sc-if>
 </div></sc-if>
 <sc-if value="{{ b.hasAccess }}"><div style="display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:11px;background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.05)">
@@ -663,6 +663,18 @@ a:hover { color: #b9d0ff; }
 <sc-if value="{{ le.pickLoading }}"><div style="display:flex;align-items:center;justify-content:center;gap:8px;height:340px;color:#8a91a8;font-size:13px"><i class="ph ph-spinner" style="font-size:18px;animation:spin 1s linear infinite"></i>Chargement…</div></sc-if><sc-if value="{{ le.pickEmpty }}"><div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;height:340px;color:#6b7289;font-size:13px"><i class="ph ph-image-broken" style="font-size:28px;color:#555872"></i>Aucun média pour cette catégorie<br><span style="font-size:11px">Ajoute des médias depuis le module Médias</span></div></sc-if><sc-if value="{{ !le.pickLoading && !le.pickEmpty }}"><div style="max-height:400px;overflow-y:auto;overscroll-behavior:contain;border-radius:12px"><div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px"><sc-for list="{{ le.pickItems }}" as="m" hint-placeholder-count="10"><div onClick="{{ m.go }}" title="{{ m.name }}" style="{{ m.tile }}" style-hover="border-color:rgba(148,163,184,.6)"><sc-if value="{{ !m.hasThumb }}"><i class="{{ m.icon }}" style="font-size:20px;color:rgba(255,255,255,.75)"></i></sc-if></div></sc-for></div></div></sc-if>
 </div>
 </div>
+</sc-if>
+<sc-if value="{{ le.cpOpen }}">
+<div onClick="{{ le.cpClose }}" style="position:fixed;inset:0;z-index:89"></div>
+<div style="{{ le.cpStyle }}">
+<div onPointerDown="{{ le.cpPadDown }}" onPointerMove="{{ le.cpPadMove }}" onPointerUp="{{ le.cpUp }}" style="{{ le.cpPadStyle }}"><span style="{{ le.cpPadKnob }}"></span></div>
+<div onPointerDown="{{ le.cpHueDown }}" onPointerMove="{{ le.cpHueMove }}" onPointerUp="{{ le.cpUp }}" style="{{ le.cpHueStyle }}"><span style="{{ le.cpHueKnob }}"></span></div>
+<div style="display:flex;align-items:center;gap:10px;margin-top:12px">
+<span style="{{ le.cpPreview }}"></span>
+<div style="position:relative;flex:1"><span style="position:absolute;left:10px;top:50%;transform:translateY(-50%);font-size:12px;color:#6b7289">#</span>
+<input value="{{ le.cpHex }}" onChange="{{ le.cpHexChange }}" maxLength="6" style="width:100%;height:32px;padding:0 10px 0 22px;border-radius:9px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);color:#e8eaf3;font-family:'Geist Mono',monospace;font-size:12px;text-transform:uppercase;outline:none"></div>
+<span onClick="{{ le.cpClose }}" style="display:flex;align-items:center;height:32px;padding:0 12px;border-radius:9px;background:linear-gradient(135deg,#6d5ef0,#4b7bf5);color:#ffffff;font-size:12px;font-weight:600;cursor:pointer">OK</span>
+</div></div>
 </sc-if>
 </div>
 </div>
@@ -835,6 +847,10 @@ class Component extends DCLogic {
   tabStyle(on) { return { display: 'flex', alignItems: 'center', gap: 7, height: 40, padding: '0 12px', marginBottom: -1, fontSize: 13, fontWeight: on ? 600 : 500, cursor: 'pointer', whiteSpace: 'nowrap', color: on ? '#f2f3fa' : '#8a91a8', borderBottom: '2px solid ' + (on ? '#7c6cf6' : 'transparent') }; }
   dotSt(c, sz) { return { width: sz || 8, height: sz || 8, flex: 'none', borderRadius: 99, background: c }; }
   avatar(c, sz) { return { width: sz || 32, height: sz || 32, flex: 'none', borderRadius: 99, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: Math.round((sz || 32) * .4), fontWeight: 700, color: '#ffffff', background: 'linear-gradient(135deg,' + c + ',rgba(' + this.rgb(c) + ',.55))' }; }
+  hexToHsv(hex) { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return { h: 250, s: .5, v: .9 }; const n = parseInt(m[1], 16); const r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let hh = 0; if (d) { hh = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; hh *= 60; if (hh < 0) hh += 360; } return { h: hh, s: mx ? d / mx : 0, v: mx }; }
+  hsvToHex(h, s, v) { const f = n => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); }; return '#' + [f(5), f(3), f(1)].map(x => Math.round(x * 255).toString(16).padStart(2, '0')).join(''); }
+  openCp(key, color, e) { const r = e.currentTarget.getBoundingClientRect(); const hsv = this.hexToHsv(color); const up = window.innerHeight - r.bottom < 280; this.setState({ lpCp: { key, l: Math.min(r.left, window.innerWidth - 256), top: r.bottom + 8, bottom: window.innerHeight - r.top + 8, up, ...hsv }, lpCpHex: null }); }
+  setCpColor(key, hex) { const s = this.state; const E = s.lp; if (key === 'verified') this.setState({ lp: { ...E, verifiedColor: hex } }); else if (key === 'bgColor') this.setState({ lp: { ...E, bgColor: hex } }); else if (key === 'textColor') this.setState({ lp: { ...E, textColor: hex } }); else if (key.startsWith('blk:')) { const p = key.split(':'); const i = +p[1]; const f = p[2]; this.setState({ lp: { ...E, blocks: E.blocks.map((b, j) => j === i ? { ...b, [f]: hex } : b) } }); } }
   rgb(hex) { const h = hex.replace('#', ''); return [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16)).join(','); }
   pill(c1, c2) { return { fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 99, whiteSpace: 'nowrap', color: c1, background: c2 }; }
   srcPill(src) { return src === 'sl' ? this.pill('#7ee8cf', 'rgba(45,212,168,.12)') : this.pill('#cfd3ff', 'rgba(124,108,246,.16)'); }
@@ -1250,6 +1266,9 @@ class Component extends DCLogic {
     le.tokens = ['{city}', '{region}', '{country}'].map(k => ({ label: k, go: () => set(L => ({ bio: (L.bio || '') + k })) }));
     le.verified = E.verified; le.verifiedTrack = tg(E.verified); le.toggleVerified = () => set({ verified: !E.verified });
     le.badgeColors = ['#8db4fd', '#ffffff', '#facc15', '#f472b6', '#4ade80'].map(c => ({ style: sw(E.verifiedColor === c, c), go: () => set({ verifiedColor: c }) }));
+    le.badgeCpBtn = { width: 24, height: 24, flex: 'none', borderRadius: 8, padding: 2, cursor: 'pointer', background: 'conic-gradient(from 180deg,#f43f5e,#f59e0b,#4ade80,#38bdf8,#8b7cf6,#f472b6,#f43f5e)' };
+    le.badgeCpDot = { flex: 1, borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', background: ['#8db4fd', '#ffffff', '#facc15', '#f472b6', '#4ade80'].indexOf(E.verifiedColor) < 0 ? E.verifiedColor : '#151827' };
+    le.openBadgeCp = e => this.openCp('verified', E.verifiedColor, e);
     le.online = E.online; le.onlineTrack = tg(E.online); le.toggleOnline = () => set({ online: !E.online }); le.respTime = E.resp; le.setResp = e => set({ resp: e.target.value });
     const LOC = E.loc; le.locOn = LOC.display > 0; le.locIsFixed = LOC.display === 4; le.locIsGeo = LOC.display >= 1 && LOC.display <= 3;
     le.locDisplay = seg(LOC.display, [[0, 'Masqué'], [1, 'Ville'], [2, 'Région'], [3, 'Pays'], [4, 'Texte fixe']], v => setIn('loc', { display: v }));
@@ -1276,7 +1295,8 @@ class Component extends DCLogic {
     // theme
     le.templates = TPL.map((x, i) => ({ label: 'Template ' + (i + 1), go: () => set({ template: i }), box: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: 6, borderRadius: 12, cursor: 'pointer', border: '1px solid ' + (E.template === i ? 'rgba(124,108,246,.8)' : 'rgba(255,255,255,.08)'), background: E.template === i ? 'rgba(124,108,246,.08)' : 'transparent' }, thumb: { width: '100%', height: 70, borderRadius: 8, background: x.bg, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 5, border: '1px solid rgba(255,255,255,.08)' }, b1: { width: '70%', height: 9, borderRadius: Math.min(x.br, 5), background: x.btn }, b2: { width: '70%', height: 9, borderRadius: Math.min(x.br, 5), background: x.btn, opacity: .7 } }));
     le.fonts = FONTS.map((ff, i) => ({ label: 'Police ' + (i + 1), go: () => set({ font: i }), sample: { fontFamily: ff, fontSize: 20, color: '#f2f3fa' }, box: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, padding: '10px 6px', borderRadius: 12, cursor: 'pointer', border: '1px solid ' + (E.font === i ? 'rgba(124,108,246,.8)' : 'rgba(255,255,255,.08)'), background: E.font === i ? 'rgba(124,108,246,.08)' : 'transparent' } }));
-    const cRow = (label, key, list) => ({ label, hex: E[key], isSet: !!E[key], setHex: e => set({ [key]: e.target.value.trim() }), clear: () => set({ [key]: '' }), swatches: list.map(c => ({ hex: c, style: sw(E[key] === c, c), go: () => set({ [key]: c }) })) });
+    const cpWheelBtn = (key, color, list) => { const custom = list.indexOf(String(color).toLowerCase()) < 0 && !!color; return { cpBtn: { width: 24, height: 24, flex: 'none', borderRadius: 8, padding: 2, cursor: 'pointer', background: 'conic-gradient(from 180deg,#f43f5e,#f59e0b,#4ade80,#38bdf8,#8b7cf6,#f472b6,#f43f5e)' }, cpDot: { flex: 1, borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', background: custom ? color : '#151827' }, openCp: e => this.openCp(key, color || '#6d5ef0', e) }; };
+    const cRow = (label, key, list) => Object.assign({ label, hex: E[key], isSet: !!E[key], setHex: e => set({ [key]: e.target.value.trim() }), clear: () => set({ [key]: '' }), swatches: list.map(c => ({ hex: c, style: sw(E[key] === c, c), go: () => set({ [key]: c }) })) }, cpWheelBtn(key, E[key], list));
     le.colorRows = [cRow('Fond de page', 'bgColor', ['#0b0d16', '#1a1033', '#2b1015', '#0f2a24', '#f4efe9', '#fde2f3']), cRow('Texte', 'textColor', ['#ffffff', '#f2f3fa', '#1f1d1a', '#4a1033', '#facc15', '#8db4fd'])];
     le.logosTrack = tg(E.disableLogos); le.toggleLogos = () => set({ disableLogos: !E.disableLogos });
     // blocks
@@ -1310,8 +1330,12 @@ class Component extends DCLogic {
       o.isTip = ef === '6'; o.priceType = seg(b.pay.type, [['fixed', 'Prix fixe'], ['flexible', 'Prix libre']], v => setPay({ type: v })); o.priceLabel = b.pay.type === 'fixed' ? 'Montant' : 'Minimum'; o.price = b.pay.price; o.setPrice = e => setPay({ price: e.target.value.replace(/\D/g, '') });
       o.hasStyle = ['0', '1', '2', '5', '6', '8', '9', '10'].indexOf(ef) >= 0; o.isCustom = b.cstyle === 'custom-color';
       o.cstyles = seg(b.cstyle, [['theme-aware', 'Thème'], ['glass-effect', 'Verre'], ['custom-color', 'Couleur'], ['minimal-text', 'Texte seul']], v => setB(i, { cstyle: v }));
-      o.ccolors = ['#6d5ef0', '#ec4899', '#22c55e', '#f59e0b', '#0ea5e9', '#111827'].map(c => ({ style: sw(b.ccolor === c, c), go: () => setB(i, { ccolor: c }) }));
-      o.tcolors = ['#ffffff', '#f2f3fa', '#111827', '#facc15', '#fda4af', '#8db4fd'].map(c => ({ style: sw(b.tcolor === c, c), go: () => setB(i, { tcolor: c }) }));
+      const _ccList = ['#6d5ef0', '#ec4899', '#22c55e', '#f59e0b', '#0ea5e9', '#111827'];
+      const _tcList = ['#ffffff', '#f2f3fa', '#111827', '#facc15', '#fda4af', '#8db4fd'];
+      o.ccolors = _ccList.map(c => ({ style: sw(b.ccolor === c, c), go: () => setB(i, { ccolor: c }) }));
+      o.ccCp = cpWheelBtn('blk:' + i + ':ccolor', b.ccolor, _ccList);
+      o.tcolors = _tcList.map(c => ({ style: sw(b.tcolor === c, c), go: () => setB(i, { tcolor: c }) }));
+      o.tcCp = cpWheelBtn('blk:' + i + ':tcolor', b.tcolor, _tcList);
       o.hasGrid = ef === '2' || ef === '5'; o.grids = seg(b.grid, [['2x1', 'Pleine largeur'], ['1x1', 'Demi'], ['1x2', 'Demi haute'], ['2x2', 'Grande']], v => setB(i, { grid: v }), { height: 24, fontSize: 11, padding: '0 8px' });
       o.hasAccess = ['0', '1', '2', '5'].indexOf(ef) >= 0; o.ageTrack = tg(b.age); o.toggleAge = () => setB(i, { age: !b.age }); o.tabTrack = tg(b.newTab); o.toggleTab = () => setB(i, { newTab: !b.newTab });
       o.escapes = seg(b.escape || 'none', [['none', 'Aucun'], ['on_tap', 'Au tap'], ['on_load', 'Auto']], v => setB(i, { escape: v }), { height: 24, fontSize: 11, padding: '0 8px' }); o.escapeHint = (b.escape || 'none') === 'none' ? '' : (b.escape === 'on_tap' ? 'Ouvre le vrai navigateur au clic' : 'Ouvre le vrai navigateur automatiquement');
@@ -1369,6 +1393,27 @@ class Component extends DCLogic {
           const mr = _SD.apiPost('/posting/medias', md); if (mr && mr.id) { apply({ id: mr.id, type: mr.media_type, name: f.name, url: mr.url, thumbnail_url: mr.thumbnail_url }); this.setState({ _lpPickMedia: null, _lpPickKey: null }); } else this.toast('Média enregistré dans R2 mais pas en base'); };
         inp.click(); }; }
     else { le.pickItems = []; le.pickTitle = ''; le.pickLoading = false; le.pickEmpty = false; }
+    // color picker (HSV wheel)
+    const cp = s.lpCp; le.cpOpen = !!cp;
+    if (cp) {
+      const cur = this.hsvToHex(cp.h, cp.s, cp.v);
+      const pad = e => { const r = e.currentTarget.getBoundingClientRect(); const sx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); const vy = 1 - Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)); this.setState(x => ({ lpCp: { ...x.lpCp, s: sx, v: vy }, lpCpHex: null })); this.setCpColor(cp.key, this.hsvToHex(this.state.lpCp.h, sx, vy)); };
+      const hue = e => { const r = e.currentTarget.getBoundingClientRect(); const hh = Math.max(0, Math.min(359.9, (e.clientX - r.left) / r.width * 360)); this.setState(x => ({ lpCp: { ...x.lpCp, h: hh }, lpCpHex: null })); this.setCpColor(cp.key, this.hsvToHex(hh, this.state.lpCp.s, this.state.lpCp.v)); };
+      le.cpStyle = { position: 'fixed', left: cp.l, top: cp.up ? 'auto' : cp.top, bottom: cp.up ? cp.bottom : 'auto', zIndex: 90, width: 244, padding: 14, borderRadius: 16, background: 'linear-gradient(155deg,rgba(48,52,84,.72),rgba(18,20,34,.82))', backdropFilter: 'blur(22px) saturate(160%)', WebkitBackdropFilter: 'blur(22px) saturate(160%)', border: '1px solid rgba(255,255,255,.12)', boxShadow: '0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.1)' };
+      le.cpPadStyle = { position: 'relative', height: 140, borderRadius: 11, cursor: 'crosshair', touchAction: 'none', background: 'linear-gradient(to top,#000,transparent), linear-gradient(to right,#fff,hsl(' + cp.h.toFixed(0) + ',100%,50%))', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.08)' };
+      le.cpPadKnob = { position: 'absolute', left: (cp.s * 100) + '%', top: ((1 - cp.v) * 100) + '%', width: 16, height: 16, marginLeft: -8, marginTop: -8, borderRadius: 99, border: '2px solid #ffffff', background: cur, boxShadow: '0 2px 8px rgba(0,0,0,.5)', pointerEvents: 'none' };
+      le.cpHueStyle = { position: 'relative', height: 12, marginTop: 14, borderRadius: 99, cursor: 'pointer', touchAction: 'none', background: 'linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)' };
+      le.cpHueKnob = { position: 'absolute', left: (cp.h / 360 * 100) + '%', top: '50%', width: 16, height: 16, marginLeft: -8, marginTop: -8, borderRadius: 99, border: '2px solid #ffffff', background: 'hsl(' + cp.h.toFixed(0) + ',100%,50%)', boxShadow: '0 2px 8px rgba(0,0,0,.5)', pointerEvents: 'none' };
+      le.cpPreview = { width: 32, height: 32, flex: 'none', borderRadius: 9, background: cur, boxShadow: '0 0 14px ' + cur + '66, inset 0 0 0 1px rgba(255,255,255,.12)' };
+      le.cpHex = s.lpCpHex ?? cur.slice(1).toUpperCase();
+      le.cpHexChange = e => { const v = e.target.value.replace(/[^0-9a-f]/gi, '').slice(0, 6); this.setState({ lpCpHex: v }); if (v.length === 6) { const hsv = this.hexToHsv('#' + v); this.setState(x => ({ lpCp: { ...x.lpCp, ...hsv } })); this.setCpColor(cp.key, '#' + v.toLowerCase()); } };
+      le.cpPadDown = e => { e.currentTarget.setPointerCapture(e.pointerId); this._cpDrag = 'pad'; pad(e); };
+      le.cpPadMove = e => { if (this._cpDrag === 'pad') pad(e); };
+      le.cpHueDown = e => { e.currentTarget.setPointerCapture(e.pointerId); this._cpDrag = 'hue'; hue(e); };
+      le.cpHueMove = e => { if (this._cpDrag === 'hue') hue(e); };
+      le.cpUp = () => { this._cpDrag = null; };
+    }
+    le.cpClose = () => this.setState({ lpCp: null, lpCpHex: null });
     // stats / delete / save
     if (E.id) { const L = D.links.filter(l => l.lp === E.id); let c = 0, k = 0; L.forEach(l => { const y = this.st(l, f, t); c += y.c; k += y.k; }); le.statsLine = L.length + ' lien' + (L.length > 1 ? 's' : '') + ' · ' + this.fN(c) + ' visites · CTR ' + (c ? this.fP(k / c * 100, 0) : '—') + ' sur ' + s.period + ' j'; } else le.statsLine = 'Pas encore de visites';
     const nUse = E.id ? D.links.filter(l => l.lp === E.id).length : 0; le.canDel = !!E.id;
