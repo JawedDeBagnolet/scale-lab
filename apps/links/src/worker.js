@@ -96,6 +96,9 @@ async function handleClick(host, path, request, env) {
     }
   }
 
+  // ── Visitor city (Cloudflare geo header) ──
+  const city = request.headers.get("CF-IPCity") || "";
+
   // ── Bot detection (multi-layer) ──
   const botResult = detectBot(ua, request, asn);
 
@@ -150,62 +153,64 @@ async function handleClick(host, path, request, env) {
   // ROUTING DECISION
   // ════════════════════════════════════════════
 
+  // Helper: serve LP with {city} geo-replacement
+  const serveLP = async (renderFn) => {
+    const tplKey = `template:${link.template_id}`;
+    const tplData = await getKV(env, tplKey);
+    if (!tplData) return null;
+    const template = JSON.parse(tplData);
+    let html = renderFn(template, link);
+    // Replace {city} with visitor's real city from Cloudflare geo headers
+    if (city) html = html.replace(/\{city\}/g, esc(city));
+    else html = html.replace(/\{city\}/g, "");
+    return new Response(html, {
+      headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }
+    });
+  };
+
   // 1. BOT → per-link protection logic
   if (botResult.score > 0.7) {
-    // Check if this is a LP with per-button protection settings
     if (link.type === "lp" && link.blocks && link.blocks.length > 0) {
-      // Check if any block uses "redirect" protection → redirect bot to that URL
+      // "redirect" protection → bot gets redirected
       const redirectBlock = link.blocks.find((b) => b.protection === "redirect" && b.redirect_url);
-      if (redirectBlock) {
-        return Response.redirect(redirectBlock.redirect_url, 302);
-      }
-      // Check if any block uses "safe_page" → render LP without adult blocks
+      if (redirectBlock) return Response.redirect(redirectBlock.redirect_url, 302);
+      // "safe_page" protection → LP without adult blocks
       const hasSafePage = link.blocks.some((b) => b.protection === "safe_page" || b.is_adult);
       if (hasSafePage) {
-        const tplKey = `template:${link.template_id}`;
-        const tplData = await getKV(env, tplKey);
-        if (tplData) {
-          const template = JSON.parse(tplData);
-          const safeHTML = renderSafeLP(template, link);
-          return new Response(safeHTML, {
-            headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }
-          });
-        }
+        const r = await serveLP(renderSafeLP);
+        if (r) return r;
       }
     }
-    // Fallback: generic safe page (simple profile card, no links)
     return serveSafePage(link, host);
   }
 
-  // 2. IN-APP BROWSER → check per-button escape or global escape page
+  // 2. IN-APP BROWSER → per-button escape or global escape page
   const inAppInfo = detectInApp(ua);
   if (inAppInfo.isInApp) {
-    // If LP with on_load blocks, the LP JS handles escape automatically
     if (link.type === "lp" && link.blocks && link.blocks.some((b) => b.escape === "on_load" || b.escape === "on_tap")) {
-      // Render the full LP — the per-button JS handles escape deeplinks
-      const tplKey = `template:${link.template_id}`;
-      const tplData = await getKV(env, tplKey);
-      if (tplData) {
-        const template = JSON.parse(tplData);
-        return new Response(renderLP(template, link), {
-          headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }
-        });
-      }
+      const r = await serveLP(renderLP);
+      if (r) return r;
     }
-    // Direct links or LP without per-button escape → global escape page
     return serveEscapePage(link, host, inAppInfo, url);
   }
 
-  // 3. LANDING PAGE → render responsive template
+  // 3. LANDING PAGE with CAPTCHA check on adult blocks
   if (link.type === "lp") {
-    const tplKey = `template:${link.template_id}`;
-    const tplData = await getKV(env, tplKey);
-    if (tplData) {
-      const template = JSON.parse(tplData);
-      return new Response(renderLP(template, link), {
-        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }
-      });
+    // If any block has protection=captcha and visitor hasn't verified yet
+    const hasCaptcha = (link.blocks || []).some((b) => b.protection === "captcha");
+    if (hasCaptcha) {
+      const verified = url.searchParams.get("v");
+      if (!verified) {
+        // Check cookie for prior verification
+        const cookie = request.headers.get("Cookie") || "";
+        const hasToken = cookie.includes(`sl_v_${link.id}=1`);
+        if (!hasToken) {
+          return serveCaptchaPage(link, host, url);
+        }
+      }
     }
+    const r = await serveLP(renderLP);
+    if (r) return r;
   }
 
   // 4. DIRECT LINK → 302 redirect
@@ -471,6 +476,78 @@ ${escapeJS}
       document.body.removeChild(i); cb.textContent = "Copié ✓";
     }
   });
+})();
+</script>
+</body>
+</html>`;
+
+  return new Response(html, {
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }
+  });
+}
+
+
+// ═══════════════════════════════════════════════════════════════════════
+// CAPTCHA PAGE — simple verification before showing adult content
+// ═══════════════════════════════════════════════════════════════════════
+
+function serveCaptchaPage(link, host, originalUrl) {
+  const name = link.display_name || host;
+  const avatar = link.avatar_url || "";
+  // Simple math challenge — not a real CAPTCHA but blocks automated scanners
+  const a = Math.floor(Math.random() * 9) + 1;
+  const b = Math.floor(Math.random() * 9) + 1;
+  const answer = a + b;
+  // Encode answer in a simple way (not secure crypto, just anti-bot)
+  const token = btoa(`${link.id}:${answer}:${Date.now()}`);
+
+  const html = `<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vérification · ${esc(name)}</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0a0a0f;color:#fff;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:20px;padding:32px 24px;max-width:380px;width:100%;text-align:center}
+.av{width:64px;height:64px;border-radius:50%;margin:0 auto 14px;overflow:hidden}
+.av img{width:100%;height:100%;object-fit:cover}
+h2{font-size:17px;font-weight:700;margin-bottom:4px}
+.sub{font-size:13px;color:rgba(255,255,255,.5);margin-bottom:20px}
+.q{font-size:22px;font-weight:700;margin:16px 0 12px;color:#a78bfa}
+input{width:80px;height:48px;border-radius:12px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:#fff;font-size:20px;text-align:center;outline:none;font-weight:700}
+input:focus{border-color:#8B5CF6}
+.btn{display:block;width:100%;padding:14px;border-radius:12px;border:none;font-size:15px;font-weight:600;cursor:pointer;color:#fff;background:linear-gradient(135deg,#8B5CF6,#6D28D9);margin-top:14px;transition:transform .15s}
+.btn:active{transform:scale(.97)}
+.err{color:#f87171;font-size:13px;margin-top:10px;display:none}
+</style>
+</head>
+<body>
+<div class="card">
+${avatar ? `<div class="av"><img src="${esc(avatar)}" alt=""></div>` : ""}
+<h2>${esc(name)}</h2>
+<div class="sub">Vérifie que tu es un humain</div>
+<div class="q">${a} + ${b} = ?</div>
+<input type="number" id="ans" inputmode="numeric" autofocus>
+<button class="btn" id="go">Continuer</button>
+<div class="err" id="err">Mauvaise réponse, réessaie</div>
+</div>
+<script>
+(function(){
+  var ans = ${answer};
+  document.getElementById("go").onclick = function(){
+    var v = parseInt(document.getElementById("ans").value);
+    if(v === ans){
+      document.cookie = "sl_v_${link.id}=1; path=/; max-age=86400; SameSite=Lax";
+      location.href = location.pathname + "?v=1";
+    } else {
+      document.getElementById("err").style.display = "block";
+    }
+  };
+  document.getElementById("ans").onkeydown = function(e){
+    if(e.key === "Enter") document.getElementById("go").click();
+  };
 })();
 </script>
 </body>
