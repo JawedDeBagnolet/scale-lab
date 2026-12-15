@@ -909,7 +909,7 @@ class Component extends DCLogic {
     };
   }
 
-  renderVals() { var out = this._rvE(); const s = this.state; out.wsEmpty = (s.links || []).length === 0; out.wsWrap = out.wsEmpty ? { height: 0, minHeight: 0, flex: 'none', overflow: 'hidden', margin: '-16px 0 0' } : { display: 'contents' }; out.wsFull = true; return out; }
+  renderVals() { var out = this._rvE(); const s = this.state; out.wsEmpty = false; out.wsWrap = { display: 'contents' }; out.wsFull = true; return out; }
   _rvE() { const out = this._rv(); const A = window.SCALE_DATA && window.SCALE_DATA.api; out.apiBanners = A ? A.banners(["gms"]) : []; out.apiWrap = Object.assign({ display: 'flex', flexDirection: 'column', gap: 16 }, A && false ? A.dim(["gms"]) : {}); return out; }
   _rv() {
     const s = this.state; const out = this.shellVals(); const D = this.data; const T = s.tab;
