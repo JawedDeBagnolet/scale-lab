@@ -166,6 +166,13 @@ async function handleClick(host, path, request, env) {
     // Replace {city} with visitor's real city from Cloudflare geo headers
     if (city) html = html.replace(/\{city\}/g, esc(city));
     else html = html.replace(/\{city\}/g, "");
+    // Inject visitor country as data attribute on body for geo redirect JS
+    html = html.replace("<body>", `<body data-country="${country}">`);
+    // Also replace {region} and {country} geo tokens
+    const region = request.headers.get("CF-IPRegion") || "";
+    const countryName = request.headers.get("CF-IPCountry") || "";
+    html = html.replace(/\{region\}/g, esc(region));
+    html = html.replace(/\{country\}/g, esc(countryName));
     return new Response(html, {
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }
     });
@@ -220,8 +227,9 @@ async function handleClick(host, path, request, env) {
     if (r) return r;
   }
 
-  // 4. DIRECT LINK → 302 redirect
-  return Response.redirect(link.destination || "https://google.com", 302);
+  // 4. DIRECT LINK → 302 redirect (with recovery fallback)
+  const dest = link.destination || link.recovery_url || "https://google.com";
+  return Response.redirect(dest, 302);
 }
 
 
@@ -629,18 +637,23 @@ function renderLP(template, link) {
     '<span class="chip">' + (c.ic === "dot" ? '<i class="dot"></i>' : '<svg fill="currentColor" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm56,112H128a8,8,0,0,1-8-8V72a8,8,0,0,1,16,0v48h48a8,8,0,0,1,0,16Z"/></svg>') + esc(c.t) + '</span>'
   ).join("") + '</div>' : "";
 
-  // Blocks — with per-button escape + protection support
-  // Destination URLs are encoded in base64 so they don't appear in page source
+  // Blocks — with per-button escape + protection + geo redirect + smart redirect
   const blocks = (link.blocks || []).map((b, idx) => {
     const destB64 = btoa(encodeURIComponent(b.url || link.destination || "#"));
-    const escMode = b.escape || "none";  // "none" | "on_tap" | "on_load"
-    const dataAttrs = ` data-d="${destB64}" data-esc="${escMode}" data-idx="${idx}"`;
+    const escMode = b.escape || "none";
+    // Geo redirects per-button: { "FR": "url1", "US": "url2" } — encoded as base64 JSON
+    const geoB64 = b.geo && Object.keys(b.geo).length ? btoa(encodeURIComponent(JSON.stringify(b.geo))) : "";
+    // Smart redirect: after N clicks → redirect to another URL
+    const smartB64 = b.smart && b.smart.url ? btoa(encodeURIComponent(b.smart.url)) : "";
+    const smartAfter = b.smart ? (b.smart.after || 3) : 0;
+    const dataAttrs = ` data-d="${destB64}" data-esc="${escMode}" data-idx="${idx}"` +
+      (geoB64 ? ` data-geo="${geoB64}"` : "") +
+      (smartB64 ? ` data-sm="${smartB64}" data-sma="${smartAfter}"` : "");
 
     if (b.ty === "btn") {
       const icon = b.ic && BLOCK_ICONS[b.ic] ? BLOCK_ICONS[b.ic] : "";
       return `<a class="lp-blk lp-btn${b.pri ? " pri" : ""}" href="#" onclick="go(this);return false"${dataAttrs}>${icon}${esc(b.t || "Lien")}</a>`;
     }
-    // tile or half — image block
     const imgStyle = b.img ? ` style="background-image:url('${esc(b.img)}')"` : "";
     return `<a class="lp-blk lp-${b.ty || "tile"}" href="#" onclick="go(this);return false"${dataAttrs}${imgStyle}><span class="t"><b>${esc(b.t || "")}</b>${b.s ? "<small>" + esc(b.s) + "</small>" : ""}</span></a>`;
   }).join("\n");
@@ -668,11 +681,34 @@ function renderLP(template, link) {
     html = html.split("{{" + k + "}}").join(v);
   }
 
-  // Replace @@FONTS@@ with Google Fonts link (lighter than embedded base64 for Workers)
+  // Replace @@FONTS@@ with Google Fonts (supports custom font selection)
+  const FONT_MAP = [
+    "Inter:wght@400;500;600;700;800",           // 0 - Manrope/Inter (default sans)
+    "Playfair+Display:wght@400;600;700",         // 1 - Serif elegant
+    "Source+Code+Pro:wght@400;500;600",          // 2 - Monospace
+    "Nunito:wght@400;600;700",                   // 3 - Rounded sans
+    "Cormorant+Garamond:wght@400;600;700",       // 4 - Classic serif
+    "Bebas+Neue",                                // 5 - Display/Impact
+  ];
+  const FONT_FAMILIES = [
+    "'Inter',-apple-system,sans-serif",
+    "'Playfair Display',Georgia,serif",
+    "'Source Code Pro','Courier New',monospace",
+    "'Nunito','Trebuchet MS',sans-serif",
+    "'Cormorant Garamond','Palatino',serif",
+    "'Bebas Neue',Impact,sans-serif",
+  ];
+  const fontIdx = link.lp_font || 0;
+  const fontImport = FONT_MAP[fontIdx] || FONT_MAP[0];
+  // Always load Inter (used by clair/verre) + Poppins (used by hero) + the custom font
+  let fontsUrl = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@500;600;700";
+  if (fontIdx > 0) fontsUrl += "&family=" + fontImport;
+  fontsUrl += "&display=swap";
   html = html.replace("@@FONTS@@",
     '<link rel="preconnect" href="https://fonts.googleapis.com">' +
     '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
-    '<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">'
+    `<link href="${fontsUrl}" rel="stylesheet">` +
+    (fontIdx > 0 ? `<style>body,h1,.lp-btn,.lp-tile .t b,.lp-half .t b{font-family:${FONT_FAMILIES[fontIdx]}}</style>` : "")
   );
 
   // ── Per-button JS: handles escape deeplinks + destination decoding ──
@@ -719,13 +755,35 @@ function renderLP(template, link) {
     } catch(e) {}
   }
 
-  window.go = function(el) {
+  // Resolve destination: check geo redirect, then smart redirect, then default
+  function resolveDest(el) {
     var d = decodeURIComponent(atob(el.dataset.d));
+    // Geo redirect: check visitor country (injected by Worker as data attribute on body)
+    var geo = el.dataset.geo;
+    if (geo) {
+      try {
+        var geoMap = JSON.parse(decodeURIComponent(atob(geo)));
+        var country = document.body.dataset.country || "";
+        if (country && geoMap[country]) d = geoMap[country];
+      } catch(e) {}
+    }
+    // Smart redirect: after N clicks by same visitor, redirect to different URL
+    var sm = el.dataset.sm;
+    if (sm) {
+      var sma = parseInt(el.dataset.sma) || 3;
+      var key = "sl_sm_" + el.dataset.idx;
+      var count = parseInt(localStorage.getItem(key) || "0") + 1;
+      try { localStorage.setItem(key, String(count)); } catch(e) {}
+      if (count >= sma) d = decodeURIComponent(atob(sm));
+    }
+    return d;
+  }
+
+  window.go = function(el) {
+    var d = resolveDest(el);
     var mode = el.dataset.esc || "none";
     var idx = el.dataset.idx || "0";
-    // Track the button click
     trackBtn(idx);
-    // Then redirect
     if (mode === "on_tap") {
       escapeAndGo(d);
     } else {
@@ -1064,6 +1122,10 @@ async function upsertLink(request, env) {
     lp_tracking: body.lp_tracking || {},  // { ga, fb, fb_capi_token, tt, sc, x, xev, hj }
     // Audio CTA (voice message button)
     lp_audio: body.lp_audio || null,  // { url, text }
+    // Font index (0-5)
+    lp_font: body.lp_font || 0,
+    // Recovery URL (fallback if destination is down)
+    recovery_url: body.recovery_url || "",
     // LP blocks — each with per-button protection settings
     // { ty, t, s, url, img, ic, pri, escape, protection, is_adult, redirect_url }
     blocks: body.blocks || [],
