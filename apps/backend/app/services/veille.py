@@ -426,6 +426,12 @@ async def _upsert_source(db, username: str, user: dict, stats: dict) -> VeilleSo
     profile_pic = user.get("hd_profile_pic_url") or user.get("profile_pic_url", "")
     user_pk = user["_pk"]
 
+    # Download profile pic to R2 for permanent storage (CDN URLs expire)
+    if profile_pic:
+        local_pic = await _download_thumb(profile_pic, f"pp_ig_{user_pk}.jpg")
+        if local_pic:
+            profile_pic = local_pic
+
     if existing:
         existing.user_pk = user_pk
         existing.full_name = user.get("full_name", "")
@@ -1234,6 +1240,12 @@ async def _upsert_source_th(db, username: str, user: dict, stats: dict) -> Veill
     profile_pic = user.get("profile_pic_url", "")
     user_pk = user["_pk"]
 
+    # Download profile pic to R2 for permanent storage (CDN URLs expire)
+    if profile_pic:
+        local_pic = await _download_thumb(profile_pic, f"pp_th_{user_pk}.jpg")
+        if local_pic:
+            profile_pic = local_pic
+
     if existing:
         existing.user_pk = user_pk
         existing.full_name = user.get("full_name", "")
@@ -1464,14 +1476,6 @@ async def _run_scan_th_inner(
             user_pk = user["_pk"]
             source = await _upsert_source_th(db, username, user, stats)
 
-            # Download profile pic locally (CDN URLs expire)
-            if user.get("profile_pic_url"):
-                local_pic = await _download_thumb(
-                    user["profile_pic_url"], f"pp_th_{user_pk}.jpg"
-                )
-                if local_pic:
-                    source.profile_pic_url = local_pic
-
             # Fetch Threads posts
             posts = await scraper.get_user_threads_all(user_pk, max_posts=per_source)
             await _process_items_th(db, source, posts, cutoff, stats)
@@ -1540,14 +1544,6 @@ async def _run_scan_th_inner(
                     continue
                 user_pk = user["_pk"]
                 source = await _upsert_source_th(db, username, user, stats)
-
-                # Download profile pic locally
-                if user.get("profile_pic_url"):
-                    local_pic = await _download_thumb(
-                        user["profile_pic_url"], f"pp_th_{user_pk}.jpg"
-                    )
-                    if local_pic:
-                        source.profile_pic_url = local_pic
 
                 posts = await scraper.get_user_threads_all(user_pk, max_posts=per_source)
                 await _process_items_th(db, source, posts, cutoff, stats)
