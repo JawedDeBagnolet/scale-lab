@@ -1187,14 +1187,14 @@ class Component extends DCLogic {
     V.showPp = E.showPp; V.verified = E.verified; V.online = E.online; V.respTime = E.resp; V.uname = E.uname; V.hasUname = !!E.uname; V.audioOn = E.audio.on; V.audioCtaPrev = E.audio.cta || E.audio.name || 'Audio';
     const tp = TPL[E.template] || TPL[0]; const txc = E.textColor || tp.tx;
     // preview
-    const bgImg = E.bg && E.bg.url ? 'url(' + (E.bg.thumbnail_url || E.bg.url) + ') center/cover no-repeat' : E.bg ? 'linear-gradient(160deg,rgba(' + this.rgb(col) + ',.95),rgba(20,22,40,.9) 70%)' : (E.bgColor || tp.bg);
+    const bgImg = E.bg && E.bg.url ? 'url(' + E.bg.url + ') center/cover no-repeat' : E.bg ? 'linear-gradient(160deg,rgba(' + this.rgb(col) + ',.95),rgba(20,22,40,.9) 70%)' : (E.bgColor || tp.bg);
     V.phone = { position: 'relative', width: 300, height: 600, flex: 'none', borderRadius: 38, overflow: 'hidden', border: '7px solid #1b1e2e', boxShadow: '0 22px 50px rgba(0,0,0,.5)', fontFamily: FONTS[E.font] || FONTS[0], color: txc, background: E.bgColor || tp.bg };
     V.bgLayer = { position: 'absolute', inset: E.blur ? -12 : 0, background: bgImg, filter: E.bg && E.blur ? 'blur(8px)' : 'none', opacity: 1 };
     V.screen = { position: 'absolute', inset: 0, overflowY: 'auto', padding: '26px 16px 10px', display: 'flex', flexDirection: 'column', zIndex: 1, background: E.bg && E.blur ? 'rgba(11,13,22,.18)' : 'transparent' };
     V.hasSocials = E.socials.length > 0; V.socPrev = E.socials.map(x => ({ icon: spI[x.platform] || 'ph ph-globe', style: { fontSize: 17, color: txc, opacity: .9 } }));
     V.isSlides = E.ppMode === 'slides' && E.slides.length > 1; V.slideDots = E.slides.map((_, i) => ({ width: i === 0 ? 12 : 5, height: 5, borderRadius: 99, background: txc, opacity: i === 0 ? .9 : .4 }));
     const ppM = E.ppMode === 'slides' ? E.slides[0] : E.pp; V.ppIcon = ppM && ppM.type === 'video' ? 'ph-fill ph-play' : (ppM ? '' : 'ph ph-user');
-    const ppUrl = ppM && ppM.url ? (ppM.thumbnail_url || ppM.url) : null;
+    const ppUrl = ppM && ppM.url ? ppM.url : null;
     V.avatar = Object.assign(this.avatar(col, 82), { border: '3px solid rgba(255,255,255,.3)', color: '#ffffff' }, ppUrl ? { background: 'url(' + ppUrl + ') center/cover no-repeat' } : {});
     V.previewName = E.dname || 'Nom affiché'; V.nameStyle = { fontSize: 18, fontWeight: 700, color: txc }; V.badgeStyle = { fontSize: 16, color: E.verifiedColor }; V.unameStyle = { textAlign: 'center', fontSize: 12, opacity: .75, marginTop: 2 };
     V.bioStyle = { textAlign: 'center', fontSize: 12.5, lineHeight: 1.45, marginTop: 8, whiteSpace: 'pre-wrap', color: txc, opacity: .92 };
