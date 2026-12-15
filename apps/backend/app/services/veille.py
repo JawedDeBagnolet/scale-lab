@@ -501,22 +501,72 @@ async def _fetch_feed_items(feed_client, user_pk: str, per_source: int) -> list[
 
 
 async def _download_thumb(url: str, filename: str) -> str | None:
-    """Download an image from IG CDN and save to media/thumbs/. Returns local path or None."""
+    """Download an image from IG/Threads CDN and upload to R2 for permanent storage.
+
+    Falls back to local disk if R2 upload fails.
+    Returns the permanent URL (R2 or local).
+    """
     if not url:
         return None
+
+    # Check if already on R2 (permanent URL)
+    if "/media/shared/" in url or "/media/p/" in url:
+        return url
+
+    # Check local fallback
     path = os.path.join(_MEDIA_DIR, filename)
     if os.path.exists(path):
+        # Already downloaded locally — try to migrate to R2
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+            r2_url = await _upload_to_r2(data, filename)
+            if r2_url:
+                return r2_url
+        except Exception:
+            pass
         return f"/media/thumbs/{filename}"
+
     try:
         import httpx
         async with httpx.AsyncClient(timeout=8, follow_redirects=True) as client:
             resp = await client.get(url)
             if resp.status_code == 200 and len(resp.content) > 500:
+                # Try R2 first (permanent)
+                r2_url = await _upload_to_r2(resp.content, filename)
+                if r2_url:
+                    return r2_url
+
+                # Fallback: save locally
                 with open(path, "wb") as f:
                     f.write(resp.content)
                 return f"/media/thumbs/{filename}"
     except Exception:
         pass
+    return None
+
+
+async def _upload_to_r2(data: bytes, filename: str) -> str | None:
+    """Upload image bytes to R2 via the gateway. Returns permanent URL or None."""
+    try:
+        import httpx
+        from app.config import settings
+
+        gateway_url = os.environ.get("GATEWAY_URL", "https://api.scalelab.win")
+        api_secret = settings.api_secret
+
+        async with httpx.AsyncClient(timeout=15, verify=False) as client:
+            resp = await client.post(
+                f"{gateway_url}/api/upload/media",
+                headers={"Authorization": f"Bearer {api_secret}"},
+                files={"file": (filename, data, "image/jpeg")},
+            )
+            if resp.status_code in (200, 201):
+                result = resp.json()
+                return result.get("url")
+            _scan_logger.warning("R2 upload failed for %s: HTTP %d", filename, resp.status_code)
+    except Exception as e:
+        _scan_logger.warning("R2 upload error for %s: %s", filename, str(e)[:80])
     return None
 
 
