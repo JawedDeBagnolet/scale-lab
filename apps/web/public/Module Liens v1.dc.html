@@ -1350,23 +1350,24 @@ class Component extends DCLogic {
     Object.assign(le, this.lpPreview(E));
     // media picker — fetches real R2 medias from API
     const PK = s.lpPick; le.pickOpen = !!PK; le.closePick = () => this.setState({ lpPick: null, _lpPickKey: null });
-    if (PK) {
+    if (PK) { const _SD = window.SCALE_DATA;
       const apply = m => { const tgt = PK.target; if (tgt === 'bg') set({ bg: m }); else if (tgt === 'pp') set({ pp: m }); else if (tgt === 'slide') set(L => ({ slides: L.slides.concat([m]).slice(0, 5) })); else if (tgt === 'audio') setIn('audio', { name: m.name, url: m.url }); else if (tgt === 'seo') setIn('seo', { img: m }); else if (tgt.startsWith('blk:')) { const q = tgt.split(':'); setB(+q[1], B => ({ imgs: Object.assign({}, B.imgs, { [q[2]]: m }) })); } else if (tgt.startsWith('sld:')) { const q = tgt.split(':'); setB(+q[1], B => ({ slides: B.slides.map((y, k) => k === +q[2] ? Object.assign({}, y, { img: m }) : y) })); } this.setState({ lpPick: null, _lpPickKey: null }); };
       // load media from API (async fetch, non-blocking)
       const pickKey = (E.persona || '') + ':' + PK.accept;
       if (s._lpPickKey !== pickKey) { this.state._lpPickKey = pickKey; this.state._lpPickMedia = null;
-        const qs = 'plateforme=links' + (E.persona ? '&persona_id=' + E.persona : '') + (PK.accept === 'audio' ? '&media_type=audio' : PK.accept === 'image' ? '&media_type=image' : '');
-        SD.apiAsync('GET', '/posting/medias?' + qs).then(r => { if (r && r.length !== undefined) this.setState({ _lpPickMedia: r }); }); }
+        if (_SD && _SD._live) { const qs = 'plateforme=links' + (E.persona ? '&persona_id=' + E.persona : '') + (PK.accept === 'audio' ? '&media_type=audio' : PK.accept === 'image' ? '&media_type=image' : '');
+          _SD.apiAsync('GET', '/posting/medias?' + qs).then(r => { if (r && r.length !== undefined) this.setState({ _lpPickMedia: r }); }); }
+        else this.state._lpPickMedia = []; }
       let items = (s._lpPickMedia || []).map(m => ({ id: m.id, type: m.media_type, name: m.folder || m.url.split('/').pop(), url: m.url, thumbnail_url: m.thumbnail_url, content_type: m.content_type }));
       items = items.filter(m => PK.accept === 'audio' ? m.type === 'audio' : PK.accept === 'image' ? m.type === 'image' : m.type !== 'audio');
       le.pickTitle = PK.title; le.pickItems = items.map(m => ({ name: m.name, icon: mIcon(m), tile: Object.assign(mTile(m, '100%', 100), { width: '100%' }), go: () => apply(m) }));
       le.pickLoading = !s._lpPickMedia; le.pickEmpty = s._lpPickMedia && items.length === 0;
       le.pickUpload = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = PK.accept === 'audio' ? 'audio/*' : PK.accept === 'image' ? 'image/*' : 'image/*,video/*';
-        inp.onchange = () => { const f = inp.files[0]; if (!f) return;
-          const r2 = SD.apiUpload(f, E.persona || null); if (!r2 || !r2.url) { this.toast('Erreur upload'); return; }
+        inp.onchange = () => { const f = inp.files[0]; if (!f || !_SD || !_SD._live) return;
+          const r2 = _SD.apiUpload(f, E.persona || null); if (!r2 || !r2.url) { this.toast('Erreur upload'); return; }
           const ct = PK.target === 'bg' ? 'lp_bg' : PK.target === 'pp' ? 'lp_avatar' : PK.target === 'audio' ? 'lp_audio' : 'lp_tile';
           const md = { media_type: f.type.startsWith('audio') ? 'audio' : f.type.startsWith('video') ? 'video' : 'image', url: r2.url, plateforme: 'links', content_type: ct, persona_id: E.persona || null, folder: f.name };
-          const mr = SD.apiPost('/posting/medias', md); if (mr && mr.id) { apply({ id: mr.id, type: mr.media_type, name: f.name, url: mr.url, thumbnail_url: mr.thumbnail_url }); this.setState({ _lpPickMedia: null, _lpPickKey: null }); } else this.toast('Média enregistré dans R2 mais pas en base'); };
+          const mr = _SD.apiPost('/posting/medias', md); if (mr && mr.id) { apply({ id: mr.id, type: mr.media_type, name: f.name, url: mr.url, thumbnail_url: mr.thumbnail_url }); this.setState({ _lpPickMedia: null, _lpPickKey: null }); } else this.toast('Média enregistré dans R2 mais pas en base'); };
         inp.click(); }; }
     else { le.pickItems = []; le.pickTitle = ''; le.pickLoading = false; le.pickEmpty = false; }
     // stats / delete / save
