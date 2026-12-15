@@ -483,7 +483,7 @@ a:hover { color: #b9d0ff; }
 <div style="padding:14px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);display:flex;flex-direction:column;gap:12px">
 <div><div style="font-size:12.5px;font-weight:600;color:#e8eaf3">Fond de page</div><div style="font-size:11.5px;color:#8a91a8;margin-top:1px">Image (JPEG, PNG, GIF, WEBP) ou vidéo (MP4, MOV), compressée automatiquement</div></div>
 <div style="display:flex;align-items:center;gap:12px">
-<div onClick="{{ le.pickBg }}" style="{{ le.bgTile }}" style-hover="border-color:rgba(148,163,184,.6)"><i class="{{ le.bgIcon }}" style="font-size:20px;color:rgba(255,255,255,.75)"></i><span style="font-size:10.5px;color:#e8eaf3;text-align:center;padding:0 6px">{{ le.bgName }}</span></div>
+<div onClick="{{ le.pickBg }}" style="{{ le.bgTile }}" style-hover="border-color:rgba(148,163,184,.6)"><sc-if value="{{ !le.hasBg }}"><i class="{{ le.bgIcon }}" style="font-size:20px;color:rgba(255,255,255,.75)"></i><span style="font-size:10.5px;color:#e8eaf3;text-align:center;padding:0 6px">{{ le.bgName }}</span></sc-if></div>
 <div style="flex:1;display:flex;flex-direction:column;gap:10px">
 <div style="display:flex;gap:8px"><div onClick="{{ le.pickBg }}" style="display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:9px;border:1px solid rgba(255,255,255,.1);font-size:12px;font-weight:600;color:#e8eaf3;cursor:pointer" style-hover="background:rgba(255,255,255,.06)"><i class="ph ph-image" style="font-size:13px"></i>Choisir</div><sc-if value="{{ le.hasBg }}"><div onClick="{{ le.clearBg }}" style="display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:9px;border:1px solid rgba(255,255,255,.1);font-size:12px;font-weight:600;color:#c5c9d8;cursor:pointer" style-hover="background:rgba(255,255,255,.06)">Retirer</div></sc-if></div>
 <div onClick="{{ le.toggleBlur }}" style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:12.5px;color:#e8eaf3"><div style="{{ le.blurTrack }}"><div style="{{ knob }}"></div></div>Flou « verre dépoli » sur le fond</div>
@@ -1187,14 +1187,15 @@ class Component extends DCLogic {
     V.showPp = E.showPp; V.verified = E.verified; V.online = E.online; V.respTime = E.resp; V.uname = E.uname; V.hasUname = !!E.uname; V.audioOn = E.audio.on; V.audioCtaPrev = E.audio.cta || E.audio.name || 'Audio';
     const tp = TPL[E.template] || TPL[0]; const txc = E.textColor || tp.tx;
     // preview
-    const bgImg = E.bg ? 'linear-gradient(160deg,rgba(' + this.rgb(col) + ',.95),rgba(20,22,40,.9) 70%)' : (E.bgColor || tp.bg);
+    const bgImg = E.bg && E.bg.url ? 'url(' + (E.bg.thumbnail_url || E.bg.url) + ') center/cover no-repeat' : E.bg ? 'linear-gradient(160deg,rgba(' + this.rgb(col) + ',.95),rgba(20,22,40,.9) 70%)' : (E.bgColor || tp.bg);
     V.phone = { position: 'relative', width: 300, height: 600, flex: 'none', borderRadius: 38, overflow: 'hidden', border: '7px solid #1b1e2e', boxShadow: '0 22px 50px rgba(0,0,0,.5)', fontFamily: FONTS[E.font] || FONTS[0], color: txc, background: E.bgColor || tp.bg };
     V.bgLayer = { position: 'absolute', inset: E.blur ? -12 : 0, background: bgImg, filter: E.bg && E.blur ? 'blur(8px)' : 'none', opacity: 1 };
     V.screen = { position: 'absolute', inset: 0, overflowY: 'auto', padding: '26px 16px 10px', display: 'flex', flexDirection: 'column', zIndex: 1, background: E.bg && E.blur ? 'rgba(11,13,22,.18)' : 'transparent' };
     V.hasSocials = E.socials.length > 0; V.socPrev = E.socials.map(x => ({ icon: spI[x.platform] || 'ph ph-globe', style: { fontSize: 17, color: txc, opacity: .9 } }));
     V.isSlides = E.ppMode === 'slides' && E.slides.length > 1; V.slideDots = E.slides.map((_, i) => ({ width: i === 0 ? 12 : 5, height: 5, borderRadius: 99, background: txc, opacity: i === 0 ? .9 : .4 }));
     const ppM = E.ppMode === 'slides' ? E.slides[0] : E.pp; V.ppIcon = ppM && ppM.type === 'video' ? 'ph-fill ph-play' : (ppM ? '' : 'ph ph-user');
-    V.avatar = Object.assign(this.avatar(col, 82), { border: '3px solid rgba(255,255,255,.3)', color: '#ffffff' });
+    const ppUrl = ppM && ppM.url ? (ppM.thumbnail_url || ppM.url) : null;
+    V.avatar = Object.assign(this.avatar(col, 82), { border: '3px solid rgba(255,255,255,.3)', color: '#ffffff' }, ppUrl ? { background: 'url(' + ppUrl + ') center/cover no-repeat' } : {});
     V.previewName = E.dname || 'Nom affiché'; V.nameStyle = { fontSize: 18, fontWeight: 700, color: txc }; V.badgeStyle = { fontSize: 16, color: E.verifiedColor }; V.unameStyle = { textAlign: 'center', fontSize: 12, opacity: .75, marginTop: 2 };
     V.bioStyle = { textAlign: 'center', fontSize: 12.5, lineHeight: 1.45, marginTop: 8, whiteSpace: 'pre-wrap', color: txc, opacity: .92 };
     const tok = x => x.replace(/\{city\}/g, 'Paris').replace(/\{region\}/g, 'Île-de-France').replace(/\{country\}/g, 'France').replace(/\\n/g, '\n');
