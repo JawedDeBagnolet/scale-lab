@@ -84,6 +84,8 @@ async def list_medias(
     media_type: str | None = None,
     folder: str | None = None,
     used: bool | None = None,
+    plateforme: str | None = None,
+    content_type: str | None = None,
 ) -> Sequence[Media]:
     q = select(Media).order_by(Media.created_at.desc())
     if persona_id:
@@ -94,6 +96,10 @@ async def list_medias(
         q = q.where(Media.folder == folder)
     if used is not None:
         q = q.where(Media.used == used)
+    if plateforme:
+        q = q.where(Media.plateforme == plateforme)
+    if content_type:
+        q = q.where(Media.content_type == content_type)
     result = await db.execute(q)
     return result.scalars().all()
 

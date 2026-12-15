@@ -104,10 +104,13 @@ async def list_medias(
     media_type: str | None = Query(None),
     folder: str | None = Query(None),
     used: bool | None = Query(None),
+    plateforme: str | None = Query(None),
+    content_type: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
 ):
     return await service.list_medias(
         db, persona_id=persona_id, media_type=media_type, folder=folder, used=used,
+        plateforme=plateforme, content_type=content_type,
     )
 
 
