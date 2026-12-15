@@ -368,6 +368,17 @@ from datetime import datetime, timezone
 _scan_logger = logging.getLogger("veille.scan")
 
 
+def _fmt_dur(seconds: int) -> str:
+    """Format duration in seconds to a readable string (e.g. '2 min 30 s')."""
+    if seconds < 60:
+        return f"{seconds} s"
+    m, s = divmod(seconds, 60)
+    if m < 60:
+        return f"{m} min" if s == 0 else f"{m} min {s} s"
+    h, m = divmod(m, 60)
+    return f"{h} h {m} min"
+
+
 async def _build_feed_client(client):
     """Build an IGApiClient from the scraper client's session."""
     from app.services.ig_api import IGApiClient
@@ -783,6 +794,7 @@ async def run_scan_background(
         "posts_new": 0,
         "qualified": 0,
         "errors": [],
+        "_start": time.time(),
     }
 
     try:
@@ -991,6 +1003,7 @@ async def _run_scan_inner(
                     "posts_new": stats["posts_new"],
                     "sources_created": stats["sources_created"],
                     "plat": "ig",
+                    "dur": _fmt_dur(round(time.time() - stats.get("_start", time.time()))),
                 },
             ))
             await log_db.commit()
@@ -1334,6 +1347,7 @@ async def run_scan_th_background(
         "posts_new": 0,
         "qualified": 0,
         "errors": [],
+        "_start": time.time(),
     }
 
     try:
@@ -1521,16 +1535,18 @@ async def _run_scan_th_inner(
                 module="veille",
                 event_type="veille.scan",
                 level="info",
-                message=f"Threads scan: {len(seeds)} seeds, {stats['posts_found']} posts",
+                message=f"Threads scan: {len(seeds)} seeds, {stats['posts_found']} posts, {stats['qualified']} qualifiés",
                 meta={
                     "kind": "manual",
                     "seeds": seeds,
                     "waves": waves_completed,
                     "analysed": stats["sources_scanned"],
+                    "qualified": stats["qualified"],
                     "posts": stats["posts_found"],
                     "posts_new": stats["posts_new"],
                     "sources_created": stats["sources_created"],
                     "plat": "th",
+                    "dur": _fmt_dur(round(time.time() - stats.get("_start", time.time()))),
                 },
             ))
             await log_db.commit()
