@@ -1,0 +1,14 @@
+name = "scale-links"
+main = "src/worker.js"
+compatibility_date = "2024-09-23"
+
+# KV namespace for links, domains, templates, clicks, leads
+[[kv_namespaces]]
+binding = "LINKS_KV"
+id = ""  # Fill after: wrangler kv namespace create LINKS_KV
+
+[vars]
+# API_TOKEN = ""  # Set via wrangler secret
+# CF_ACCOUNT = "" # Set via wrangler secret
+# CF_API_TOKEN = "" # Set via wrangler secret
+CF_WORKER_NAME = "scale-links"
