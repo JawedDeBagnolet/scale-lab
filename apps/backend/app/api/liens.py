@@ -135,3 +135,64 @@ async def record_click(
     if not link:
         raise HTTPException(404, "link not found")
     return await service.record_click(db, link_id, data)
+
+
+# --- Worker sync (LP, analytics, leads) ----------------------------------------
+
+from app.services import links_worker as worker
+
+
+@router.post("/worker/sync-link")
+async def worker_sync_link(data: dict):
+    """Push a link to the Scale Links Worker KV."""
+    return await worker.sync_link(**data)
+
+
+@router.post("/worker/sync-domain")
+async def worker_sync_domain(data: dict):
+    """Push a domain to the Worker (with auto DNS setup)."""
+    return await worker.sync_domain(**data)
+
+
+@router.delete("/worker/delete-domain")
+async def worker_delete_domain(data: dict):
+    """Delete a domain from the Worker."""
+    return await worker.delete_domain(data["domain_id"])
+
+
+@router.get("/worker/analytics")
+async def worker_analytics(
+    link_id: str = Query(""),
+    domain: str = Query(""),
+    days: int = Query(7),
+):
+    """Get analytics from the Worker."""
+    return await worker.get_analytics(link_id=link_id, domain=domain, days=days)
+
+
+@router.get("/worker/leads")
+async def worker_leads(
+    domain: str = Query(""),
+    status: str = Query(""),
+    limit: int = Query(50),
+):
+    """Get leads from the Worker CRM."""
+    return await worker.get_leads(domain=domain, status=status, limit=limit)
+
+
+@router.get("/worker/lead-stats")
+async def worker_lead_stats(days: int = Query(7)):
+    """Get lead statistics from the Worker."""
+    return await worker.get_lead_stats(days=days)
+
+
+@router.get("/worker/templates")
+async def worker_templates():
+    """List LP templates from the Worker."""
+    return await worker.list_templates()
+
+
+@router.post("/worker/sync-template")
+async def worker_sync_template(data: dict):
+    """Push a LP template to the Worker."""
+    return await worker.sync_template(**data)
