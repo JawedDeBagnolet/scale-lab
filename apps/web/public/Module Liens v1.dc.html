@@ -723,10 +723,10 @@ class Component extends DCLogic {
       const hsh = function(s) { var h = 0; for (var i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0; return (h >>> 0) / 4294967295; };
       // Build domains from backend + GMS
       const domMap = {}; const domains = SD.domains.map(d => { var o = { id: d.id, host: d.host, max: d.max || 500 }; domMap[d.id] = d.host; return o; });
-      if (!domains.length) domains.push({ host: 'gms.fyi', max: 20 });
-      if (hasGMS && !domains.some(d => d.host === 'gms.fyi')) domains.push({ host: 'gms.fyi', max: 50 });
+      if (!domains.length) domains.push({ host: 'links.scalelab.win', max: 20 });
+      
       // Build Scale Lab links from backend data
-      var linksL = SD.trackedLinks.map(l => ({ id: l.id, src: l.type === 'landing' ? 'sl' : 'sl', dom: domMap[l.dom] || l.dom || 'gms.fyi', slug: l.slug, title: l.title || '', type: l.type || 'direct', lp: null, dest: l.dest || '', plat: l.plat || 'none', persona: l.persona, acc: l.acc, asg: null, ctaR: 0, active: l.active !== false, group: l.group || '', created: dayOf(l.created_at), clicks: Array(N).fill(0), uni: Array(N).fill(0), bots: Array(N).fill(0), cta: Array(N).fill(0), ctry: {}, ref: {}, dev: { mobile: .85, tablet: .05, desktop: .1 }, city: {}, lang: {}, brow: {}, bw: [1, .5, .3, .2, .15] }));
+      var linksL = SD.trackedLinks.map(l => ({ id: l.id, src: l.type === 'landing' ? 'sl' : 'sl', dom: domMap[l.dom] || l.dom || 'links.scalelab.win', slug: l.slug, title: l.title || '', type: l.type || 'direct', lp: null, dest: l.dest || '', plat: l.plat || 'none', persona: l.persona, acc: l.acc, asg: null, ctaR: 0, active: l.active !== false, group: l.group || '', created: dayOf(l.created_at), clicks: Array(N).fill(0), uni: Array(N).fill(0), bots: Array(N).fill(0), cta: Array(N).fill(0), ctry: {}, ref: {}, dev: { mobile: .85, tablet: .05, desktop: .1 }, city: {}, lang: {}, brow: {}, bw: [1, .5, .3, .2, .15] }));
       // Build GMS links from API data
       var landingsL = [];
       if (hasGMS && gmsLinks.length) {
@@ -735,7 +735,7 @@ class Component extends DCLogic {
           if (existIds[gl.id]) return;
           var isLanding = gl.type === 'landing' || gl.landing_page;
           var slug = gl.slug || gl.short_url || gl.id;
-          var dom = gl.domain || 'gms.fyi';
+          var dom = gl.domain || 'links.scalelab.win';
           var dest = gl.destination_url || gl.url || '';
           var plat = 'none';
           if (gl.platform) plat = gl.platform;
@@ -772,7 +772,7 @@ class Component extends DCLogic {
       }
       // Set domain max based on actual link count
       domains.forEach(function(d) { var n = linksL.filter(function(l) { return l.dom === d.host; }).length; if (n >= d.max) d.max = n + 5; });
-      this._gmsDomains = hasGMS ? Array.from(new Set(['gms.fyi'].concat(gmsLinks.map(function(l) { return l.domain || 'gms.fyi'; })))) : ['gms.fyi'];
+      this._gmsDomains = [];
       var CWL = { FR: { FR: .66, BE: .1, CH: .06, CA: .05, MA: .04, DE: .03, GB: .03, US: .03 }, US: { US: .68, CA: .1, GB: .08, AU: .06, DE: .03, MX: .05 }, ES: { ES: .58, MX: .14, AR: .08, CO: .07, US: .05, IT: .04, FR: .04 } };
       this._CW = CWL;
       this._mkFinish = function(l, mk) { if (!l.ctry || !Object.keys(l.ctry).length) { var W = CWL[mk] || CWL.FR; var o = {}; var t2 = 0; Object.keys(W).forEach(function(k) { o[k] = W[k] * (.75 + hsh(l.id + k) * .5); t2 += o[k]; }); Object.keys(o).forEach(function(k) { o[k] /= t2; }); l.ctry = o; } l.active = l.active !== false; if (!l.bw || !l.bw.length) l.bw = [1, .5, .3, .2, .15]; };
@@ -798,7 +798,7 @@ class Component extends DCLogic {
       if (o.cd) blocks.unshift(blk('9', { label: 'Promo -50 % encore', cstyle: 'glass-effect' }));
       if (o.promo) blocks.push(blk('10', { label: 'CLARA50', cstyle: 'custom-color', ccolor: '#ec4899' }));
       blocks.push(blk('7', { label: '' }));
-      landings.push({ id: 'lp' + (i + 1), src: 'sl', persona: p.id, name: p.first + ' · bio principale', dname: p.first, uname: '@' + slug(p.first) + (p.market === 'US' ? '.xo' : '.of'), bio: L3(p, 'Coucou **{city}** ! Tous mes liens juste en dessous', 'Hey **{city}**! All my links below', 'Hola **{city}**, todos mis enlaces aquí'), notes: '', group: i < 3 ? 'Bios principales' : 'Tests', dom: 'gms.fyi', slug: slug(p.first), sources: x[1],
+      landings.push({ id: 'lp' + (i + 1), src: 'sl', persona: p.id, name: p.first + ' · bio principale', dname: p.first, uname: '@' + slug(p.first) + (p.market === 'US' ? '.xo' : '.of'), bio: L3(p, 'Coucou **{city}** ! Tous mes liens juste en dessous', 'Hey **{city}**! All my links below', 'Hola **{city}**, todos mis enlaces aquí'), notes: '', group: i < 3 ? 'Bios principales' : 'Tests', dom: 'links.scalelab.win', slug: slug(p.first), sources: x[1],
         bg: o.bg || null, blur: !!o.blur, showPp: true, ppMode: o.slides ? 'slides' : 'single', pp: { type: 'image', name: slug(p.first) + '_avatar.jpg' }, slides: o.slides ? [{ type: 'image', name: slug(p.first) + '_01.jpg' }, { type: 'video', name: slug(p.first) + '_02.mp4' }, { type: 'image', name: slug(p.first) + '_03.jpg' }] : [], audio: { on: !!o.audio, name: o.audio ? slug(p.first) + '_vocal.m4a' : '', autoplay: true, loop: true, cta: o.audio ? 'Écoute mon message' : '' },
         verified: !!o.verified, verifiedColor: '#8db4fd', online: !!o.online, resp: '1h', loc: { display: o.loc || 0, position: 0, style: 1 }, locFallback: p.city, socials: [{ platform: 'instagram', url: 'https://instagram.com/' }],
         template: x[2], font: i % 6, bgColor: '', textColor: '', disableLogos: false, blocks,
@@ -806,7 +806,7 @@ class Component extends DCLogic {
         agency: { ga: '', fb: '', tt: '', sc: '', x: '', xev: '', hj: '' }, tparams: [{ name: 'utm_campaign', enabled: true }], white: false,
         ab: o.ab ? { enabled: true, control: 50, variants: [{ name: 'Bio courte', weight: 30 }, { name: 'Fond photo', weight: 20 }] } : { enabled: false, control: 100, variants: [] } });
     });
-    this._gmsDomains = ['gms.fyi', 'bio.velvetlinks.co'];
+    this._gmsDomains = [];
     const links = []; let li = 0;
     const CW = { FR: { FR: .66, BE: .1, CH: .06, CA: .05, MA: .04, DE: .03, GB: .03, US: .03 }, US: { US: .68, CA: .1, GB: .08, AU: .06, DE: .03, MX: .05 }, ES: { ES: .58, MX: .14, AR: .08, CO: .07, US: .05, IT: .04, FR: .04 } };
     const RW = { ig: { Instagram: .8, Direct: .13, Autres: .07 }, th: { Threads: .68, Instagram: .17, Direct: .1, Autres: .05 }, x: { X: .8, Direct: .14, Autres: .06 }, sc: { Snapchat: .78, Direct: .15, Autres: .07 }, tt: { TikTok: .8, Direct: .13, Autres: .07 }, none: { Direct: .64, Instagram: .18, Autres: .18 } };
@@ -820,7 +820,7 @@ class Component extends DCLogic {
         mkSeries(l, rg(25, 170), R() < .3 ? Math.floor(rg(8, 70)) : 0, rg(-.35, .7)); finish(l, p.market); links.push(l); }); });
     [['maya', 'Bio Instagram', 'ig'], ['maya', 'Threads principal', 'th'], ['nina', 'Bio Instagram', 'ig'], ['nina', 'Lien de secours', null], ['alba', 'Bio Instagram', 'ig'], ['alba', 'Snapchat', 'sc'], ['sofia', 'Bio X', 'x'], ['lea', 'Test promo été', null], ['clara', 'Bio TikTok', 'tt']].forEach((x, i) => {
       const p = pById[x[0]]; if (!p) return; const lp = ['maya', 'nina', 'alba'].indexOf(p.id) >= 0 ? landings.find(y => y.persona === p.id) : null; const acc = x[2] ? SD.accounts.find(a => a.persona === p.id && a.plat === x[2]) : null;
-      const l = { id: 'g' + (i + 1), src: 'sl', dom: 'gms.fyi', slug: slug(p.first) + '-' + (x[2] || 'v' + (i + 1)), title: x[1] + ' · ' + p.first, type: lp && x[2] ? 'landing' : 'direct', lp: lp && x[2] ? lp.id : null, dest: ofUrl(p), plat: x[2] || 'none', persona: null, acc: null, asg: x[2] ? { plat: x[2], user: acc ? acc.handle : slug(p.first) + '.' + slug(p.last) } : null, ctaR: 0 };
+      const l = { id: 'g' + (i + 1), src: 'sl', dom: 'links.scalelab.win', slug: slug(p.first) + '-' + (x[2] || 'v' + (i + 1)), title: x[1] + ' · ' + p.first, type: lp && x[2] ? 'landing' : 'direct', lp: lp && x[2] ? lp.id : null, dest: ofUrl(p), plat: x[2] || 'none', persona: null, acc: null, asg: x[2] ? { plat: x[2], user: acc ? acc.handle : slug(p.first) + '.' + slug(p.last) } : null, ctaR: 0 };
       if (l.type === 'landing') l.ctaR = rg(.4, .62); mkSeries(l, rg(20, 140), R() < .3 ? Math.floor(rg(10, 60)) : 0, rg(-.3, .6)); finish(l, p.market); links.push(l); });
     links.forEach((l, i) => { l.group = l.src === 'sl' ? (l.type === 'landing' ? 'Bios' : 'Tests') : (l.type === 'landing' ? 'Bios' : i % 3 === 0 ? 'Campagnes' : ''); }); links[5].active = false; links[11] && (links[11].active = false);
     domains.forEach(d => { const n = links.filter(l => l.dom === d.host).length; d.max = n + (d.host === 'tap.lnkhub.io' ? 1 : d.host === 'go.velvetlinks.co' ? 8 : 0); });
@@ -925,11 +925,11 @@ class Component extends DCLogic {
     out.tabs = [['links', 'Liens', 'ph ph-link-simple'], ['analytics', 'Analytics', 'ph ph-chart-line-up'], ['landings', 'Landing pages', 'ph ph-browser'], ['domains', 'Domaines', 'ph ph-globe-hemisphere-west']].map(x => ({ label: x[1], icon: x[2], style: this.tabStyle(T === x[0]), go: () => this.setState({ tab: x[0], hv: null }), hasBadge: x[0] === 'domains' && full.length > 0, badge: String(full.length) }));
     out.showNew = T === 'links' || T === 'landings'; out.newLabel = T === 'landings' ? 'Nouvelle landing' : 'Nouveau lien';
     out.openNew = () => T === 'landings' ? this.openLp(null) : this.openEd(null);
-    out.srcSeg = [['all', 'Toutes les sources'], ['sl', 'Scale Lab'], ['sl', 'Scale Lab']].map(x => ({ label: x[1], style: this.segStyle(s.src === x[0]), go: () => this.setState({ src: x[0], dom: 'all' }) }));
+    out.srcSeg = [];
     out.platSeg = [['all', 'Toutes plateformes', 'ph ph-squares-four'], ['ig', 'Instagram', 'ph ph-instagram-logo'], ['th', 'Threads', 'ph ph-threads-logo'], ['x', 'X', 'ph ph-x-logo'], ['sc', 'Snapchat', 'ph ph-snapchat-logo'], ['tt', 'TikTok', 'ph ph-tiktok-logo'], ['none', 'Aucune', 'ph ph-globe-simple']].map(x => ({ label: x[1], icon: x[2], style: this.segStyle(s.plat === x[0]), go: () => this.setState({ plat: x[0] }) }));
     out.mkSeg = [['all', 'Tous marchés'], ['FR', 'FR'], ['US', 'US'], ['ES', 'ES']].map(x => ({ label: x[1], style: this.segStyle(s.mk === x[0]), go: () => this.setState({ mk: x[0] }) }));
     out.perChips = [{ name: 'Toutes les personas', dot: { display: 'none' }, style: this.chip(s.per === 'all'), go: () => this.setState({ per: 'all' }) }].concat(D.personas.map(p => ({ name: p.first, dot: this.dotSt(p.color), style: this.chip(s.per === p.id, p.color), go: () => this.setState({ per: s.per === p.id ? 'all' : p.id }) }))).concat([{ name: 'Non rattaché', dot: this.dotSt('#5b6175'), style: this.chip(s.per === 'none'), go: () => this.setState({ per: s.per === 'none' ? 'all' : 'none' }) }]);
-    const domList = (s.src === 'sl' ? [] : D.domains.map(d => d.host)).concat(s.src === 'sl' ? [] : ['gms.fyi']);
+    const domList = D.domains.map(d => d.host);
     out.domChipsF = [{ name: 'Tous les domaines', style: this.chip(s.dom === 'all'), go: () => this.setState({ dom: 'all' }) }].concat(domList.map(h => ({ name: h, style: Object.assign(this.chip(s.dom === h), { fontFamily: '\'Geist Mono\',monospace', fontSize: 11.5 }), go: () => this.setState({ dom: s.dom === h ? 'all' : h }) })));
     out.goDomains = () => this.setState({ tab: 'domains' });
     out.domAlerts = full.map(d => { const u = usage(d); const isFull = u >= d.max; const c = isFull ? ['#fda4af', 'rgba(244,114,140,.35)', 'rgba(244,114,140,.07)'] : ['#f5c77e', 'rgba(245,199,126,.3)', 'rgba(245,199,126,.06)']; return { host: d.host, text: isFull ? 'Domaine plein · ' + u + ' / ' + d.max + ' liens actifs. Aucun nouveau lien possible : augmente la limite, supprime des liens désactivés ou crée sur un autre domaine.' : 'Bientôt plein · ' + u + ' / ' + d.max + ' liens actifs (' + this.fP(u / d.max * 100, 0) + '). Augmente la limite ou ajoute un domaine.', icon: isFull ? 'ph ph-prohibit' : 'ph ph-warning', iconStyle: { fontSize: 17, color: c[0], flex: 'none' }, box: { display: 'flex', alignItems: 'center', gap: 12, padding: '11px 14px', borderRadius: 12, border: '1px solid ' + c[1], background: c[2] }, linkStyle: { display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 600, color: c[0], cursor: 'pointer', whiteSpace: 'nowrap' }, logsHref: 'Module%20Logs%20v1.dc.html#dom=' + encodeURIComponent(d.host) }; });
@@ -937,7 +937,7 @@ class Component extends DCLogic {
     if (T === 'analytics') this.vAnalytics(out, f, t, pf); else this._mapData = null;
     if (T === 'landings') this.vLandings(out, f, t);
     if (T === 'domains') this.vDomains(out, usage);
-    out.subtitle = T === 'links' ? D.links.length + ' liens · ' + D.links.filter(l => l.src === 'sl').length + ' Scale Lab · ' + D.links.filter(l => l.src === 'sl').length + ' Scale Links' : T === 'analytics' ? 'Clics des liens Scale Lab sur ' + s.period + ' jours, comparés aux ' + s.period + ' jours précédents' : T === 'landings' ? 'Pages intermédiaires avec boutons, vérification d\'âge, smart redirect et A/B testing' : D.domains.length + ' domaines · ' + D.domains.reduce((m, d) => m + usage(d), 0) + ' / ' + D.domains.reduce((m, d) => m + d.max, 0) + ' liens';
+    out.subtitle = T === 'links' ? D.links.length + ' liens · ' + D.links.length + ' liens' : T === 'analytics' ? 'Clics des liens Scale Lab sur ' + s.period + ' jours, comparés aux ' + s.period + ' jours précédents' : T === 'landings' ? 'Pages intermédiaires avec boutons, vérification d\'âge, smart redirect et A/B testing' : D.domains.length + ' domaines · ' + D.domains.reduce((m, d) => m + usage(d), 0) + ' / ' + D.domains.reduce((m, d) => m + d.max, 0) + ' liens';
     this.vCmpBar(out);
     if (s.det) this.vDet(out, f, t, pf);
     if (s.cmp) this.vCmp(out, f, t);
@@ -1136,8 +1136,8 @@ class Component extends DCLogic {
   vEd(out, usage) {
     const s = this.state, D = this.data; const E = s.ed; const set = o => this.setState({ ed: Object.assign({}, this.state.ed, o) }); const isNew = !E.id; const isSl = E.src === 'sl';
     out.edOpen = true; out.closeEd = () => this.setState({ ed: null });
-    const ed = { isNew, isSl, isGms: !isSl, title: isNew ? 'Nouveau lien' : 'Éditer le lien', sub: isSl ? 'Lien tracké sur un de tes domaines' : (isNew ? 'Créé dans Scale Links via l\'API' : 'Titre et URL de destination, modifiables ici') };
-    ed.srcSeg = [['sl', 'Scale Lab'], ['sl', 'Scale Lab']].map(x => ({ label: x[1], style: this.segStyle(E.src === x[0]), go: () => set({ src: x[0], dom: x[0] === 'sl' ? 'gms.fyi' : (D.domains[0] || {}).host, type: 'direct', lp: null }) }));
+    const ed = { isNew, isSl, isGms: !isSl, title: isNew ? 'Nouveau lien' : 'Éditer le lien', sub: isSl ? 'Lien tracké sur un de tes domaines' : (isNew ? 'Créé dans Scale Lab via l\'API' : 'Titre et URL de destination, modifiables ici') };
+    ed.srcSeg = [];
     ed.ttl = E.title; ed.setTtl = e => set({ title: e.target.value });
     const orig = E.id ? D.links.find(l => l.id === E.id) : null;
     ed.domChips = D.domains.map(d => { const u = usage(d) - (orig && orig.dom === d.host ? 1 : 0); const fullD = u >= d.max; const on = E.dom === d.host; return { name: d.host, usage: usage(d) + ' / ' + d.max, title: fullD ? 'Domaine plein' : '', style: Object.assign(this.chip(on), { fontSize: 12, cursor: fullD ? 'not-allowed' : 'pointer', opacity: fullD && !on ? .4 : 1 }), go: () => { if (!fullD) set({ dom: d.host, lp: E.type === 'landing' ? null : E.lp }); } }; });
@@ -1148,19 +1148,19 @@ class Component extends DCLogic {
     { const L0 = isSl && E.type === 'landing' && E.lp ? D.landings.find(x => x.id === E.lp) : null; ed.hasPv = !!L0; out.pv = L0 ? this.lpPreview(L0) : {};
       if (L0) { const Ls = D.links.filter(l => l.lp === L0.id); const P0 = this.state.period; let c = 0, k = 0; Ls.forEach(l => { const y = this.st(l, this.N - P0, this.N); c += y.c; k += y.k; }); ed.pvName = L0.name; ed.pvUrl = L0.dom + '/' + L0.slug; ed.pvFeats = [L0.blocks.length + ' blocs'].concat(L0.bg ? [L0.bg.type === 'video' ? 'Fond vidéo' : 'Fond image'] : []).concat(L0.blocks.some(b => b.age) ? ['18+'] : []).concat(L0.recovery.on ? ['Recovery'] : []).concat(L0.deeplink ? ['Deeplink'] : []); ed.pvStats = Ls.length + ' lien' + (Ls.length > 1 ? 's' : '') + ' pointe' + (Ls.length > 1 ? 'nt' : '') + ' déjà vers cette landing · ' + this.fN(c) + ' visites · CTR ' + (c ? this.fP(k / c * 100, 0) : '—') + ' sur ' + P0 + ' j'; ed.pvEdit = () => { this.setState({ ed: null }); this.openLp(L0); }; } }
     ed.showDest = !isSl || E.type === 'direct'; ed.dest = E.dest; ed.setDest = e => set({ dest: e.target.value.trim() });
-    ed.showSlug = isSl || isNew; ed.slugHint = isSl ? '' : '· optionnel, généré par Scale Links si vide'; ed.prefix = (isSl ? E.dom : 'gms.fyi') + '/'; ed.slug = E.slug; ed.setSlug = e => set({ slug: e.target.value.toLowerCase().replace(/[^a-z0-9-_]/g, '') });
+    ed.showSlug = isSl || isNew; ed.slugHint = isSl ? '' : '· optionnel, généré par Scale Lab si vide'; ed.prefix = (isSl ? E.dom : '') + '/'; ed.slug = E.slug; ed.setSlug = e => set({ slug: e.target.value.toLowerCase().replace(/[^a-z0-9-_]/g, '') });
     ed.platSeg = ['ig', 'x', 'th', 'sc', 'tt', 'none'].map(k => ({ label: this.PL[k][0], icon: this.PL[k][1], style: this.segStyle(E.plat === k), go: () => set({ plat: k, acc: null }) }));
     ed.perPick = D.personas.map(q => ({ name: q.first, dot: this.dotSt(q.color), style: this.chip(E.persona === q.id, q.color), go: () => set({ persona: E.persona === q.id ? null : q.id, acc: null }) }));
     const accs = E.persona ? D.accounts.filter(c => c.persona === E.persona && (E.plat === 'none' || c.plat === E.plat)) : [];
     ed.accPick = accs.map(c => ({ name: c.handle, icon: this.PL[c.plat][1], style: this.chip(E.acc === c.id), go: () => set({ acc: E.acc === c.id ? null : c.id }) }));
     ed.noAcc = !accs.length; ed.noAccTxt = !E.persona ? 'Choisis une persona pour voir ses comptes.' : 'Aucun compte ' + this.PL[E.plat][0] + ' pour cette persona.';
-    ed.preview = 'https://' + (isSl ? E.dom : 'gms.fyi') + '/' + (E.slug || (isSl ? '…' : 'auto'));
+    ed.preview = 'https://' + (isSl ? E.dom : '') + '/' + (E.slug || (isSl ? '…' : 'auto'));
     const errs = [];
     if (!isSl && !E.title.trim()) errs.push('Ajoute un titre');
     if (ed.showDest && !/^https?:\/\/[^\s.]+\.[^\s]+/.test(E.dest || '')) errs.push('URL de destination invalide');
     if (isSl && E.type === 'landing' && !E.lp) errs.push('Choisis une landing page');
     if (isSl && !E.slug) errs.push('Ajoute un slug');
-    const dom = isSl ? E.dom : 'gms.fyi'; if (E.slug && D.links.some(l => l.id !== E.id && l.dom === dom && l.slug === E.slug)) errs.push('Ce slug existe déjà sur ' + dom);
+    const dom = isSl ? E.dom : ''; if (E.slug && D.links.some(l => l.id !== E.id && l.dom === dom && l.slug === E.slug)) errs.push('Ce slug existe déjà sur ' + dom);
     if (isSl) { const d = D.domains.find(x => x.host === E.dom); if (!d) errs.push('Choisis un domaine'); else if (usage(d) - (orig && orig.dom === d.host ? 1 : 0) >= d.max) errs.push(d.host + ' est plein'); }
     const touched = E.dest || E.slug || E.title || !isNew; ed.errors = touched ? errs : [];
     ed.saveLabel = isNew ? 'Créer le lien' : 'Enregistrer'; ed.saveStyle = this.btn(!errs.length);
@@ -1175,7 +1175,7 @@ class Component extends DCLogic {
 
   openLp(x) {
     const D = this.data; let E;
-    if (!x) { const p = D.personas[0]; E = { id: null, src: 'sl', persona: p.id, name: '', dname: p.first, uname: '', bio: '', notes: '', group: '', dom: 'gms.fyi', slug: '', sources: ['ig'], bg: null, blur: false, showPp: true, ppMode: 'single', pp: null, slides: [], audio: { on: false, name: '', autoplay: true, loop: true, cta: '' }, verified: false, verifiedColor: '#8db4fd', online: false, resp: '1h', loc: { display: 0, position: 0, style: 1 }, locFallback: '', socials: [], template: 0, font: 0, bgColor: '', textColor: '', disableLogos: false, blocks: [this._blk('2', { label: 'Mon OnlyFans' })], recovery: { on: false, url: '' }, deeplink: true, strict: false, bot: 'none', challenge: false, seo: { title: '', desc: '', card: 'summary_large_image', img: null }, agency: { ga: '', fb: '', tt: '', sc: '', x: '', xev: '', hj: '' }, tparams: [], white: false, ab: { enabled: false, control: 100, variants: [] } }; }
+    if (!x) { const p = D.personas[0]; E = { id: null, src: 'sl', persona: p.id, name: '', dname: p.first, uname: '', bio: '', notes: '', group: '', dom: 'links.scalelab.win', slug: '', sources: ['ig'], bg: null, blur: false, showPp: true, ppMode: 'single', pp: null, slides: [], audio: { on: false, name: '', autoplay: true, loop: true, cta: '' }, verified: false, verifiedColor: '#8db4fd', online: false, resp: '1h', loc: { display: 0, position: 0, style: 1 }, locFallback: '', socials: [], template: 0, font: 0, bgColor: '', textColor: '', disableLogos: false, blocks: [this._blk('2', { label: 'Mon OnlyFans' })], recovery: { on: false, url: '' }, deeplink: true, strict: false, bot: 'none', challenge: false, seo: { title: '', desc: '', card: 'summary_large_image', img: null }, agency: { ga: '', fb: '', tt: '', sc: '', x: '', xev: '', hj: '' }, tparams: [], white: false, ab: { enabled: false, control: 100, variants: [] } }; }
     else E = JSON.parse(JSON.stringify(x));
     this.setState({ lp: E, lpSec: 'profile', lpBlk: x ? null : 0, lpAdd: false, lpPick: null, lpDel: false, lpTried: false, lpNewGroup: '' });
   }
@@ -1325,7 +1325,7 @@ class Component extends DCLogic {
       return o; });
     le.noBlocks = !E.blocks.length;
     // page
-    le.domPick = this._gmsDomains.map(h => ({ name: h, title: h === 'gms.fyi' ? 'Domaine Scale Links par défaut' : 'Domaine personnalisé vérifié dans Scale Links', style: Object.assign(this.chip(E.dom === h), { fontSize: 12 }), go: () => set({ dom: h }) }));
+    le.domPick = this._gmsDomains.map(h => ({ name: h, title: h === '' ? 'Domaine Scale Lab par défaut' : 'Domaine personnalisé vérifié dans Scale Lab', style: Object.assign(this.chip(E.dom === h), { fontSize: 12 }), go: () => set({ dom: h }) }));
     le.prefix = E.dom + '/'; le.slug = E.slug; le.setSlug = e => set({ slug: e.target.value.toLowerCase().replace(/[^a-z0-9-_]/g, '').slice(0, 24) }); le.copy = () => this.copy('https://' + E.dom + '/' + E.slug);
     const groups = Array.from(new Set(D.landings.map(x => x.group).concat([E.group]).filter(Boolean)));
     le.groups = groups.map(n => ({ name: n, style: this.chip(E.group === n), go: () => set({ group: E.group === n ? '' : n }) }));
@@ -1345,7 +1345,7 @@ class Component extends DCLogic {
     le.whiteTrack = tg(E.white); le.toggleWhite = () => set({ white: !E.white });
     // ab (read-only)
     const AB = E.ab; const abC = ['#8b7cf6', '#38bdf8', '#f5b04c', '#2dd4a8', '#f472b6', '#facc15', '#a3e635', '#fb923c', '#c084fc', '#94a3b8'];
-    le.abTitle = AB.enabled ? 'Test en cours · ' + (AB.variants.length + 1) + ' versions' : 'Aucun test A/B'; le.abSub = AB.enabled ? 'Répartition des visiteurs, fixée par visiteur pendant toute la durée du test' : 'Les variantes créées dans Scale Links apparaîtront ici'; le.abState = AB.enabled ? 'Actif' : 'Inactif'; le.abPill = AB.enabled ? this.pill('#86efac', 'rgba(74,222,128,.1)') : this.pill('#aab0c5', 'rgba(255,255,255,.06)');
+    le.abTitle = AB.enabled ? 'Test en cours · ' + (AB.variants.length + 1) + ' versions' : 'Aucun test A/B'; le.abSub = AB.enabled ? 'Répartition des visiteurs, fixée par visiteur pendant toute la durée du test' : 'Les variantes créées dans Scale Lab apparaîtront ici'; le.abState = AB.enabled ? 'Actif' : 'Inactif'; le.abPill = AB.enabled ? this.pill('#86efac', 'rgba(74,222,128,.1)') : this.pill('#aab0c5', 'rgba(255,255,255,.06)');
     le.abRows = [{ name: 'Original (contrôle)', weight: AB.control }].concat(AB.variants).map((r, i) => ({ name: r.name, weight: r.weight + ' %', dot: this.dotSt(abC[i]), seg: { flex: Math.max(.01, r.weight), background: abC[i], borderRadius: 3 } }));
     Object.assign(le, this.lpPreview(E));
     // media picker
@@ -1361,7 +1361,7 @@ class Component extends DCLogic {
     const nUse = E.id ? D.links.filter(l => l.lp === E.id).length : 0; le.canDel = !!E.id;
     le.delTitle = nUse ? 'Utilisée par ' + nUse + ' lien' + (nUse > 1 ? 's' : '') + ' : change-les d\'abord de destination' : ''; le.delLabel = s.lpDel ? 'Confirmer la suppression' : 'Supprimer';
     le.delStyle = { display: 'flex', alignItems: 'center', gap: 7, height: 36, padding: '0 14px', borderRadius: 10, fontSize: 12.5, fontWeight: 600, color: '#fda4af', cursor: nUse ? 'not-allowed' : 'pointer', opacity: nUse ? .4 : 1, border: '1px solid ' + (s.lpDel ? 'rgba(244,114,140,.6)' : 'rgba(244,114,140,.3)'), background: s.lpDel ? 'rgba(244,114,140,.14)' : 'transparent' };
-    le.del = () => { if (nUse) return this.toast(le.delTitle); if (!s.lpDel) return this.setState({ lpDel: true }); D.landings = D.landings.filter(x => x.id !== E.id); this.bump({ lp: null, lpDel: false }); this.toast('Landing supprimée de Scale Links'); };
+    le.del = () => { if (nUse) return this.toast(le.delTitle); if (!s.lpDel) return this.setState({ lpDel: true }); D.landings = D.landings.filter(x => x.id !== E.id); this.bump({ lp: null, lpDel: false }); this.toast('Landing supprimée de Scale Lab'); };
     const okU = u => /^https?:\/\/\S+\.\S+/.test(u || ''); const errs = [];
     if (!E.name.trim()) errs.push(['profile', 'Ajoute un nom interne']);
     if (!E.dname.trim()) errs.push(['profile', 'Le nom affiché est obligatoire']);
@@ -1372,7 +1372,7 @@ class Component extends DCLogic {
     le.err = s.lpTried && errs.length ? errs[0][1] : '';
     le.apiHint = (E.id ? 'PATCH' : 'POST') + ' /v3/links' + (E.bg || E.pp || E.slides.length || E.audio.on ? ' · multipart (médias)' : '');
     le.saveLabel = E.id ? 'Enregistrer' : 'Créer la landing';
-    le.save = () => { if (errs.length) { const e0 = errs[0]; return this.setState({ lpTried: true, lpSec: e0[0], lpBlk: e0[2] != null ? e0[2] : s.lpBlk }); } const o = JSON.parse(JSON.stringify(E)); o.name = o.name.trim(); if (E.id) { const i = D.landings.findIndex(x => x.id === E.id); D.landings[i] = o; } else { o.id = 'lp' + Date.now().toString(36); D.landings.push(o); } this.bump({ lp: null, lpTried: false }); this.toast(E.id ? 'Landing mise à jour dans Scale Links' : 'Landing créée dans Scale Links'); };
+    le.save = () => { if (errs.length) { const e0 = errs[0]; return this.setState({ lpTried: true, lpSec: e0[0], lpBlk: e0[2] != null ? e0[2] : s.lpBlk }); } const o = JSON.parse(JSON.stringify(E)); o.name = o.name.trim(); if (E.id) { const i = D.landings.findIndex(x => x.id === E.id); D.landings[i] = o; } else { o.id = 'lp' + Date.now().toString(36); D.landings.push(o); } this.bump({ lp: null, lpTried: false }); this.toast(E.id ? 'Landing mise à jour dans Scale Lab' : 'Landing créée dans Scale Lab'); };
     out.le = le;
   }
 
