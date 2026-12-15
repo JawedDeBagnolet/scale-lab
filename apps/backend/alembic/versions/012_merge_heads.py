@@ -1,13 +1,13 @@
 """Merge ghost head 3830510e0d5c with 011.
 
 Revision ID: 012
-Revises: 011, 3830510e0d5c
+Revises: 011
 """
 
 from alembic import op
 
 revision = "012"
-down_revision = ("011", "3830510e0d5c")
+down_revision = "011"
 branch_labels = None
 depends_on = None
 
