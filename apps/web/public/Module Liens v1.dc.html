@@ -33,6 +33,8 @@ body { margin: 0; background: #0b0d16; }
 * { scrollbar-width: none; box-sizing: border-box; }
 *::-webkit-scrollbar { display: none; width: 0; height: 0; }
 a { color: #8db4fd; text-decoration: none; }
+@keyframes lpFrameIn { from { opacity: 0; } }
+@keyframes spin { to { transform: rotate(360deg); } }
 a:hover { color: #b9d0ff; }
 </style>
 </helmet>
@@ -1379,11 +1381,12 @@ class Component extends DCLogic {
     le.setMobile = () => this.setState({ lpViewMode: 'mobile' }); le.setDesktop = () => this.setState({ lpViewMode: 'desktop' });
     const _segBtn = on => ({ width: 28, height: 24, borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: on ? '#ffffff' : '#8a91a8', background: on ? 'linear-gradient(135deg,rgba(109,94,240,.85),rgba(75,123,245,.85))' : 'transparent' });
     le.mobileStyle = _segBtn(!isDesk); le.desktopStyle = _segBtn(isDesk);
+    const _frameTr = 'width .3s cubic-bezier(.2,.7,.2,1), border-radius .3s cubic-bezier(.2,.7,.2,1), padding .3s cubic-bezier(.2,.7,.2,1)';
     if (isDesk) {
-      le.frame = { position: 'relative', width: '100%', borderRadius: 10, overflow: 'hidden', background: '#15182a', border: '1px solid rgba(255,255,255,.12)', boxShadow: '0 24px 60px rgba(0,0,0,.5)' };
+      le.frame = { position: 'relative', width: '100%', borderRadius: 10, overflow: 'hidden', background: '#15182a', border: '1px solid rgba(255,255,255,.12)', boxShadow: '0 24px 60px rgba(0,0,0,.5)', transition: _frameTr, animation: 'lpFrameIn .22s cubic-bezier(.2,.7,.2,1)' };
       le.viewport = { position: 'relative', width: '100%', height: 460, overflow: 'hidden', fontFamily: le.phone.fontFamily, color: le.phone.color, background: le.phone.background };
     } else {
-      le.frame = { position: 'relative', width: 300, padding: '28px 8px 10px', borderRadius: 42, background: '#05060a', border: '1px solid rgba(255,255,255,.14)', boxShadow: '0 24px 60px rgba(0,0,0,.5), inset 0 0 0 2px #1d2030' };
+      le.frame = { position: 'relative', width: 300, padding: '28px 8px 10px', borderRadius: 42, background: '#05060a', border: '1px solid rgba(255,255,255,.14)', boxShadow: '0 24px 60px rgba(0,0,0,.5), inset 0 0 0 2px #1d2030', transition: _frameTr, animation: 'lpFrameIn .22s cubic-bezier(.2,.7,.2,1)' };
       le.viewport = { position: 'relative', width: '100%', height: 560, borderRadius: 34, overflow: 'hidden', fontFamily: le.phone.fontFamily, color: le.phone.color, background: le.phone.background };
     }
     // media picker — fetches real R2 medias from API
