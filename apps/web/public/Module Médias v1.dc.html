@@ -5218,7 +5218,7 @@ class Component extends DCLogic {
       Object.assign(out, {
         upOpen: true, upOuter: this.ovStyle(60), upClose: () => this.setState({ upload: null }),
         upInner: { width: 'min(760px,100%)', maxHeight: 'calc(100vh - 48px)', overflowY: 'auto', overscrollBehavior: 'contain', borderRadius: 22, padding: '22px 26px 24px', display: 'flex', flexDirection: 'column', gap: 18, ...this.glassPanel() },
-        upPlats: ['th', 'ig', 'x', 'links'].map(p => ({ label: this.platLabel(p), icon: this.platIcon(p), style: this.chip(!!u.plats[p]), go: () => uupd({ plats: { ...u.plats, [p]: !u.plats[p] } }) })),
+        upPlats: ['th', 'ig', 'x', 'links'].map(p => ({ label: this.platLabel(p), icon: this.platIcon(p), style: this.chip(!!u.plats[p]), go: () => { if (p === 'links') uupd({ plats: { links: !u.plats.links }, types: {} }); else uupd({ plats: { ...u.plats, links: false, [p]: !u.plats[p] }, types: u.plats.links ? {} : u.types }); } })),
         upNoPlat: !plats.length,
         upTypes: [].concat.apply([], plats.map(p => this.TYPES[p].filter(t => t[2]).map(t => ({ label: t[1], icon: this.platIcon(p), style: this.chip(!!u.types[t[0]]), go: () => uupd({ types: { ...u.types, [t[0]]: !u.types[t[0]] } }) })))),
         upPers: this.pers().map(p => ({ name: p.name, dotStyle: this.dot(p.color, 8), style: this.chip(u.persona === p.id, p.color), go: () => uupd({ persona: p.id }) })),
