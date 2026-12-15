@@ -3410,7 +3410,7 @@ class Component extends DCLogic {
       dkClose: (e) => { if (e) e.stopPropagation(); this._dockClose(); },
       dkRetryAll: () => this._dockRetryAll(),
       dkCancelAll: () => this._dockCancelAll(),
-      dkGoMedia: () => this.setState({ tab: 'media', mediaSub: 'medias', dockOpen: false }),
+      dkGoMedia: () => { window.location.href = 'Module%20M%C3%A9dias%20v1.dc.html'; },
       dkListRef: this._dkListRef || (this._dkListRef = React.createRef())
     };
   }
@@ -3505,7 +3505,7 @@ class Component extends DCLogic {
     const navBottom = [['flow-arrow', 'Scénarios'], ['sliders-horizontal', 'Comportements'], ['globe-simple', 'Proxies'], ['devices', 'Parc d\'iPhone'], ['gear', 'Paramètres', 'Module%20Parametres%20v1.dc.html']].map(n => ({ icon: 'ph ph-' + n[0], label: n[1], href: ({ 'Scénarios': 'Module%20Scenarios%20v1.dc.html', Comportements: 'Module%20Comportements%20v1.dc.html', Proxies: 'Module%20Proxies%20v1.dc.html', 'Parc d\'iPhone': 'Module%20Parc%20iPhone%20v1.dc.html', 'Paramètres': 'Module%20Parametres%20v1.dc.html' })[n[1]] || '#' }));
     const kill = s.kill;
 
-    const tabsDef = [['pub', 'Publication', 'paper-plane-tilt'], ['camp', 'Campagne', 'megaphone-simple'], ['tpl', 'Templates', 'note-blank'], ['coll', 'Collections', 'stack'], ['media', 'Médiathèque', 'images-square'], ['story', 'Story Builder', 'film-strip']];
+    const tabsDef = [['pub', 'Publication', 'paper-plane-tilt'], ['camp', 'Campagne', 'megaphone-simple'], ['tpl', 'Templates', 'note-blank'], ['coll', 'Collections', 'stack'], ['story', 'Story Builder', 'film-strip'], ['media', 'Médiathèque ↗', 'images-square']];
     const counts = { pub: s.posts.length, camp: s.camps.length, tpl: s.tpls.length, media: this.mediaLib().length, story: s.storyTpls.length, coll: (s.colls || []).length };
     const tabs = tabsDef.map(t => { const on = s.tab === t[0]; const c = counts[t[0]]; return { label: t[1], icon: 'ph ph-' + t[2], hasCount: c != null, count: c, go: () => this.setState({ tab: t[0], kill: false, sel: {}, menu: null }), style: { display: 'flex', alignItems: 'center', gap: 8, height: 34, padding: '0 14px', borderRadius: 9, fontSize: 12.5, fontWeight: on ? 600 : 500, cursor: 'pointer', whiteSpace: 'nowrap', color: on ? '#ffffff' : '#8a91a8', background: on ? 'linear-gradient(135deg,#6d5ef0,#4b7bf5)' : 'transparent', boxShadow: on ? '0 4px 14px rgba(99,102,241,.3)' : 'none' }, countStyle: { fontSize: 10.5, fontWeight: 600, padding: '1px 6px', borderRadius: 5, fontVariantNumeric: 'tabular-nums', background: on ? 'rgba(255,255,255,.2)' : 'rgba(255,255,255,.06)', color: on ? '#ffffff' : '#8a91a8' } }; });
     const others = {
