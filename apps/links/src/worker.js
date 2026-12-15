@@ -198,6 +198,10 @@ async function handleClick(host, path, request, env) {
   }
 
   // 3. LANDING PAGE with CAPTCHA check on adult blocks
+  // Fire CAPI PageView server event (non-blocking, bypasses ad blockers)
+  if (link.type === "lp" && botResult.score < 0.5) {
+    sendPageViewCAPI(link, request).catch(() => {});
+  }
   if (link.type === "lp") {
     // If any block has protection=captcha and visitor hasn't verified yet
     const hasCaptcha = (link.blocks || []).some((b) => b.protection === "captcha");
@@ -739,11 +743,51 @@ function renderLP(template, link) {
 })();
 </script>`;
 
-  html = html.replace("</body>", decoderJS + "</body>");
+  // ── Tracking pixels injection (browser-side) ──
+  const tracking = link.lp_tracking || {};
+  let pixelsJS = "";
+  // Google Analytics 4
+  if (tracking.ga) {
+    pixelsJS += `<script async src="https://www.googletagmanager.com/gtag/js?id=${esc(tracking.ga)}"></script>` +
+      `<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${esc(tracking.ga)}');</script>`;
+  }
+  // Facebook Pixel
+  if (tracking.fb) {
+    pixelsJS += `<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${esc(tracking.fb)}');fbq('track','PageView');</script>`;
+  }
+  // TikTok Pixel
+  if (tracking.tt) {
+    pixelsJS += `<script>!function(w,d,t){w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie"];ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);ttq.instance=function(t){for(var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n]);return e};ttq.load=function(e,n){var i="https://analytics.tiktok.com/i18n/pixel/events.js";ttq._i=ttq._i||{};ttq._i[e]=[];ttq._i[e]._u=i;ttq._t=ttq._t||{};ttq._t[e]=+new Date;ttq._o=ttq._o||{};ttq._o[e]=n||{};var o=document.createElement("script");o.type="text/javascript";o.async=!0;o.src=i+"?sdkid="+e+"&lib="+t;var a=document.getElementsByTagName("script")[0];a.parentNode.insertBefore(o,a)};ttq.load('${esc(tracking.tt)}');ttq.page();}(window,document,'ttq');</script>`;
+  }
+  // Snapchat Pixel
+  if (tracking.sc) {
+    pixelsJS += `<script>(function(e,t,n){if(e.snaptr)return;var a=e.snaptr=function(){a.handleRequest?a.handleRequest.apply(a,arguments):a.queue.push(arguments)};a.queue=[];var s='script';var r=t.createElement(s);r.async=!0;r.src=n;var u=t.getElementsByTagName(s)[0];u.parentNode.insertBefore(r,u)})(window,document,'https://sc-static.net/scevent.min.js');snaptr('init','${esc(tracking.sc)}');snaptr('track','PAGE_VIEW');</script>`;
+  }
+  // X (Twitter) Pixel
+  if (tracking.x) {
+    pixelsJS += `<script>!function(e,t,n,s,u,a){e.twq||(s=e.twq=function(){s.exe?s.exe.apply(s,arguments):s.queue.push(arguments)},s.version='1.1',s.queue=[],u=t.createElement(n),u.async=!0,u.src='https://static.ads-twitter.com/uwt.js',a=t.getElementsByTagName(n)[0],a.parentNode.insertBefore(u,a))}(window,document,'script');twq('config','${esc(tracking.x)}');</script>`;
+  }
+  // Hotjar
+  if (tracking.hj) {
+    pixelsJS += `<script>(function(h,o,t,j,a,r){h.hj=h.hj||function(){(h.hj.q=h.hj.q||[]).push(arguments)};h._hjSettings={hjid:${esc(tracking.hj)},hjsv:6};a=o.getElementsByTagName('head')[0];r=o.createElement('script');r.async=1;r.src=t+h._hjSettings.hjid+j;a.appendChild(r)})(window,document,'https://static.hotjar.com/c/hotjar-','.js?sv=6');</script>`;
+  }
 
-  // ── Geo-replace {city} with visitor city (via CF header, injected by Worker) ──
-  // The Worker replaces {city} at serve-time, not in template
-  // This is handled below in handleClick when serving the LP
+  // ── Audio player (CTA button for voice messages) ──
+  let audioHTML = "";
+  if (link.lp_audio && link.lp_audio.url) {
+    const audioText = esc(link.lp_audio.text || "Écoute mon message");
+    audioHTML = `<div class="audio-cta" onclick="var a=document.getElementById('lp-audio');if(a.paused){a.play();this.classList.add('playing')}else{a.pause();this.classList.remove('playing')}">` +
+      `<span class="play-icon">▶</span><span class="audio-label">${audioText}</span></div>` +
+      `<audio id="lp-audio" src="${esc(link.lp_audio.url)}" preload="metadata"></audio>` +
+      `<style>.audio-cta{display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:99px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);cursor:pointer;width:max-content;margin:0 auto;backdrop-filter:blur(8px);transition:all .2s}.audio-cta:active{transform:scale(.97)}.audio-cta.playing .play-icon{content:'⏸'}.play-icon{font-size:14px}.audio-label{font-size:13px;font-weight:600}</style>`;
+  }
+
+  html = html.replace("</body>", pixelsJS + decoderJS + "</body>");
+
+  // Insert audio player before the blocks section if present
+  if (audioHTML) {
+    html = html.replace("</main>", audioHTML + "</main>");
+  }
 
   return html;
 }
@@ -1016,6 +1060,10 @@ async function upsertLink(request, env) {
     lp_verified: body.lp_verified || false,
     lp_location: body.lp_location || "",
     lp_tagline: body.lp_tagline || "",
+    // Tracking pixels (browser-side + CAPI server-side)
+    lp_tracking: body.lp_tracking || {},  // { ga, fb, fb_capi_token, tt, sc, x, xev, hj }
+    // Audio CTA (voice message button)
+    lp_audio: body.lp_audio || null,  // { url, text }
     // LP blocks — each with per-button protection settings
     // { ty, t, s, url, img, ic, pri, escape, protection, is_adult, redirect_url }
     blocks: body.blocks || [],
@@ -1125,10 +1173,67 @@ async function handleButtonEvent(request, env) {
     const btnTotal = parseInt(await getKV(env, btnTotalKey, "0"));
     await setKV(env, btnTotalKey, String(btnTotal + 1));
 
+    // ── CAPI: send server-side event to Meta Conversions API ──
+    // This bypasses ad blockers — same event ID as browser pixel, Meta deduplicates
+    const linkFullData = await getKV(env, `link:${linkId}`);
+    if (linkFullData) {
+      const linkObj = JSON.parse(linkFullData);
+      const tracking = linkObj.lp_tracking || {};
+      if (tracking.fb && tracking.fb_capi_token) {
+        const eventId = `btn_${linkId}_${blockIdx}_${Date.now()}`;
+        // Fire and forget — don't block the response
+        sendMetaCAPI(tracking.fb, tracking.fb_capi_token, {
+          event_name: "ButtonClick",
+          event_id: eventId,
+          event_time: Math.floor(Date.now() / 1000),
+          action_source: "website",
+          event_source_url: `https://${host}/${slug}`,
+          user_data: { client_ip_address: request.headers.get("CF-Connecting-IP") || "", client_user_agent: request.headers.get("User-Agent") || "" },
+          custom_data: { button_index: blockIdx, link_id: linkId },
+        }).catch(() => {});
+      }
+    }
+
     return new Response("ok", { status: 200, headers: corsHeaders() });
   } catch {
     return new Response("err", { status: 400 });
   }
+}
+
+
+// ═══════════════════════════════════════════════════════════════════════
+// META CONVERSIONS API (CAPI) — server-side events that bypass ad blockers
+// ═══════════════════════════════════════════════════════════════════════
+
+async function sendMetaCAPI(pixelId, accessToken, eventData) {
+  try {
+    const payload = { data: [eventData], access_token: accessToken };
+    await fetch(`https://graph.facebook.com/v21.0/${pixelId}/events`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch {}
+}
+
+/**
+ * Send PageView server event for CAPI (called from handleClick for LP views)
+ */
+async function sendPageViewCAPI(link, request) {
+  const tracking = link.lp_tracking || {};
+  if (!tracking.fb || !tracking.fb_capi_token) return;
+  const eventId = `pv_${link.id}_${Date.now()}`;
+  await sendMetaCAPI(tracking.fb, tracking.fb_capi_token, {
+    event_name: "PageView",
+    event_id: eventId,
+    event_time: Math.floor(Date.now() / 1000),
+    action_source: "website",
+    event_source_url: `https://${link.domain}/${link.slug}`,
+    user_data: {
+      client_ip_address: request.headers.get("CF-Connecting-IP") || "",
+      client_user_agent: request.headers.get("User-Agent") || "",
+    },
+  }).catch(() => {});
 }
 
 
