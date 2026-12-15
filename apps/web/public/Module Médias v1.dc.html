@@ -3501,11 +3501,11 @@ class Component extends DCLogic {
   _rvE() {
     const s = this.state;
     const T0 = this.today0();
-    const nav = [['squares-four', 'Dashboard', 0, 'Module%20Dashboard%20v1.dc.html'], ['device-mobile', 'Comptes', 0, 'Module%20Comptes%20v1.dc.html'], ['user-circle', 'Personas', 0, 'Module%20Personas%20v1.dc.html'], ['target', 'Targets', 0, 'Module%20Targets%20v1.dc.html'], ['chart-line-up', 'Statistiques', 0, 'Module%20Statistiques%20v1.dc.html'], ['address-book', 'CRM', 0, 'Module%20CRM%20v1.dc.html'], ['link-simple', 'Liens', 0, 'Module%20Liens%20v1.dc.html'], ['images', 'Médias', 1], ['paper-plane-tilt', 'Médias', 0, 'Module%20Posting%20v1.dc.html'], ['warning-circle', 'Logs', 0, 'Module%20Logs%20v1.dc.html'], ['magnifying-glass', 'Veille', 0, 'Module%20Veille%20v1.dc.html']].map(n => ({ icon: 'ph ph-' + n[0], label: n[1], active: !!n[2], idle: !n[2], href: n[3] }));
+    const nav = [['squares-four', 'Dashboard', 0, 'Module%20Dashboard%20v1.dc.html'], ['device-mobile', 'Comptes', 0, 'Module%20Comptes%20v1.dc.html'], ['user-circle', 'Personas', 0, 'Module%20Personas%20v1.dc.html'], ['target', 'Targets', 0, 'Module%20Targets%20v1.dc.html'], ['chart-line-up', 'Statistiques', 0, 'Module%20Statistiques%20v1.dc.html'], ['address-book', 'CRM', 0, 'Module%20CRM%20v1.dc.html'], ['link-simple', 'Liens', 0, 'Module%20Liens%20v1.dc.html'], ['images', 'Médias', 1], ['paper-plane-tilt', 'Posting', 0, 'Module%20Posting%20v1.dc.html'], ['warning-circle', 'Logs', 0, 'Module%20Logs%20v1.dc.html'], ['magnifying-glass', 'Veille', 0, 'Module%20Veille%20v1.dc.html']].map(n => ({ icon: 'ph ph-' + n[0], label: n[1], active: !!n[2], idle: !n[2], href: n[3] }));
     const navBottom = [['flow-arrow', 'Scénarios'], ['sliders-horizontal', 'Comportements'], ['globe-simple', 'Proxies'], ['devices', 'Parc d\'iPhone'], ['gear', 'Paramètres', 'Module%20Parametres%20v1.dc.html']].map(n => ({ icon: 'ph ph-' + n[0], label: n[1], href: ({ 'Scénarios': 'Module%20Scenarios%20v1.dc.html', Comportements: 'Module%20Comportements%20v1.dc.html', Proxies: 'Module%20Proxies%20v1.dc.html', 'Parc d\'iPhone': 'Module%20Parc%20iPhone%20v1.dc.html', 'Paramètres': 'Module%20Parametres%20v1.dc.html' })[n[1]] || '#' }));
     const kill = s.kill;
 
-    const tabsDef = [['media', 'Médiathèque', 'images-square']];
+    const tabsDef = [];
     const counts = { pub: s.posts.length, camp: s.camps.length, tpl: s.tpls.length, media: this.mediaLib().length, story: s.storyTpls.length, coll: (s.colls || []).length };
     const tabs = tabsDef.map(t => { const on = s.tab === t[0]; const c = counts[t[0]]; return { label: t[1], icon: 'ph ph-' + t[2], hasCount: c != null, count: c, go: () => this.setState({ tab: t[0], kill: false, sel: {}, menu: null }), style: { display: 'flex', alignItems: 'center', gap: 8, height: 34, padding: '0 14px', borderRadius: 9, fontSize: 12.5, fontWeight: on ? 600 : 500, cursor: 'pointer', whiteSpace: 'nowrap', color: on ? '#ffffff' : '#8a91a8', background: on ? 'linear-gradient(135deg,#6d5ef0,#4b7bf5)' : 'transparent', boxShadow: on ? '0 4px 14px rgba(99,102,241,.3)' : 'none' }, countStyle: { fontSize: 10.5, fontWeight: 600, padding: '1px 6px', borderRadius: 5, fontVariantNumeric: 'tabular-nums', background: on ? 'rgba(255,255,255,.2)' : 'rgba(255,255,255,.06)', color: on ? '#ffffff' : '#8a91a8' } }; });
     const others = {
@@ -4302,7 +4302,7 @@ class Component extends DCLogic {
     const s = this.state;
     if (s.tab !== 'media') return { isMedia: false, isMedias: false, isSons: false };
     const out = { isMedia: true, isMedias: s.mediaSub === 'medias', isSons: s.mediaSub === 'sons',
-      mediaSubSeg: [['medias', 'Médias', 'images'], ['sons', 'Sons', 'music-notes'], ['links', 'Liens', 'link-simple']].map(t => ({ label: t[1], icon: 'ph ph-' + t[2], style: this.segStyle(s.mediaSub === t[0]), go: () => this.setState({ mediaSub: t[0], kill: false, sel: {}, menu: null }) })) };
+      mediaSubSeg: [['medias', 'Médias', 'images'], ['sons', 'Sons', 'music-notes']].map(t => ({ label: t[1], icon: 'ph ph-' + t[2], style: this.segStyle(s.mediaSub === t[0]), go: () => this.setState({ mediaSub: t[0], kill: false, sel: {}, menu: null }) })) };
     if (out.isMedias) {
       const lib = this.mediaLib(); const [pp, pl] = s.mPath;
       const go = path => () => this.setState({ mPath: path, kill: false, sel: {}, grouping: null, _mediaVisible: 40 });
@@ -4311,7 +4311,7 @@ class Component extends DCLogic {
       const thumbs = arr => { const t = arr.slice(0, 3).map(m => ({ style: { background: this.mediaBg(m) } })); while (t.length < 3) t.push({ style: { background: 'rgba(255,255,255,.03)' } }); return t; };
       let folders = [], scope = lib, sections = [];
       if (!pp) folders = this.pers().map(p => { const a = lib.filter(m => m.persona === p.id); return { label: p.name, sub: a.length + ' médias', icon: 'ph ph-folder-simple', iconStyle: this.fIcon(p.color), thumbs: thumbs(a), go: go([p.id]) }; });
-      else if (!pl) { scope = lib.filter(m => m.persona === pp); folders = ['ig', 'th', 'x'].map(x => { const a = scope.filter(m => m.plat === x); const ng = (s.groups || []).filter(g => g.persona === pp && g.plat === x).length; return { label: this.platLabel(x), sub: a.length + ' médias' + (ng ? ' · ' + ng + ' carousel' + (ng > 1 ? 's' : '') : ''), icon: this.platIcon(x), iconStyle: this.fIcon(), thumbs: thumbs(a), go: go([pp, x]) }; }); }
+      else if (!pl) { scope = lib.filter(m => m.persona === pp); folders = ['ig', 'th', 'x', 'links'].map(x => { const a = scope.filter(m => m.plat === x); const ng = (s.groups || []).filter(g => g.persona === pp && g.plat === x).length; return { label: this.platLabel(x), sub: a.length + ' médias' + (ng ? ' · ' + ng + ' carousel' + (ng > 1 ? 's' : '') : ''), icon: this.platIcon(x), iconStyle: this.fIcon(), thumbs: thumbs(a), go: go([pp, x]) }; }); }
       const gr = s.grouping; const grouping = !!gr;
       if (pp && pl) {
         scope = lib.filter(m => m.persona === pp && m.plat === pl);
@@ -5567,7 +5567,7 @@ class Component extends DCLogic {
       let folders = [];
       const fIcon = (c) => ({ width: 38, height: 38, flex: 'none', borderRadius: 11, display: 'flex', alignItems: 'center', justifyContent: 'center', color: c || '#cbd5e1', background: (c || '#94a3b8') + '1f', border: '1px solid ' + (c || '#94a3b8') + '44' });
       if (!pp) folders = this.pers().map(p => ({ label: p.name, sub: lib.filter(m => m.persona === p.id).length + ' médias', icon: 'ph ph-folder-simple', iconStyle: fIcon(p.color), go: go([p.id]) }));
-      else if (!pl) folders = ['ig', 'th', 'x'].map(x => ({ label: this.platLabel(x), sub: lib.filter(m => m.persona === pp && m.plat === x).length + ' médias', icon: this.platIcon(x), iconStyle: fIcon(), go: go([pp, x]) }));
+      else if (!pl) folders = ['ig', 'th', 'x', 'links'].map(x => ({ label: this.platLabel(x), sub: lib.filter(m => m.persona === pp && m.plat === x).length + ' médias', icon: this.platIcon(x), iconStyle: fIcon(), go: go([pp, x]) }));
       else if (!pt) folders = this.TYPES[pl].filter(t => t[2]).map(t => ({ label: t[1], sub: lib.filter(m => m.persona === pp && m.plat === pl && m.type === t[0]).length + ' médias', icon: 'ph ph-folder-simple', iconStyle: fIcon(), go: go([pp, pl, t[0]]) }));
       const vert = pt === 'reel' || pt === 'story';
       const items = pt ? lib.filter(m => m.persona === pp && m.plat === pl && m.type === pt) : [];
