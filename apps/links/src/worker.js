@@ -150,14 +150,49 @@ async function handleClick(host, path, request, env) {
   // ROUTING DECISION
   // ════════════════════════════════════════════
 
-  // 1. BOT → serve safe page (SFW HTML with clean OG tags)
+  // 1. BOT → per-link protection logic
   if (botResult.score > 0.7) {
+    // Check if this is a LP with per-button protection settings
+    if (link.type === "lp" && link.blocks && link.blocks.length > 0) {
+      // Check if any block uses "redirect" protection → redirect bot to that URL
+      const redirectBlock = link.blocks.find((b) => b.protection === "redirect" && b.redirect_url);
+      if (redirectBlock) {
+        return Response.redirect(redirectBlock.redirect_url, 302);
+      }
+      // Check if any block uses "safe_page" → render LP without adult blocks
+      const hasSafePage = link.blocks.some((b) => b.protection === "safe_page" || b.is_adult);
+      if (hasSafePage) {
+        const tplKey = `template:${link.template_id}`;
+        const tplData = await getKV(env, tplKey);
+        if (tplData) {
+          const template = JSON.parse(tplData);
+          const safeHTML = renderSafeLP(template, link);
+          return new Response(safeHTML, {
+            headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }
+          });
+        }
+      }
+    }
+    // Fallback: generic safe page (simple profile card, no links)
     return serveSafePage(link, host);
   }
 
-  // 2. IN-APP BROWSER → escape page (deeplink to real browser)
+  // 2. IN-APP BROWSER → check per-button escape or global escape page
   const inAppInfo = detectInApp(ua);
   if (inAppInfo.isInApp) {
+    // If LP with on_load blocks, the LP JS handles escape automatically
+    if (link.type === "lp" && link.blocks && link.blocks.some((b) => b.escape === "on_load" || b.escape === "on_tap")) {
+      // Render the full LP — the per-button JS handles escape deeplinks
+      const tplKey = `template:${link.template_id}`;
+      const tplData = await getKV(env, tplKey);
+      if (tplData) {
+        const template = JSON.parse(tplData);
+        return new Response(renderLP(template, link), {
+          headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }
+        });
+      }
+    }
+    // Direct links or LP without per-button escape → global escape page
     return serveEscapePage(link, host, inAppInfo, url);
   }
 
@@ -448,31 +483,195 @@ ${escapeJS}
 
 
 // ═══════════════════════════════════════════════════════════════════════
-// LANDING PAGE RENDERING — responsive mobile/desktop
+// LANDING PAGE RENDERING — 3 layouts (clair, hero, verre) + per-button protection
 // ═══════════════════════════════════════════════════════════════════════
 
+// Social icons (Phosphor bold, 256×256 viewBox)
+const SOC_ICONS = {
+  tiktok: '<svg fill="currentColor" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path d="M232,80v40a8,8,0,0,1-8,8,103.25,103.25,0,0,1-48-11.71V156a76,76,0,0,1-152,0c0-36.9,26.91-69.52,62.6-75.88A8,8,0,0,1,96,88v42.69a8,8,0,0,1-4.57,7.23A20,20,0,1,0,120,156V24a8,8,0,0,1,8-8h40a8,8,0,0,1,8,8,48.05,48.05,0,0,0,48,48A8,8,0,0,1,232,80Z"/></svg>',
+  instagram: '<svg fill="currentColor" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path d="M176,24H80A56.06,56.06,0,0,0,24,80v96a56.06,56.06,0,0,0,56,56h96a56.06,56.06,0,0,0,56-56V80A56.06,56.06,0,0,0,176,24ZM128,176a48,48,0,1,1,48-48A48.05,48.05,0,0,1,128,176Zm60-96a12,12,0,1,1,12-12A12,12,0,0,1,188,80Zm-28,48a32,32,0,1,1-32-32A32,32,0,0,1,160,128Z"/></svg>',
+  youtube: '<svg fill="currentColor" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path d="M234.33,69.52a24,24,0,0,0-14.49-16.4C185.56,39.88,131,40,128,40s-57.56-.12-91.84,13.12a24,24,0,0,0-14.49,16.4C19.08,79.5,16,97.74,16,128s3.08,48.5,5.67,58.48a24,24,0,0,0,14.49,16.41C69,215.56,120.4,216,127.34,216h1.32c6.94,0,58.37-.44,91.18-13.11a24,24,0,0,0,14.49-16.41c2.59-10,5.67-28.22,5.67-58.48S236.92,79.5,234.33,69.52Zm-73.74,65-40,28A8,8,0,0,1,108,156V100a8,8,0,0,1,12.59-6.55l40,28a8,8,0,0,1,0,13.1Z"/></svg>',
+  x: '<svg fill="currentColor" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path d="M215,219.85a8,8,0,0,1-7,4.15H160a8,8,0,0,1-6.75-3.71l-40.49-63.63L53.92,221.38a8,8,0,0,1-11.84-10.76l61.77-68L41.25,44.3A8,8,0,0,1,48,32H96a8,8,0,0,1,6.75,3.71l40.49,63.63,58.84-64.72a8,8,0,0,1,11.84,10.76l-61.77,67.95,62.6,98.38A8,8,0,0,1,215,219.85Z"/></svg>',
+  telegram: '<svg fill="currentColor" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path d="M228.88,26.19a9,9,0,0,0-9.16-1.57L17.06,103.93a14.22,14.22,0,0,0,2.43,27.21L72,141.45V200a15.92,15.92,0,0,0,10,14.83,15.91,15.91,0,0,0,17.51-3.73l25.32-26.26L165,220a15.88,15.88,0,0,0,10.51,4,16.3,16.3,0,0,0,5-.79,15.85,15.85,0,0,0,10.67-11.63L231.77,35A9,9,0,0,0,228.88,26.19ZM175.53,208,92.85,135.5l119-85.29Z"/></svg>',
+  lien: '<svg fill="currentColor" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path d="M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM144.56,173.66l-21.45,21.45a44,44,0,0,1-62.22-62.22l21.45-21.46a8,8,0,0,1,11.32,11.31L72.2,144.2a28,28,0,0,0,39.6,39.6l21.45-21.46a8,8,0,0,1,11.31,11.32Zm-34.9-16a8,8,0,0,1-11.32-11.32l48-48a8,8,0,0,1,11.32,11.32Zm85.45-34.55-21.45,21.45a8,8,0,0,1-11.32-11.31L183.8,111.8a28,28,0,0,0-39.6-39.6L122.74,93.66a8,8,0,0,1-11.31-11.32l21.46-21.45a44,44,0,0,1,62.22,62.22Z"/></svg>',
+};
+const BLOCK_ICONS = {
+  check: '<svg fill="currentColor" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path d="M225.86,102.82c-3.77-3.94-7.67-8-9.14-11.57-1.36-3.27-1.44-8.69-1.52-13.94-.15-9.76-.31-20.82-8-28.51s-18.75-7.85-28.51-8c-5.25-.08-10.67-.16-13.94-1.52-3.56-1.47-7.63-5.37-11.57-9.14C146.28,23.51,138.44,16,128,16s-18.27,7.51-25.18,14.14c-3.94,3.77-8,7.67-11.57,9.14C88,40.64,82.56,40.72,77.31,40.8c-9.76.15-20.82.31-28.51,8S41,67.55,40.8,77.31c-.08,5.25-.16,10.67-1.52,13.94-1.47,3.56-5.37,7.63-9.14,11.57C23.51,109.72,16,117.56,16,128s7.51,18.27,14.14,25.18c3.77,3.94,7.67,8,9.14,11.57,1.36,3.27,1.44,8.69,1.52,13.94.15,9.76.31,20.82,8,28.51s18.75,7.85,28.51,8c5.25.08,10.67.16,13.94,1.52,3.56,1.47,7.63,5.37,11.57,9.14C109.72,232.49,117.56,240,128,240s18.27-7.51,25.18-14.14c3.94-3.77,8-7.67,11.57-9.14,3.27-1.36,8.69-1.44,13.94-1.52,9.76-.15,20.82-.31,28.51-8s7.85-18.75,8-28.51c.08-5.25.16-10.67,1.52-13.94,1.47-3.56,5.37-7.63,9.14-11.57C232.49,146.28,240,138.44,240,128S232.49,109.73,225.86,102.82Zm-52.2,6.84-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32Z"/></svg>',
+  store: '<svg fill="currentColor" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path d="M231.69,93.81,217.35,43.6A16.07,16.07,0,0,0,202,32H54A16.07,16.07,0,0,0,38.65,43.6L24.31,93.81A7.94,7.94,0,0,0,24,96v16a40,40,0,0,0,16,32v72a8,8,0,0,0,8,8H208a8,8,0,0,0,8-8V144a40,40,0,0,0,16-32V96A7.94,7.94,0,0,0,231.69,93.81ZM88,112a24,24,0,0,1-35.12,21.26,7.88,7.88,0,0,0-1.82-1.06A24,24,0,0,1,40,112v-8H88Zm64,0a24,24,0,0,1-48,0v-8h48Zm64,0a24,24,0,0,1-11.07,20.2,8.08,8.08,0,0,0-1.8,1.05A24,24,0,0,1,168,112v-8h48Z"/></svg>',
+  lock: '<svg fill="currentColor" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path d="M208,80H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80ZM96,56a32,32,0,0,1,64,0V80H96Z"/></svg>',
+  gift: '<svg fill="currentColor" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path d="M216,72H180.92c.39-.33.79-.65,1.17-1A29.53,29.53,0,0,0,192,49.57,32.62,32.62,0,0,0,158.44,16,29.53,29.53,0,0,0,137,25.91a54.94,54.94,0,0,0-9,14.48,54.94,54.94,0,0,0-9-14.48A29.53,29.53,0,0,0,97.56,16,32.62,32.62,0,0,0,64,49.57,29.53,29.53,0,0,0,73.91,71c.38.33.78.65,1.17,1H40A16,16,0,0,0,24,88v32a16,16,0,0,0,16,16v64a16,16,0,0,0,16,16h60a4,4,0,0,0,4-4V120H40V88h80v32h16V88h80v32H136v92a4,4,0,0,0,4,4h60a16,16,0,0,0,16-16V136a16,16,0,0,0,16-16V88A16,16,0,0,0,216,72Z"/></svg>',
+  chat: '<svg fill="currentColor" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path d="M128,24A104,104,0,0,0,36.18,176.88L24.83,210.93a16,16,0,0,0,20.24,20.24l34.05-11.35A104,104,0,1,0,128,24ZM84,140a12,12,0,1,1,12-12A12,12,0,0,1,84,140Zm44,0a12,12,0,1,1,12-12A12,12,0,0,1,128,140Zm44,0a12,12,0,1,1,12-12A12,12,0,0,1,172,140Z"/></svg>',
+};
+
+/**
+ * Render a landing page from a template + link data
+ *
+ * link.blocks[] schema:
+ *   { ty: "btn"|"tile"|"half", t: "Title", s: "Subtitle", url: "...", img: "...",
+ *     ic: "store"|"lock"|..., pri: true/false,
+ *     escape: "none"|"on_tap"|"on_load",          // per-button escape mode
+ *     protection: "none"|"safe_page"|"redirect"|"captcha",  // per-button bot protection
+ *     is_adult: true/false,                        // hidden from bots in safe_page mode
+ *     redirect_url: "..." }                        // used when protection=redirect for bots
+ *
+ * link.lp_layout: "clair"|"hero"|"verre" (default "clair")
+ * link.lp_accent: "#7c5cff" (accent color)
+ * link.lp_socials: { tiktok: true, instagram: true, ... }
+ * link.lp_chips: [{ on: true, ic: "dot", t: "En ligne" }, ...]
+ * link.lp_verified: true/false
+ * link.lp_location: "Créatrice · {city}"
+ * link.lp_tagline: "..."
+ * link.background_url: "..." (for desktop background)
+ */
 function renderLP(template, link) {
+  const layout = link.lp_layout || "clair";
+  const accent = link.lp_accent || "#7c5cff";
+  const name = link.display_name || "";
+  const avatarUrl = link.avatar_url || "";
+  const bgUrl = link.background_url || "";
+  const location = esc(link.lp_location || "").replace(/\{city\}/g, "{city}");
+  const tagline = esc(link.lp_tagline || link.bio || "");
+  const verified = link.lp_verified ? '<span class="vf">' + BLOCK_ICONS.check + '</span>' : "";
+
+  // Socials
+  const socs = link.lp_socials || {};
+  const socialsHTML = Object.keys(socs).filter((k) => socs[k] && SOC_ICONS[k])
+    .map((k) => '<a href="#" onclick="return false" aria-label="' + k + '">' + SOC_ICONS[k] + '</a>')
+    .join("");
+
+  // Chips
+  const chips = (link.lp_chips || []).filter((c) => c.on && c.t);
+  const chipsHTML = chips.length ? '<div class="chips">' + chips.map((c) =>
+    '<span class="chip">' + (c.ic === "dot" ? '<i class="dot"></i>' : '<svg fill="currentColor" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm56,112H128a8,8,0,0,1-8-8V72a8,8,0,0,1,16,0v48h48a8,8,0,0,1,0,16Z"/></svg>') + esc(c.t) + '</span>'
+  ).join("") + '</div>' : "";
+
+  // Blocks — with per-button escape + protection support
+  // Destination URLs are encoded in base64 so they don't appear in page source
+  const blocks = (link.blocks || []).map((b, idx) => {
+    const destB64 = btoa(encodeURIComponent(b.url || link.destination || "#"));
+    const escMode = b.escape || "none";  // "none" | "on_tap" | "on_load"
+    const dataAttrs = ` data-d="${destB64}" data-esc="${escMode}" data-idx="${idx}"`;
+
+    if (b.ty === "btn") {
+      const icon = b.ic && BLOCK_ICONS[b.ic] ? BLOCK_ICONS[b.ic] : "";
+      return `<a class="lp-blk lp-btn${b.pri ? " pri" : ""}" href="#" onclick="go(this);return false"${dataAttrs}>${icon}${esc(b.t || "Lien")}</a>`;
+    }
+    // tile or half — image block
+    const imgStyle = b.img ? ` style="background-image:url('${esc(b.img)}')"` : "";
+    return `<a class="lp-blk lp-${b.ty || "tile"}" href="#" onclick="go(this);return false"${dataAttrs}${imgStyle}><span class="t"><b>${esc(b.t || "")}</b>${b.s ? "<small>" + esc(b.s) + "</small>" : ""}</span></a>`;
+  }).join("\n");
+
+  // Use the template HTML from KV (or from the layout system)
   let html = template.html || "";
 
-  // Replace safe variables (no destination URL in template HTML)
-  html = html.replace(/\{\{slug\}\}/g, link.slug || "");
-  html = html.replace(/\{\{domain\}\}/g, link.domain || "");
-  html = html.replace(/\{\{display_name\}\}/g, link.display_name || "");
-  html = html.replace(/\{\{bio\}\}/g, link.bio || "");
-  html = html.replace(/\{\{avatar_url\}\}/g, link.avatar_url || "");
-
-  // Buttons — each button has its own destination, encoded in base64
-  const buttons = link.buttons || [];
-  let buttonsHTML = "";
-  for (const btn of buttons) {
-    const destB64 = btoa(encodeURIComponent(btn.url || link.destination || "#"));
-    buttonsHTML += `<a class="lp-btn" href="#" data-d="${destB64}" onclick="go(this);return false;">${esc(btn.label || "Lien")}</a>\n`;
+  // Replace all template variables
+  const vars = {
+    display_name: esc(name),
+    verified: verified,
+    location: location,
+    tagline: tagline,
+    avatar_url: avatarUrl,
+    background_url: bgUrl,
+    accent: accent,
+    socials: socialsHTML,
+    chips: chipsHTML,
+    blocks: blocks,
+    slug: link.slug || "",
+    domain: link.domain || "",
+    bio: esc(link.bio || ""),
+  };
+  for (const [k, v] of Object.entries(vars)) {
+    html = html.split("{{" + k + "}}").join(v);
   }
-  html = html.replace(/\{\{buttons\}\}/g, buttonsHTML);
 
-  // Inject the JS decoder at the end (destination URLs only exist in JS runtime)
-  const decoderJS = `<script>function go(el){var d=decodeURIComponent(atob(el.dataset.d));window.open(d,'_blank');}</script>`;
+  // Replace @@FONTS@@ with Google Fonts link (lighter than embedded base64 for Workers)
+  html = html.replace("@@FONTS@@",
+    '<link rel="preconnect" href="https://fonts.googleapis.com">' +
+    '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
+    '<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">'
+  );
+
+  // ── Per-button JS: handles escape deeplinks + destination decoding ──
+  // Escape modes per-button:
+  //   "none"    → open destination in current context (window.open)
+  //   "on_tap"  → when user taps, trigger deeplink escape then redirect
+  //   "on_load" → auto-escape on page load (first on_load block triggers immediately)
+  const decoderJS = `<script>
+(function(){
+  var ua = navigator.userAgent || "";
+  var isIG = /instagram/i.test(ua);
+  var isFB = /FBAN|FBAV/i.test(ua);
+  var isTH = /barcelona/i.test(ua);
+  var isMeta = isIG || isFB || isTH;
+  var isAndroid = /android/i.test(ua);
+  var isIOS = /iphone|ipad/i.test(ua);
+  var scheme = isTH ? "barcelona" : "instagram";
+
+  function escapeAndGo(dest) {
+    if (isMeta) {
+      window.location.href = scheme + "://extbrowser/?url=" + encodeURIComponent(dest);
+    } else if (isAndroid) {
+      var stripped = dest.replace(/^https?:\\/\\//, "");
+      window.location.href = "intent://" + stripped + "#Intent;scheme=https;package=com.android.chrome;end";
+    } else if (isIOS) {
+      window.location.href = "x-safari-" + dest;
+    } else {
+      window.open(dest, "_blank");
+    }
+  }
+
+  window.go = function(el) {
+    var d = decodeURIComponent(atob(el.dataset.d));
+    var mode = el.dataset.esc || "none";
+    if (mode === "on_tap") {
+      escapeAndGo(d);
+    } else {
+      window.open(d, "_blank");
+    }
+  };
+
+  // Auto-escape on_load: find the first block with data-esc="on_load" and trigger immediately
+  var onLoads = document.querySelectorAll('[data-esc="on_load"]');
+  if (onLoads.length > 0) {
+    var d = decodeURIComponent(atob(onLoads[0].dataset.d));
+    setTimeout(function() { escapeAndGo(d); }, 300);
+  }
+})();
+</script>`;
+
   html = html.replace("</body>", decoderJS + "</body>");
+
+  // ── Geo-replace {city} with visitor city (via CF header, injected by Worker) ──
+  // The Worker replaces {city} at serve-time, not in template
+  // This is handled below in handleClick when serving the LP
+
+  return html;
+}
+
+/**
+ * Render a SAFE version of the LP for bots.
+ * - Removes all blocks marked is_adult: true
+ * - Keeps non-adult blocks visible (social links, safe buttons)
+ * - No destination URLs anywhere in the source
+ * - Per-button protection: "redirect" → bot gets redirected to redirect_url
+ */
+function renderSafeLP(template, link) {
+  // Filter out adult blocks for safe page
+  const safeLink = Object.assign({}, link);
+  safeLink.blocks = (link.blocks || []).filter((b) => !b.is_adult);
+  // Strip all URLs from safe blocks too (bots shouldn't see any destination)
+  safeLink.blocks = safeLink.blocks.map((b) => Object.assign({}, b, { url: "#" }));
+  safeLink.destination = "";
+
+  let html = renderLP(template, safeLink);
+
+  // Remove the decoder script entirely — bots don't need it
+  html = html.replace(/<script>[\s\S]*?<\/script>/g, "");
+
+  // Replace onclick handlers
+  html = html.replace(/onclick="[^"]*"/g, "");
+  html = html.replace(/data-d="[^"]*"/g, "");
+  html = html.replace(/data-esc="[^"]*"/g, "");
 
   return html;
 }
@@ -556,13 +755,25 @@ async function upsertLink(request, env) {
     display_name: body.display_name || "",
     bio: body.bio || "",
     avatar_url: body.avatar_url || "",
+    background_url: body.background_url || "",
     // Safe page (shown to bots — SFW, no destination URL)
     safe_bio: body.safe_bio || "",
     safe_avatar_url: body.safe_avatar_url || "",
     safe_og_title: body.safe_og_title || "",
     safe_og_description: body.safe_og_description || "",
     safe_og_image: body.safe_og_image || "",
-    // LP buttons (each with its own destination)
+    // LP layout settings
+    lp_layout: body.lp_layout || "clair",      // "clair" | "hero" | "verre"
+    lp_accent: body.lp_accent || "#7c5cff",
+    lp_socials: body.lp_socials || {},          // { tiktok: true, instagram: true, ... }
+    lp_chips: body.lp_chips || [],              // [{ on: true, ic: "dot", t: "En ligne" }]
+    lp_verified: body.lp_verified || false,
+    lp_location: body.lp_location || "",
+    lp_tagline: body.lp_tagline || "",
+    // LP blocks — each with per-button protection settings
+    // { ty, t, s, url, img, ic, pri, escape, protection, is_adult, redirect_url }
+    blocks: body.blocks || [],
+    // Legacy LP buttons (kept for compat, prefer blocks[])
     buttons: body.buttons || [],
     // Bot redirect (legacy, kept for compat)
     bot_redirect: body.bot_redirect || "",
