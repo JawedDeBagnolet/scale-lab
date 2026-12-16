@@ -36,7 +36,7 @@ a { color: #8db4fd; text-decoration: none; }
 @keyframes lpFrameIn { from { opacity: 0; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 a:hover { color: #b9d0ff; }
-.lp-blk-cell:hover > .lp-reorder { opacity: 1 !important; }
+.lp-blk-cell:hover > .lp-reorder, .lp-blk-cell:hover > .lp-resize { opacity: 1 !important; }
 </style>
 </helmet>
 
@@ -448,7 +448,18 @@ a:hover { color: #b9d0ff; }
 <div onClick="{{ stopProp }}" style="position:relative;width:min(1320px,100%);height:calc(100vh - 40px);border-radius:22px;padding:18px 20px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:14px;background:linear-gradient(155deg,rgba(48,52,84,.42),rgba(18,20,34,.34));backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.14);box-shadow:0 30px 80px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.14)">
 <div style="display:flex;align-items:center;gap:12px"><sc-if value="{{ le.nameNotEditing }}"><div onClick="{{ le.startNameEdit }}" title="Renommer" style="display:inline-block;max-width:300px;margin:-2px -8px;padding:2px 8px;border-radius:8px;font-size:18px;font-weight:600;letter-spacing:-.01em;color:#f2f3fa;cursor:text;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" style-hover="background:rgba(255,255,255,.05)">{{ le.name }}</div></sc-if><sc-if value="{{ le.nameEditing }}"><input autoFocus="{{ true }}" value="{{ le.nameDraft }}" onChange="{{ le.setNameDraft }}" onKeyDown="{{ le.nameKey }}" onBlur="{{ le.commitName }}" placeholder="Nom interne" style="width:280px;flex:none;height:34px;margin:-2px -8px;padding:0 8px;border-radius:8px;background:rgba(255,255,255,.04);border:1px solid rgba(148,163,184,.55);box-shadow:0 0 16px rgba(148,163,184,.16);color:#f2f3fa;font-family:inherit;font-size:18px;font-weight:600;letter-spacing:-.01em;outline:none"></sc-if><span style="flex:1"></span><span style="display:flex;align-items:center;gap:7px;font-family:'Geist Mono',monospace;font-size:12px;color:#8a91a8;white-space:nowrap"><i class="ph ph-link-simple" style="font-size:13px"></i>{{ le.url }}</span><span onClick="{{ closeLp }}" style="width:38px;height:38px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#8a91a8;cursor:pointer;border:1px solid rgba(255,255,255,.08)" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa"><i class="ph ph-x" style="font-size:15px"></i></span></div>
 <div style="{{ le.gridLayout }}">
-<div style="display:flex;flex-direction:column;gap:3px"><sc-for list="{{ le.secs }}" as="x" hint-placeholder-count="7"><div onClick="{{ x.go }}" style="{{ x.style }}" style-hover="background:rgba(255,255,255,.05);color:#f2f3fa"><i class="{{ x.icon }}" style="font-size:16px"></i><span style="flex:1">{{ x.label }}</span><sc-if value="{{ x.hasCount }}"><span style="font-size:11px;color:#8a91a8">{{ x.count }}</span></sc-if></div></sc-for></div>
+<div style="display:flex;flex-direction:column;gap:3px">
+<sc-for list="{{ le.secs }}" as="x" hint-placeholder-count="7"><div onClick="{{ x.go }}" style="{{ x.style }}" style-hover="background:rgba(255,255,255,.05);color:#f2f3fa"><i class="{{ x.icon }}" style="font-size:16px"></i><span style="flex:1">{{ x.label }}</span><sc-if value="{{ x.hasCount }}"><span style="font-size:11px;color:#8a91a8">{{ x.count }}</span></sc-if><sc-if value="{{ x.hasDot }}"><span style="{{ x.dotStyle }}"></span></sc-if></div></sc-for>
+<sc-if value="{{ le.hasIssues }}"><div style="margin-top:auto;border-radius:14px;padding:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);display:flex;flex-direction:column;gap:7px">
+<div style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8a91a8"><i class="ph ph-warning-circle" style="font-size:14px;color:#f5b94a"></i>{{ le.issueTitle }}</div>
+<sc-for list="{{ le.issueItems }}" as="it" hint-placeholder-count="3"><div onClick="{{ it.go }}" style="display:flex;gap:7px;font-size:11.5px;line-height:1.4;color:#cfd3e2;cursor:pointer" style-hover="color:#ffffff"><i class="{{ it.icon }}" style="margin-top:2px;font-size:12px;flex:none;color:{{ it.iconColor }}"></i><span>{{ it.msg }}</span></div></sc-for>
+<sc-if value="{{ le.issueMore }}"><div style="font-size:11.5px;color:#8a91a8">{{ le.issueMoreLabel }}</div></sc-if>
+</div></sc-if>
+<sc-if value="{{ le.noIssues }}"><div style="margin-top:auto;border-radius:14px;padding:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);display:flex;flex-direction:column;gap:7px">
+<div style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#6ee7b7"><i class="ph ph-check-circle" style="font-size:14px"></i>{{ le.issueTitle }}</div>
+<div style="font-size:11.5px;color:#8a91a8;line-height:1.45">Slug disponible, destinations renseignées, pixels valides.</div>
+</div></sc-if>
+</div>
 <div style="overflow-y:auto;display:flex;flex-direction:column;gap:14px;min-height:0;padding-right:4px">
 <sc-if value="{{ le.isProfile }}">
 <div style="padding:14px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);display:flex;flex-direction:column;gap:12px">
@@ -644,7 +655,7 @@ a:hover { color: #b9d0ff; }
 <sc-if value="{{ le.audioTopPrev }}"><div onClick="{{ le.goAudio }}" style="display:flex;align-items:center;gap:8px;margin:10px auto 0;padding:6px 12px 6px 6px;border-radius:99px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.2);width:max-content;max-width:100%;cursor:pointer" style-hover="outline:1.5px dashed rgba(124,108,246,.5);outline-offset:2px"><span style="width:26px;height:26px;border-radius:99px;display:flex;align-items:center;justify-content:center;background:#ffffff;color:#0b0d16"><i class="ph-fill ph-play" style="font-size:11px"></i></span><span style="font-size:11px;font-weight:600;color:#ffffff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ le.audioCtaPrev }}</span></div></sc-if>
 <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:12px">
 <sc-for list="{{ le.blkPrev }}" as="p" hint-placeholder-count="2"><div class="lp-blk-cell" onClick="{{ p.go }}" style="{{ p.cell }}" style-hover="outline:1.5px dashed rgba(124,108,246,.6);outline-offset:-1px;border-radius:8px;cursor:pointer">
-<sc-if value="{{ p.canResize }}"><div onClick="{{ p.toggleW }}" style="{{ p.wHandle }}" style-hover="background:rgba(124,108,246,.35)"><div style="{{ p.wBar }}"></div></div><div onClick="{{ p.toggleH }}" style="{{ p.hHandle }}" style-hover="background:rgba(124,108,246,.35)"><div style="{{ p.hBar }}"></div></div></sc-if>
+<sc-if value="{{ p.canResize }}"><div class="lp-resize" onClick="{{ p.toggleW }}" style="{{ p.wHandle }}" style-hover="background:rgba(124,108,246,.35)"><div style="{{ p.wBar }}"></div></div><div class="lp-resize" onClick="{{ p.toggleH }}" style="{{ p.hHandle }}" style-hover="background:rgba(124,108,246,.35)"><div style="{{ p.hBar }}"></div></div></sc-if>
 <sc-if value="{{ p.showReorder }}"><div class="lp-reorder" style="{{ p.reorderBox }}"><span onClick="{{ p.moveUp }}" style="{{ p.upBtn }}" style-hover="background:rgba(255,255,255,.12);color:#f2f3fa"><i class="ph ph-caret-up" style="font-size:10px"></i></span><span onClick="{{ p.moveDown }}" style="{{ p.downBtn }}" style-hover="background:rgba(255,255,255,.12);color:#f2f3fa"><i class="ph ph-caret-down" style="font-size:10px"></i></span></div></sc-if>
 <sc-if value="{{ p.isCompact }}"><div style="{{ p.box }}"><sc-if value="{{ p.showLogo }}"><i class="{{ p.logo }}" style="font-size:15px;flex:none"></i></sc-if><div style="flex:1;min-width:0;text-align:center"><div style="{{ p.labelStyle }}">{{ p.label }}</div><sc-if value="{{ p.hasDesc }}"><div style="{{ p.descStyle }}">{{ p.desc }}</div></sc-if></div><sc-if value="{{ p.age }}"><span style="font-size:9px;font-weight:700;padding:1px 5px;border-radius:99px;background:rgba(244,114,140,.85);color:#ffffff">18+</span></sc-if></div></sc-if>
 <sc-if value="{{ p.isSub }}"><div style="{{ p.box }}"><div style="{{ p.img }}"><i class="ph ph-image" style="font-size:18px;opacity:.7"></i></div><div style="padding:8px 10px;text-align:left"><div style="{{ p.labelStyle }}">{{ p.label }}</div><sc-if value="{{ p.hasDesc }}"><div style="{{ p.descStyle }}">{{ p.desc }}</div></sc-if></div></div></sc-if>
@@ -670,10 +681,11 @@ a:hover { color: #b9d0ff; }
 </div>
 <div style="display:flex;align-items:center;gap:8px">
 <sc-if value="{{ le.canDel }}"><div onClick="{{ le.del }}" title="{{ le.delTitle }}" style="{{ le.delStyle }}"><i class="ph ph-trash" style="font-size:13px"></i>{{ le.delLabel }}</div></sc-if>
-<span style="flex:1;font-size:12px;color:#fda4af">{{ le.err }}</span>
-<span style="font-size:11.5px;color:#6b7289">{{ le.apiHint }}</span>
+<div onClick="{{ le.footerGo }}" style="{{ le.footerStyle }}"><i class="{{ le.footerIcon }}" style="font-size:15px"></i>{{ le.footerIssue }}</div>
+<span style="flex:1"></span>
 <div onClick="{{ closeLp }}" style="display:flex;align-items:center;height:36px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,.1);font-size:12.5px;font-weight:600;color:#c5c9d8;cursor:pointer" style-hover="background:rgba(255,255,255,.06)">Annuler</div>
-<div onClick="{{ le.save }}" style="display:flex;align-items:center;gap:7px;height:36px;padding:0 16px;border-radius:10px;background:linear-gradient(135deg,#6d5ef0,#4b7bf5);color:#ffffff;font-size:12.5px;font-weight:600;cursor:pointer" style-hover="filter:brightness(1.1)"><i class="ph ph-check" style="font-size:13px"></i>{{ le.saveLabel }}</div>
+<sc-if value="{{ le.canPublish }}"><div onClick="{{ le.save }}" style="display:flex;align-items:center;gap:7px;height:36px;padding:0 16px;border-radius:10px;background:linear-gradient(135deg,#6d5ef0,#4b7bf5);color:#ffffff;font-size:12.5px;font-weight:600;cursor:pointer" style-hover="filter:brightness(1.1)"><i class="ph ph-check" style="font-size:13px"></i>{{ le.saveLabel }}</div></sc-if>
+<sc-if value="{{ le.saveDisabled }}"><div style="display:flex;align-items:center;gap:7px;height:36px;padding:0 16px;border-radius:10px;background:rgba(109,94,240,.3);color:rgba(255,255,255,.4);font-size:12.5px;font-weight:600;cursor:not-allowed"><i class="ph ph-check" style="font-size:13px"></i>{{ le.saveLabel }}</div></sc-if>
 </div>
 <sc-if value="{{ le.pickOpen }}">
 <div onClick="{{ le.closePick }}" style="position:absolute;inset:0;z-index:5;border-radius:22px;background:rgba(5,6,12,.45);display:flex;align-items:center;justify-content:center">
@@ -1287,7 +1299,36 @@ class Component extends DCLogic {
     const pick = (target, accept, title) => () => this.setState({ lpPick: { target, accept, title, ct: _ctMap[target] || null } });
     const _nameEditing = s._lpNameEdit != null; const _commitName = () => { const v = (this.state._lpNameEdit || '').trim(); if (this.state._lpNameEdit == null) return; if (v) set({ name: v }); this.setState({ _lpNameEdit: null }); };
     const le = { name: E.name || 'Sans nom', setName: e => set({ name: e.target.value }), url: E.dom + '/' + (E.slug || '…'), personaFirst: p ? p.first : '', nameEditing: _nameEditing, nameNotEditing: !_nameEditing, startNameEdit: () => this.setState({ _lpNameEdit: E.name || '' }), nameDraft: s._lpNameEdit || '', setNameDraft: e => this.setState({ _lpNameEdit: e.target.value }), commitName: _commitName, nameKey: e => { if (e.key === 'Enter') _commitName(); else if (e.key === 'Escape') { e.stopPropagation(); this.setState({ _lpNameEdit: null }); } } };
-    le.secs = [['profile', 'Profil', 'ph ph-user-circle'], ['media', 'Médias', 'ph ph-image'], ['theme', 'Thème', 'ph ph-palette'], ['blocks', 'Blocs', 'ph ph-stack', E.blocks.length], ['page', 'Page', 'ph ph-sliders-horizontal'], ['tracking', 'Tracking', 'ph ph-crosshair'], ['ab', 'A/B testing', 'ph ph-flask']].map(x => ({ label: x[1], icon: x[2], hasCount: x[3] != null, count: String(x[3] || ''), go: () => this.setState({ lpSec: x[0], lpAdd: false }), style: { display: 'flex', alignItems: 'center', gap: 9, height: 38, padding: '0 12px', borderRadius: 10, cursor: 'pointer', fontSize: 12.5, fontWeight: sec === x[0] ? 600 : 500, color: sec === x[0] ? '#ffffff' : '#aab0c5', background: sec === x[0] ? 'linear-gradient(135deg,rgba(109,94,240,.85),rgba(75,123,245,.85))' : 'transparent' } }));
+    // === Validation: issues ===
+    const _NEEDS_URL = { '2': 1, '0': 1, '1': 1, '5': 1, '8': 1 }; const _SLUG_RE = /^[a-z0-9-]{3,24}$/; const _URL_RE = /^https?:\/\/.+\..+/;
+    const _PX_RE = { ga: /^G-[A-Z0-9]{6,12}$/, fb: /^\d{15,16}$/, tt: /^C[A-Z0-9]{19}$/, sc: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, x: /^[a-z0-9]{5}$/, xev: /^tw-[a-z0-9]{5}-[a-z0-9]{5}$/, hj: /^\d{6,8}$/ };
+    const _PX_NAME = { ga: 'Google Analytics', fb: 'Pixel Facebook', tt: 'Pixel TikTok', sc: 'Pixel Snapchat', x: 'Pixel X', xev: 'Événement X', hj: 'Hotjar' };
+    const _EF_NAME = { '2': 'Lien compact', '0': 'Carte abonnement', '1': 'Carte profil', '5': 'Bouton image', '3': 'Carrousel', '4': 'Grille', '7': 'Séparateur', '9': 'Compte à rebours', '10': 'Code promo', '8': 'Musique', '6': 'Tip' };
+    const _SOC_NAME = { instagram: 'Instagram', tiktok: 'TikTok', x: 'X', snapchat: 'Snapchat', telegram: 'Telegram', youtube: 'YouTube', website: 'Site' };
+    const iss = []; const _add = (sc, lv, msg, blk) => iss.push({ sec: sc, level: lv, msg, block: blk });
+    if (!(E.dname || '').trim()) _add('profile', 'w', 'Nom affiché vide');
+    (E.socials || []).forEach(sc => { if (sc.on !== false && !(sc.url || '').trim()) _add('profile', 'w', (_SOC_NAME[sc.platform] || sc.platform) + ' : URL manquante'); });
+    if (!E.blocks.length) _add('blocks', 'e', 'Aucun bloc sur la page');
+    E.blocks.forEach((b, i) => { const nm = b.label || _EF_NAME[b.effect] || 'Bloc'; if (_NEEDS_URL[b.effect] && !(b.url || '').trim()) _add('blocks', 'w', '« ' + nm + ' » : destination vide', i); if (b.smart && b.smart.on && !(b.smart.url || '').trim()) _add('blocks', 'w', '« ' + nm + ' » : smart redirect sans URL', i); });
+    const _slug = E.slug || ''; if (!_SLUG_RE.test(_slug)) _add('page', 'e', 'URL courte : ' + (_slug.length < 3 ? '3 caractères minimum' : _slug.length > 24 ? '24 caractères maximum' : 'lettres minuscules, chiffres et tirets'));
+    if (E.recovery && E.recovery.on && !_URL_RE.test(E.recovery.url || '')) _add('page', 'w', 'Traffic recovery : URL invalide');
+    if (!(E.sources || []).length) _add('page', 'w', 'Aucune plateforme source');
+    const AG = E.agency || {}; Object.keys(_PX_RE).forEach(k => { const v = (AG[k] || '').trim(); if (v && !_PX_RE[k].test(v)) _add('tracking', 'w', _PX_NAME[k] + ' : identifiant invalide'); });
+    const _secLvl = sc => iss.some(x => x.sec === sc && x.level === 'e') ? 'e' : iss.some(x => x.sec === sc) ? 'w' : '';
+    const _hasErr = iss.some(x => x.level === 'e');
+    // Nav sections with issue dots
+    le.secs = [['profile', 'Profil', 'ph ph-user-circle'], ['media', 'Médias', 'ph ph-image'], ['theme', 'Thème', 'ph ph-palette'], ['blocks', 'Blocs', 'ph ph-stack', E.blocks.length], ['page', 'Page', 'ph ph-sliders-horizontal'], ['tracking', 'Tracking', 'ph ph-crosshair'], ['ab', 'A/B testing', 'ph ph-flask']].map(x => { const lv = _secLvl(x[0]); return { label: x[1], icon: x[2], hasCount: x[3] != null, count: String(x[3] || ''), hasDot: !!lv, dotColor: lv === 'e' ? '#f4728c' : '#f5b94a', dotStyle: { width: 7, height: 7, borderRadius: 99, background: lv === 'e' ? '#f4728c' : '#f5b94a', boxShadow: '0 0 8px ' + (lv === 'e' ? 'rgba(244,114,140,.6)' : 'rgba(245,185,74,.6)'), flex: 'none' }, go: () => this.setState({ lpSec: x[0], lpAdd: false }), style: { display: 'flex', alignItems: 'center', gap: 9, height: 38, padding: '0 12px', borderRadius: 10, cursor: 'pointer', fontSize: 12.5, fontWeight: sec === x[0] ? 600 : 500, color: sec === x[0] ? '#ffffff' : '#aab0c5', background: sec === x[0] ? 'linear-gradient(135deg,rgba(109,94,240,.85),rgba(75,123,245,.85))' : 'transparent' } }; });
+    // Check card at bottom of nav
+    le.issueCount = iss.length; le.hasIssues = iss.length > 0; le.noIssues = iss.length === 0;
+    le.issueTitle = iss.length ? iss.length + ' point' + (iss.length > 1 ? 's' : '') + ' à vérifier' : 'Prêt à publier';
+    le.issueItems = iss.slice(0, 5).map(x => ({ msg: x.msg, isErr: x.level === 'e', icon: x.level === 'e' ? 'ph ph-x-circle' : 'ph ph-warning-circle', iconColor: x.level === 'e' ? '#f4728c' : '#f5b94a', go: () => { this.setState({ lpSec: x.sec, lpBlk: x.block != null ? x.block : s.lpBlk }); } }));
+    le.issueMore = iss.length > 5; le.issueMoreLabel = '+ ' + (iss.length - 5) + ' autres';
+    // Footer summary
+    le.footerIssue = iss.length ? (iss.length + ' point' + (iss.length > 1 ? 's' : '') + ' à vérifier' + (_hasErr ? ' · publication bloquée' : '')) : 'Tout est prêt';
+    le.footerIcon = iss.length ? 'ph ph-warning-circle' : 'ph ph-check-circle'; le.footerColor = iss.length ? (_hasErr ? '#f5c56a' : '#f5c56a') : '#6ee7b7';
+    le.footerStyle = { display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, color: le.footerColor, cursor: iss.length ? 'pointer' : 'default' };
+    le.footerGo = () => { if (iss.length) { const f = iss[0]; this.setState({ lpSec: f.sec, lpBlk: f.block != null ? f.block : s.lpBlk }); } };
+    le.canPublish = !_hasErr; le.saveDisabled = _hasErr;
     ['profile', 'media', 'theme', 'blocks', 'page', 'tracking', 'ab'].forEach(k => { le['is' + { profile: 'Profile', media: 'Media', theme: 'Theme', blocks: 'Blocks', page: 'Page', tracking: 'Tracking', ab: 'Ab' }[k]] = sec === k; });
     // profile
     le.perPick = D.personas.map(q => ({ name: q.first, dot: this.dotSt(q.color), style: this.chip(E.persona === q.id, q.color), go: () => set({ persona: q.id }) }));
@@ -1440,9 +1481,9 @@ class Component extends DCLogic {
         const g = E.blocks[i].grid || '2x1'; const gc = g.split('x').map(Number);
         p.toggleW = e => { e.stopPropagation(); const ng = (gc[0] === 2 ? '1' : '2') + 'x' + gc[1]; setB(i, { grid: ng }); };
         p.toggleH = e => { e.stopPropagation(); const ng = gc[0] + 'x' + (gc[1] === 2 ? '1' : '2'); setB(i, { grid: ng }); };
-        p.wHandle = { position: 'absolute', top: '15%', right: -6, width: 12, height: '70%', cursor: 'ew-resize', zIndex: 3, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 4 };
+        p.wHandle = { position: 'absolute', top: '15%', right: -6, width: 12, height: '70%', cursor: 'ew-resize', zIndex: 3, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 4, opacity: 0, transition: 'opacity .15s' };
         p.wBar = { width: 4, height: '100%', maxHeight: 32, borderRadius: 99, background: p.isHalf ? 'rgba(124,108,246,.75)' : 'rgba(255,255,255,.3)' };
-        p.hHandle = { position: 'absolute', bottom: -6, left: '15%', width: '70%', height: 12, cursor: 'ns-resize', zIndex: 3, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 4 };
+        p.hHandle = { position: 'absolute', bottom: -6, left: '15%', width: '70%', height: 12, cursor: 'ns-resize', zIndex: 3, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 4, opacity: 0, transition: 'opacity .15s' };
         p.hBar = { height: 4, width: '100%', maxWidth: 32, borderRadius: 99, background: p.isTall ? 'rgba(124,108,246,.75)' : 'rgba(255,255,255,.3)' };
       }
       // reorder buttons
