@@ -1617,9 +1617,10 @@ class Component extends DCLogic {
     le.abTitle = AB.enabled ? 'Test en cours · ' + (AB.variants.length + 1) + ' versions' : 'Aucun test A/B'; le.abSub = AB.enabled ? 'Répartition des visiteurs, fixée par visiteur pendant toute la durée du test' : 'Les variantes créées dans Scale Lab apparaîtront ici'; le.abState = AB.enabled ? 'Actif' : 'Inactif'; le.abPill = AB.enabled ? this.pill('#86efac', 'rgba(74,222,128,.1)') : this.pill('#aab0c5', 'rgba(255,255,255,.06)');
     le.abRows = [{ name: 'Original (contrôle)', weight: AB.control }].concat(AB.variants).map((r, i) => ({ name: r.name, weight: r.weight + ' %', dot: this.dotSt(abC[i]), seg: { flex: Math.max(.01, r.weight), background: abC[i], borderRadius: 3 } }));
     Object.assign(le, this.lpPreview(E));
+    const isDesk = s.lpViewMode === 'desktop'; le.isDesktop = isDesk;
     const _lgOn = (E.blockShape || 'rounded') === 'liquidglass';
-    le.isLiquidGlass = _lgOn;
-    if (_lgOn && E.bg && E.bg.url && typeof LiquidRefraction !== 'undefined') {
+    le.isLiquidGlass = _lgOn && !isDesk;
+    if (_lgOn && !isDesk && E.bg && E.bg.url && typeof LiquidRefraction !== 'undefined') {
       const self = this, bgUrl = E.bg.url;
       requestAnimationFrame(() => {
         const canvas = document.getElementById('lp-lg-canvas');
@@ -1637,11 +1638,10 @@ class Component extends DCLogic {
           try { self._lgRef.draw(); } catch(e) {}
         }
       });
-    } else if (!_lgOn && this._lgRef) {
+    } else if (this._lgRef && (isDesk || !_lgOn)) {
       const vp = document.getElementById('lp-lg-canvas'); if (vp && vp.parentElement) vp.parentElement.classList.remove('lp-refr');
       this._lgRef = null; this._lgBgUrl = null;
     }
-    const isDesk = s.lpViewMode === 'desktop'; le.isDesktop = isDesk;
     le.setMobile = () => this.setState({ lpViewMode: 'mobile' }); le.setDesktop = () => this.setState({ lpViewMode: 'desktop' });
     const _segBtn = on => ({ width: 28, height: 24, borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: on ? '#ffffff' : '#8a91a8', background: on ? 'linear-gradient(135deg,rgba(109,94,240,.85),rgba(75,123,245,.85))' : 'transparent' });
     le.mobileStyle = _segBtn(!isDesk); le.desktopStyle = _segBtn(isDesk);
