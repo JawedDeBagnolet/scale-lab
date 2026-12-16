@@ -1313,7 +1313,7 @@ class Component extends DCLogic {
     const _slug = E.slug || ''; if (!_SLUG_RE.test(_slug)) _add('page', 'e', 'URL courte : ' + (_slug.length < 3 ? '3 caractères minimum' : _slug.length > 24 ? '24 caractères maximum' : 'lettres minuscules, chiffres et tirets'));
     if (E.recovery && E.recovery.on && !_URL_RE.test(E.recovery.url || '')) _add('page', 'w', 'Traffic recovery : URL invalide');
     if (!(E.sources || []).length) _add('page', 'w', 'Aucune plateforme source');
-    const AG = E.agency || {}; Object.keys(_PX_RE).forEach(k => { const v = (AG[k] || '').trim(); if (v && !_PX_RE[k].test(v)) _add('tracking', 'w', _PX_NAME[k] + ' : identifiant invalide'); });
+    const _ag = E.agency || {}; Object.keys(_PX_RE).forEach(k => { const v = (_ag[k] || '').trim(); if (v && !_PX_RE[k].test(v)) _add('tracking', 'w', _PX_NAME[k] + ' : identifiant invalide'); });
     const _secLvl = sc => iss.some(x => x.sec === sc && x.level === 'e') ? 'e' : iss.some(x => x.sec === sc) ? 'w' : '';
     const _hasErr = iss.some(x => x.level === 'e');
     // Nav sections with issue dots
