@@ -1620,9 +1620,9 @@ class Component extends DCLogic {
     const isDesk = s.lpViewMode === 'desktop'; le.isDesktop = isDesk;
     const _lgOn = (E.blockShape || 'rounded') === 'liquidglass';
     le.isLiquidGlass = _lgOn;
-    const _lgActive = _lgOn && !isDesk && E.bg && E.bg.url && typeof LiquidRefraction !== 'undefined';
+    const _lgActive = _lgOn && E.bg && E.bg.url && typeof LiquidRefraction !== 'undefined';
     if (_lgActive) {
-      const self = this, bgUrl = E.bg.url, _lgKey = bgUrl + '|mobile';
+      const self = this, bgUrl = E.bg.url, _lgKey = bgUrl + '|' + (isDesk ? 'desk' : 'mob');
       const _doLg = () => {
         const canvas = document.getElementById('lp-lg-canvas');
         if (!canvas) return;
