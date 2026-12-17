@@ -1623,7 +1623,7 @@ class Component extends DCLogic {
     const _lgActive = _lgOn && !isDesk && E.bg && E.bg.url && typeof LiquidRefraction !== 'undefined';
     if (_lgActive) {
       const self = this, bgUrl = E.bg.url, _lgKey = bgUrl + '|mobile';
-      requestAnimationFrame(() => {
+      const _doLg = () => {
         const canvas = document.getElementById('lp-lg-canvas');
         if (!canvas) return;
         const vp = canvas.parentElement;
@@ -1637,7 +1637,10 @@ class Component extends DCLogic {
         } else if (self._lgRef) {
           try { self._lgRef.draw(); } catch(e) {}
         }
-      });
+      };
+      // delay init when switching views — wait for CSS transition (.3s) to finish
+      const _needsReinit = self._lgKey !== _lgKey;
+      if (_needsReinit) { setTimeout(_doLg, 380); } else { requestAnimationFrame(_doLg); }
     } else {
       const cv = document.getElementById('lp-lg-canvas'); if (cv && cv.parentElement) cv.parentElement.classList.remove('lp-refr');
       this._lgRef = null; this._lgBgUrl = null; this._lgKey = null;
