@@ -1630,7 +1630,7 @@ class Component extends DCLogic {
         if (!vp) return;
         if (self._lgKey !== _lgKey) {
           self._lgRef = null; self._lgBgUrl = null; self._lgKey = _lgKey;
-          try { self._lgRef = LiquidRefraction.create(canvas, vp, '.lp-lg'); } catch(e) { return; }
+          try { self._lgRef = LiquidRefraction.create(canvas, vp, '.lp-lg'); self._lgRef.bezel = 10; } catch(e) { return; }
           const img = new Image(); img.crossOrigin = 'anonymous';
           img.onload = () => { try { self._lgRef.setImage(img); self._lgRef.draw(); vp.classList.add('lp-refr'); } catch(e) {} };
           img.src = bgUrl;
