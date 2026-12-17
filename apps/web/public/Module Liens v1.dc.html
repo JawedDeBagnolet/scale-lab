@@ -664,7 +664,7 @@ a:hover { color: #b9d0ff; }
 <sc-if value="{{ !le.isDesktop }}"><span style="position:absolute;z-index:2;left:50%;top:8px;transform:translateX(-50%);width:30%;height:14px;border-radius:99px;background:#1a1c26"></span></sc-if>
 <div style="{{ le.viewport }}">
 <div onClick="{{ le.goMedia }}" style="{{ le.bgLayer }}" style-hover="outline:1.5px dashed rgba(124,108,246,.6);outline-offset:-2px;cursor:pointer"></div>
-<sc-if value="{{ le.isLiquidGlass }}"><canvas id="lp-lg-canvas"></canvas></sc-if>
+<canvas id="lp-lg-canvas"></canvas>
 <sc-if value="{{ le.hasFade }}"><div style="{{ le.fadeLayer }}"></div></sc-if>
 <div style="{{ le.screen }}">
 <sc-if value="{{ le.hasSocials }}"><div onClick="{{ le.goSocials }}" style="display:flex;justify-content:center;gap:12px;padding-top:8px;border-radius:8px;cursor:pointer" style-hover="outline:1.5px dashed rgba(124,108,246,.5);outline-offset:2px"><sc-for list="{{ le.socPrev }}" as="x" hint-placeholder-count="3"><span class="{{ x.cls }}" style="{{ x.style }}"><i class="{{ x.icon }}"></i></span></sc-for></div></sc-if>
@@ -1619,30 +1619,28 @@ class Component extends DCLogic {
     Object.assign(le, this.lpPreview(E));
     const isDesk = s.lpViewMode === 'desktop'; le.isDesktop = isDesk;
     const _lgOn = (E.blockShape || 'rounded') === 'liquidglass';
-    le.isLiquidGlass = _lgOn && !isDesk;
-    if (_lgOn && !isDesk && E.bg && E.bg.url && typeof LiquidRefraction !== 'undefined') {
-      const self = this, bgUrl = E.bg.url;
-      const _initLg = () => {
+    le.isLiquidGlass = _lgOn;
+    const _lgActive = _lgOn && !isDesk && E.bg && E.bg.url && typeof LiquidRefraction !== 'undefined';
+    if (_lgActive) {
+      const self = this, bgUrl = E.bg.url, _lgKey = bgUrl + '|mobile';
+      requestAnimationFrame(() => {
         const canvas = document.getElementById('lp-lg-canvas');
         if (!canvas) return;
         const vp = canvas.parentElement;
-        if (!self._lgRef || self._lgCanvas !== canvas) {
-          self._lgRef = null; self._lgBgUrl = null;
-          try { self._lgRef = LiquidRefraction.create(canvas, vp, '.lp-lg'); self._lgCanvas = canvas; } catch(e) { return; }
-        }
-        if (self._lgBgUrl !== bgUrl) {
-          self._lgBgUrl = bgUrl;
+        if (!vp) return;
+        if (self._lgKey !== _lgKey) {
+          self._lgRef = null; self._lgBgUrl = null; self._lgKey = _lgKey;
+          try { self._lgRef = LiquidRefraction.create(canvas, vp, '.lp-lg'); } catch(e) { return; }
           const img = new Image(); img.crossOrigin = 'anonymous';
           img.onload = () => { try { self._lgRef.setImage(img); self._lgRef.draw(); vp.classList.add('lp-refr'); } catch(e) {} };
           img.src = bgUrl;
-        } else {
+        } else if (self._lgRef) {
           try { self._lgRef.draw(); } catch(e) {}
         }
-      };
-      requestAnimationFrame(() => { if (!document.getElementById('lp-lg-canvas')) { setTimeout(_initLg, 60); } else { _initLg(); } });
-    } else if (isDesk || !_lgOn) {
+      });
+    } else {
       const cv = document.getElementById('lp-lg-canvas'); if (cv && cv.parentElement) cv.parentElement.classList.remove('lp-refr');
-      this._lgRef = null; this._lgBgUrl = null; this._lgCanvas = null;
+      this._lgRef = null; this._lgBgUrl = null; this._lgKey = null;
     }
     le.setMobile = () => this.setState({ lpViewMode: 'mobile' }); le.setDesktop = () => this.setState({ lpViewMode: 'desktop' });
     const _segBtn = on => ({ width: 28, height: 24, borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: on ? '#ffffff' : '#8a91a8', background: on ? 'linear-gradient(135deg,rgba(109,94,240,.85),rgba(75,123,245,.85))' : 'transparent' });
