@@ -1621,18 +1621,31 @@ class Component extends DCLogic {
     const _lgOn = (E.blockShape || 'rounded') === 'liquidglass';
     le.isLiquidGlass = _lgOn;
     const _lgActive = _lgOn && E.bg && E.bg.url && typeof LiquidRefraction !== 'undefined';
+    const _lgBlur = E.blur === true ? 8 : Math.round((E.blur || 0) * 0.2);
     if (_lgActive) {
-      const self = this, bgUrl = E.bg.url, _lgKey = bgUrl + '|' + (isDesk ? 'desk' : 'mob');
+      const self = this, bgUrl = E.bg.url, _lgKey = bgUrl + '|' + (isDesk ? 'desk' : 'mob') + '|b' + _lgBlur;
       const _doLg = () => {
         const canvas = document.getElementById('lp-lg-canvas');
         if (!canvas) return;
         const vp = canvas.parentElement;
         if (!vp) return;
         if (self._lgKey !== _lgKey) {
-          self._lgRef = null; self._lgBgUrl = null; self._lgKey = _lgKey;
-          try { self._lgRef = LiquidRefraction.create(canvas, vp, '.lp-lg'); self._lgRef.bezel = 10; } catch(e) { return; }
+          if (!self._lgRef || !self._lgRefCanvas || self._lgRefCanvas !== canvas) {
+            self._lgRef = null;
+            try { self._lgRef = LiquidRefraction.create(canvas, vp, '.lp-lg'); self._lgRef.bezel = 10; self._lgRefCanvas = canvas; } catch(e) { return; }
+          }
+          self._lgKey = _lgKey;
           const img = new Image(); img.crossOrigin = 'anonymous';
-          img.onload = () => { try { self._lgRef.setImage(img); self._lgRef.draw(); vp.classList.add('lp-refr'); } catch(e) {} };
+          img.onload = () => {
+            let src = img;
+            if (_lgBlur > 0) {
+              const bc = document.createElement('canvas'); bc.width = img.width; bc.height = img.height;
+              const bx = bc.getContext('2d'); bx.filter = 'blur(' + _lgBlur + 'px)';
+              bx.drawImage(img, -_lgBlur * 2, -_lgBlur * 2, img.width + _lgBlur * 4, img.height + _lgBlur * 4);
+              src = bc;
+            }
+            try { self._lgRef.setImage(src); self._lgRef.draw(); vp.classList.add('lp-refr'); } catch(e) {}
+          };
           img.src = bgUrl;
         } else if (self._lgRef) {
           try { self._lgRef.draw(); } catch(e) {}
