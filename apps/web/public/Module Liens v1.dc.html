@@ -1622,12 +1622,13 @@ class Component extends DCLogic {
     le.isLiquidGlass = _lgOn && !isDesk;
     if (_lgOn && !isDesk && E.bg && E.bg.url && typeof LiquidRefraction !== 'undefined') {
       const self = this, bgUrl = E.bg.url;
-      requestAnimationFrame(() => {
+      const _initLg = () => {
         const canvas = document.getElementById('lp-lg-canvas');
         if (!canvas) return;
         const vp = canvas.parentElement;
-        if (!self._lgRef) {
-          try { self._lgRef = LiquidRefraction.create(canvas, vp, '.lp-lg'); } catch(e) { return; }
+        if (!self._lgRef || self._lgCanvas !== canvas) {
+          self._lgRef = null; self._lgBgUrl = null;
+          try { self._lgRef = LiquidRefraction.create(canvas, vp, '.lp-lg'); self._lgCanvas = canvas; } catch(e) { return; }
         }
         if (self._lgBgUrl !== bgUrl) {
           self._lgBgUrl = bgUrl;
@@ -1637,10 +1638,11 @@ class Component extends DCLogic {
         } else {
           try { self._lgRef.draw(); } catch(e) {}
         }
-      });
-    } else if (this._lgRef && (isDesk || !_lgOn)) {
-      const vp = document.getElementById('lp-lg-canvas'); if (vp && vp.parentElement) vp.parentElement.classList.remove('lp-refr');
-      this._lgRef = null; this._lgBgUrl = null;
+      };
+      requestAnimationFrame(() => { if (!document.getElementById('lp-lg-canvas')) { setTimeout(_initLg, 60); } else { _initLg(); } });
+    } else if (isDesk || !_lgOn) {
+      const cv = document.getElementById('lp-lg-canvas'); if (cv && cv.parentElement) cv.parentElement.classList.remove('lp-refr');
+      this._lgRef = null; this._lgBgUrl = null; this._lgCanvas = null;
     }
     le.setMobile = () => this.setState({ lpViewMode: 'mobile' }); le.setDesktop = () => this.setState({ lpViewMode: 'desktop' });
     const _segBtn = on => ({ width: 28, height: 24, borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: on ? '#ffffff' : '#8a91a8', background: on ? 'linear-gradient(135deg,rgba(109,94,240,.85),rgba(75,123,245,.85))' : 'transparent' });
