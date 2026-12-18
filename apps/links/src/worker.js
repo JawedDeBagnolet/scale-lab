@@ -178,13 +178,18 @@ async function handleClick(host, path, request, env) {
     });
   };
 
-  // 1. BOT → per-link protection logic
+  // 1. BOT → page-level + per-block protection
   if (botResult.score > 0.7) {
+    const prot = link.bot_protection || "none";
+    // Page-level: strict → block entirely
+    if (prot === "strict") return new Response("Not Found", { status: 404 });
+    // Page-level: safe → redirect to safe page URL or render safe LP
+    if (prot === "safe" && link.safe_page_url) return Response.redirect(link.safe_page_url, 302);
+    // Per-block: redirect protection → bot gets redirected
     if (link.type === "lp" && link.blocks && link.blocks.length > 0) {
-      // "redirect" protection → bot gets redirected
       const redirectBlock = link.blocks.find((b) => b.protection === "redirect" && b.redirect_url);
       if (redirectBlock) return Response.redirect(redirectBlock.redirect_url, 302);
-      // "safe_page" protection → LP without adult blocks
+      // Per-block: safe_page protection → LP without adult blocks
       const hasSafePage = link.blocks.some((b) => b.protection === "safe_page" || b.is_adult);
       if (hasSafePage) {
         const r = await serveLP(renderSafeLP);
@@ -210,8 +215,8 @@ async function handleClick(host, path, request, env) {
     sendPageViewCAPI(link, request).catch(() => {});
   }
   if (link.type === "lp") {
-    // If any block has protection=captcha and visitor hasn't verified yet
-    const hasCaptcha = (link.blocks || []).some((b) => b.protection === "captcha");
+    // Challenge: page-level flag OR any block with protection=captcha
+    const hasCaptcha = link.challenge || (link.blocks || []).some((b) => b.protection === "captcha");
     if (hasCaptcha) {
       const verified = url.searchParams.get("v");
       if (!verified) {
@@ -1131,6 +1136,13 @@ async function upsertLink(request, env) {
     blocks: body.blocks || [],
     // Legacy LP buttons (kept for compat, prefer blocks[])
     buttons: body.buttons || [],
+    // Bot protection (page-level)
+    bot_protection: body.bot_protection || "none",  // "none" | "safe" | "strict"
+    safe_page_url: body.safe_page_url || "",        // URL bots see when bot_protection=safe
+    challenge: !!body.challenge,                    // interactive challenge before LP loads
+    // Deeplink / in-app escape
+    deeplink: body.deeplink !== false,
+    strict_escape: !!body.strict_escape,
     // Bot redirect (legacy, kept for compat)
     bot_redirect: body.bot_redirect || "",
     // Attribution

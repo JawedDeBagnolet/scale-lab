@@ -1822,8 +1822,25 @@ class Component extends DCLogic {
         lp_location: o.locFallback || '{city}',
         lp_tagline: (o.bio || '').replace(/\*\*/g, '').replace(/__/g, '').replace(/==/g, ''),
         blocks: workerBlocks,
+        // Bot protection
+        bot_protection: o.bot || 'none',
+        safe_page_url: o.safePageUrl || '',
+        challenge: !!o.challenge,
+        // SEO / safe page OG
         safe_og_title: o.seo.title || o.dname || '',
         safe_og_description: o.seo.desc || '',
+        safe_og_image: o.seo.img ? o.seo.img.url || '' : '',
+        // Traffic recovery
+        recovery_url: o.recovery.on ? o.recovery.url || '' : '',
+        // Deeplink / escape
+        deeplink: !!o.deeplink,
+        strict_escape: !!o.strict,
+        // Tracking pixels
+        lp_tracking: o.agency || {},
+        // Audio
+        lp_audio: o.audio.on ? { url: o.audio.name || '', text: o.audio.cta || '' } : null,
+        // Font
+        lp_font: o.font || 0,
         persona_id: o.persona || '',
         active: true,
       };
