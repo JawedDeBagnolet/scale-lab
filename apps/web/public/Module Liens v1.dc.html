@@ -44,7 +44,7 @@ a:hover { color: #b9d0ff; }
 /* mode WebGL réfraction actif */
 #lp-lg-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:0;display:none}
 .lp-refr #lp-lg-canvas{display:block}
-.lp-refr .lp-lg{-webkit-backdrop-filter:none !important;backdrop-filter:none !important;box-shadow:none !important;background:transparent !important}
+.lp-refr .lp-lg{-webkit-backdrop-filter:none !important;backdrop-filter:none !important;box-shadow:none !important}
 .lp-refr .lp-lg::after{display:none}
 .lp-refr .lp-lg::before{opacity:.45}
 </style>
@@ -1623,12 +1623,20 @@ class Component extends DCLogic {
     const _lgActive = _lgOn && E.bg && E.bg.url && typeof LiquidRefraction !== 'undefined';
     const _lgBlur = E.blur === true ? 8 : Math.round((E.blur || 0) * 0.2);
     if (_lgActive) {
-      const self = this, bgUrl = E.bg.url, _lgKey = bgUrl + '|' + (isDesk ? 'desk' : 'mob') + '|b' + _lgBlur;
+      const self = this, bgUrl = E.bg.url, _lgKey = bgUrl + '|' + (isDesk ? 'desk' : 'mob');
       const _doLg = () => {
         const canvas = document.getElementById('lp-lg-canvas');
         if (!canvas) return;
         const vp = canvas.parentElement;
         if (!vp) return;
+        // apply blur as CSS filter on canvas + expand to avoid edge bleed
+        if (_lgBlur > 0) {
+          const m = Math.max(12, _lgBlur);
+          canvas.style.filter = 'blur(' + _lgBlur + 'px)';
+          canvas.style.inset = -m + 'px'; canvas.style.width = 'calc(100% + ' + (m * 2) + 'px)'; canvas.style.height = 'calc(100% + ' + (m * 2) + 'px)';
+        } else {
+          canvas.style.filter = 'none'; canvas.style.inset = '0'; canvas.style.width = '100%'; canvas.style.height = '100%';
+        }
         if (self._lgKey !== _lgKey) {
           if (!self._lgRef || !self._lgRefCanvas || self._lgRefCanvas !== canvas) {
             self._lgRef = null;
@@ -1637,14 +1645,7 @@ class Component extends DCLogic {
           self._lgKey = _lgKey;
           const img = new Image(); img.crossOrigin = 'anonymous';
           img.onload = () => {
-            let src = img;
-            if (_lgBlur > 0) {
-              const bc = document.createElement('canvas'); bc.width = img.width; bc.height = img.height;
-              const bx = bc.getContext('2d'); bx.filter = 'blur(' + _lgBlur + 'px)';
-              bx.drawImage(img, -_lgBlur * 2, -_lgBlur * 2, img.width + _lgBlur * 4, img.height + _lgBlur * 4);
-              src = bc;
-            }
-            try { self._lgRef.setImage(src); self._lgRef.draw(); vp.classList.add('lp-refr'); } catch(e) {}
+            try { self._lgRef.setImage(img); self._lgRef.draw(); vp.classList.add('lp-refr'); } catch(e) {}
           };
           img.src = bgUrl;
         } else if (self._lgRef) {
