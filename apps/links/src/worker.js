@@ -651,7 +651,8 @@ function renderLP(template, link) {
     // Smart redirect: after N clicks → redirect to another URL
     const smartB64 = b.smart && b.smart.url ? btoa(encodeURIComponent(b.smart.url)) : "";
     const smartAfter = b.smart ? (b.smart.after || 3) : 0;
-    const dataAttrs = ` data-d="${destB64}" data-esc="${escMode}" data-idx="${idx}"` +
+    const adultAttr = b.is_adult ? ' data-adult="1"' : "";
+    const dataAttrs = ` data-d="${destB64}" data-esc="${escMode}" data-idx="${idx}"${adultAttr}` +
       (geoB64 ? ` data-geo="${geoB64}"` : "") +
       (smartB64 ? ` data-sm="${smartB64}" data-sma="${smartAfter}"` : "");
 
@@ -784,10 +785,32 @@ function renderLP(template, link) {
     return d;
   }
 
+  // Age gate popup — lightweight confirm for 18+ blocks
+  function showAgeGate(cb) {
+    if (document.getElementById("sl-age")) return;
+    var ov = document.createElement("div"); ov.id = "sl-age";
+    ov.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)";
+    var card = document.createElement("div");
+    card.style.cssText = "background:rgba(22,24,38,.95);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:28px 24px;max-width:320px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.5)";
+    card.innerHTML = '<div style="font-size:28px;margin-bottom:12px">🔞</div><div style="font-size:16px;font-weight:700;color:#f2f3fa;margin-bottom:6px">Contenu réservé aux adultes</div><div style="font-size:13px;color:rgba(255,255,255,.55);margin-bottom:20px;line-height:1.5">Ce lien est réservé aux personnes majeures.</div><button id="sl-age-yes" style="width:100%;padding:13px;border-radius:12px;border:none;font-size:14px;font-weight:600;color:#fff;background:linear-gradient(135deg,#8B5CF6,#6D28D9);cursor:pointer">J\'ai plus de 18 ans</button><button id="sl-age-no" style="width:100%;padding:11px;margin-top:8px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:transparent;font-size:13px;color:rgba(255,255,255,.5);cursor:pointer;font-family:inherit">Annuler</button>';
+    ov.appendChild(card); document.body.appendChild(ov);
+    document.getElementById("sl-age-yes").onclick = function() { ov.remove(); cb(); };
+    document.getElementById("sl-age-no").onclick = function() { ov.remove(); };
+    ov.onclick = function(e) { if (e.target === ov) ov.remove(); };
+  }
+
   window.go = function(el) {
     var d = resolveDest(el);
     var mode = el.dataset.esc || "none";
     var idx = el.dataset.idx || "0";
+    // 18+ age gate — ask before proceeding
+    if (el.dataset.adult === "1") {
+      showAgeGate(function() {
+        trackBtn(idx);
+        if (mode === "on_tap") { escapeAndGo(d); } else { window.open(d, "_blank"); }
+      });
+      return;
+    }
     trackBtn(idx);
     if (mode === "on_tap") {
       escapeAndGo(d);
