@@ -1629,14 +1629,7 @@ class Component extends DCLogic {
         if (!canvas) return;
         const vp = canvas.parentElement;
         if (!vp) return;
-        // apply blur as CSS filter on canvas + expand to avoid edge bleed
-        if (_lgBlur > 0) {
-          const m = Math.max(12, _lgBlur);
-          canvas.style.filter = 'blur(' + _lgBlur + 'px)';
-          canvas.style.inset = -m + 'px'; canvas.style.width = 'calc(100% + ' + (m * 2) + 'px)'; canvas.style.height = 'calc(100% + ' + (m * 2) + 'px)';
-        } else {
-          canvas.style.filter = 'none'; canvas.style.inset = '0'; canvas.style.width = '100%'; canvas.style.height = '100%';
-        }
+        canvas.style.filter = _lgBlur > 0 ? 'blur(' + _lgBlur + 'px)' : '';
         if (self._lgKey !== _lgKey) {
           if (!self._lgRef || !self._lgRefCanvas || self._lgRefCanvas !== canvas) {
             self._lgRef = null;
