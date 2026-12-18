@@ -457,6 +457,7 @@ a:hover { color: #b9d0ff; }
 <div onClick="{{ closeLp }}" style="position:fixed;inset:0;z-index:60;background:rgba(5,6,12,.62);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:20px">
 <div onClick="{{ stopProp }}" style="position:relative;width:min(1320px,100%);height:calc(100vh - 40px);border-radius:22px;padding:18px 20px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:14px;background:linear-gradient(155deg,rgba(48,52,84,.42),rgba(18,20,34,.34));backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.14);box-shadow:0 30px 80px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.14)">
 <div style="display:flex;align-items:center;gap:12px"><sc-if value="{{ le.nameNotEditing }}"><div onClick="{{ le.startNameEdit }}" title="Renommer" style="display:inline-block;max-width:300px;margin:-2px -8px;padding:2px 8px;border-radius:8px;font-size:18px;font-weight:600;letter-spacing:-.01em;color:#f2f3fa;cursor:text;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" style-hover="background:rgba(255,255,255,.05)">{{ le.name }}</div></sc-if><sc-if value="{{ le.nameEditing }}"><input autoFocus="{{ true }}" value="{{ le.nameDraft }}" onChange="{{ le.setNameDraft }}" onKeyDown="{{ le.nameKey }}" onBlur="{{ le.commitName }}" placeholder="Nom interne" style="width:280px;flex:none;height:34px;margin:-2px -8px;padding:0 8px;border-radius:8px;background:rgba(255,255,255,.04);border:1px solid rgba(148,163,184,.55);box-shadow:0 0 16px rgba(148,163,184,.16);color:#f2f3fa;font-family:inherit;font-size:18px;font-weight:600;letter-spacing:-.01em;outline:none"></sc-if><span style="flex:1"></span><span style="display:flex;align-items:center;gap:7px;font-family:'Geist Mono',monospace;font-size:12px;color:#8a91a8;white-space:nowrap"><i class="ph ph-link-simple" style="font-size:13px"></i>{{ le.url }}</span><span onClick="{{ closeLp }}" style="width:38px;height:38px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#8a91a8;cursor:pointer;border:1px solid rgba(255,255,255,.08)" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa"><i class="ph ph-x" style="font-size:15px"></i></span></div>
+<sc-if value="{{ le.hasVars }}"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px"><div onClick="{{ le.varTabs.0.go }}" style="{{ le.origTabStyle }}"><span style="width:7px;height:7px;border-radius:99px;background:#8b7cf6"></span>Original</div><sc-for list="{{ le.varTabs }}" as="vt" hint-placeholder-count="1"><sc-if value="{{ vt.isActive }}"><div style="{{ vt.style }}"><span style="width:7px;height:7px;border-radius:99px;background:{{ vt.color }}"></span>{{ vt.label }}</div></sc-if><sc-if value="{{ !vt.isActive }}"><div onClick="{{ vt.go }}" style="{{ vt.style }}" style-hover="border-color:rgba(255,255,255,.22)"><span style="width:7px;height:7px;border-radius:99px;background:{{ vt.color }}"></span>{{ vt.label }}</div></sc-if></sc-for></div></sc-if>
 <div style="{{ le.gridLayout }}">
 <div style="display:flex;flex-direction:column;gap:3px">
 <sc-for list="{{ le.secs }}" as="x" hint-placeholder-count="7"><div onClick="{{ x.go }}" style="{{ x.style }}" style-hover="background:rgba(255,255,255,.05);color:#f2f3fa"><i class="{{ x.icon }}" style="font-size:16px"></i><span style="flex:1">{{ x.label }}</span><sc-if value="{{ x.hasCount }}"><span style="font-size:11px;color:#8a91a8">{{ x.count }}</span></sc-if><sc-if value="{{ x.hasDot }}"><span style="{{ x.dotStyle }}"></span></sc-if></div></sc-for>
@@ -648,13 +649,24 @@ a:hover { color: #b9d0ff; }
 </sc-if>
 
 <sc-if value="{{ le.isAb }}">
-<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:11px;border:1px solid rgba(56,189,248,.3);background:rgba(56,189,248,.06);font-size:12px;color:#cdeefd"><i class="ph ph-info" style="font-size:15px;color:#38bdf8"></i>Les variantes A/B se configurent directement ici.</div>
-<div style="padding:14px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);display:flex;flex-direction:column;gap:12px">
-<div style="display:flex;align-items:center;gap:10px"><div style="flex:1"><div style="font-size:12.5px;font-weight:600;color:#e8eaf3">{{ le.abTitle }}</div><div style="font-size:11.5px;color:#8a91a8;margin-top:1px">{{ le.abSub }}</div></div><span style="{{ le.abPill }}">{{ le.abState }}</span></div>
-<div style="display:flex;height:12px;border-radius:99px;overflow:hidden;gap:2px"><sc-for list="{{ le.abRows }}" as="r" hint-placeholder-count="2"><div style="{{ r.seg }}"></div></sc-for></div>
-<sc-for list="{{ le.abRows }}" as="r" hint-placeholder-count="2"><div style="display:flex;align-items:center;gap:10px;font-size:12.5px"><span style="{{ r.dot }}"></span><span style="flex:1;color:#e8eaf3">{{ r.name }}</span><span style="color:#8a91a8;font-variant-numeric:tabular-nums">{{ r.weight }}</span></div></sc-for>
-
+<div style="padding:14px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);display:flex;flex-direction:column;gap:14px">
+<div><div style="font-size:12.5px;font-weight:600;color:#e8eaf3">Variantes</div><div style="font-size:11.5px;color:#8a91a8;margin-top:1px">Crée des versions alternatives de cette LP pour tester ce qui convertit le mieux</div></div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:rgba(139,124,246,.08);border:1px solid rgba(139,124,246,.3)"><span style="width:8px;height:8px;border-radius:99px;background:#8b7cf6;flex:none"></span><span style="flex:1;font-size:12.5px;font-weight:600;color:#e8eaf3">Original (contrôle)</span><span style="font-size:11px;color:#8a91a8">Base de référence</span></div>
+<sc-for list="{{ le.varList }}" as="vt" hint-placeholder-count="0"><div style="{{ vt.style }}"><span style="width:8px;height:8px;border-radius:99px;flex:none;background:{{ vt.color }}"></span><span style="flex:1;font-size:12.5px;color:#e8eaf3">{{ vt.label }}</span><span onClick="{{ vt.go }}" style="font-size:11.5px;color:#8db4fd;cursor:pointer">Éditer</span></div></sc-for>
 </div>
+<div onClick="{{ le.addVariant }}" style="display:flex;align-items:center;justify-content:center;gap:7px;height:36px;border-radius:10px;border:1px dashed rgba(255,255,255,.16);font-size:12.5px;font-weight:600;color:#8db4fd;cursor:pointer" style-hover="background:rgba(255,255,255,.04);border-color:rgba(141,180,253,.4)"><i class="ph ph-plus" style="font-size:13px"></i>Créer une variante</div>
+</div>
+<sc-if value="{{ le.canDeleteVar }}">
+<div style="padding:14px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:8px"><div style="flex:1"><div style="font-size:12.5px;font-weight:600;color:#e8eaf3">{{ le.varName }}</div><div style="font-size:11.5px;color:#8a91a8;margin-top:1px">Tu édites cette variante — les changements n'affectent pas l'original</div></div></div>
+<div><div style="font-size:11px;font-weight:500;color:#8a91a8;margin-bottom:4px">Nom de la variante</div><input value="{{ le.varName }}" onChange="{{ le.setVarName }}" placeholder="ex : Version sombre" style="width:100%;height:34px;padding:0 11px;border-radius:9px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);color:#e8eaf3;outline:none;font-family:inherit;font-size:12.5px" style-focus="border-color:rgba(148,163,184,.55)"></div>
+<sc-if value="{{ le.isUnique }}"><div style="display:flex;align-items:center;gap:7px;font-size:12px;color:#6ee7b7"><i class="ph ph-check-circle" style="font-size:14px"></i>{{ le.uniqueMsg }}</div></sc-if>
+<sc-if value="{{ !le.isUnique }}"><div style="display:flex;align-items:center;gap:7px;font-size:12px;color:#fda4af"><i class="ph ph-warning-circle" style="font-size:14px"></i>{{ le.uniqueMsg }}</div></sc-if>
+<sc-if value="{{ le.isUnique }}"><div style="display:flex;flex-direction:column;gap:4px"><div style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#8a91a8;margin-bottom:2px">Divergences avec l'original</div><sc-for list="{{ le.divergences }}" as="d" hint-placeholder-count="0"><div style="display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:7px;background:rgba(255,255,255,.025);font-size:12px"><span style="font-weight:600;color:#8a91a8;width:60px">{{ d.section }}</span><span style="color:#e8eaf3">{{ d.field }}</span></div></sc-for></div></sc-if>
+<div onClick="{{ le.deleteVar }}" style="display:flex;align-items:center;justify-content:center;gap:6px;height:34px;border-radius:10px;border:1px solid rgba(244,114,140,.3);font-size:12.5px;color:#fda4af;cursor:pointer" style-hover="background:rgba(244,114,140,.08)"><i class="ph ph-trash" style="font-size:13px"></i>Supprimer cette variante</div>
+</div>
+</sc-if>
 </sc-if>
 </div>
 <div style="display:flex;flex-direction:column;align-items:center;gap:10px;min-height:0;overflow-y:auto">
@@ -1408,8 +1420,14 @@ class Component extends DCLogic {
     return V;
   }
   vLp(out, f, t) {
-    const s = this.state, D = this.data; const E = s.lp; const sec = s.lpSec || 'profile';
-    const set = o => this.setState(y => ({ lp: Object.assign({}, y.lp, typeof o === 'function' ? o(y.lp) : o) }));
+    const s = this.state, D = this.data; const sec = s.lpSec || 'profile';
+    const _varIdx = s.lpVariant != null ? s.lpVariant : null;
+    const _baseLP = s.lp;
+    const E = _varIdx != null && _baseLP.variants && _baseLP.variants[_varIdx] ? _baseLP.variants[_varIdx] : _baseLP;
+    const _isVariant = _varIdx != null && _baseLP.variants && _baseLP.variants[_varIdx];
+    const set = _isVariant
+      ? o => this.setState(y => ({ lp: { ...y.lp, variants: y.lp.variants.map((v, i) => i === _varIdx ? Object.assign({}, v, typeof o === 'function' ? o(v) : o) : v) } }))
+      : o => this.setState(y => ({ lp: Object.assign({}, y.lp, typeof o === 'function' ? o(y.lp) : o) }));
     const setIn = (k, o) => set(L => ({ [k]: Object.assign({}, L[k], o) }));
     const tg = on => this.track(!!on);
     out.lpOpen = true; out.closeLp = () => this.setState({ lp: null }); const p = D.pById[E.persona]; const col = p ? p.color : '#6d5ef0';
@@ -1612,10 +1630,45 @@ class Component extends DCLogic {
     le.tparams = E.tparams.map((x, i) => ({ name: x.name, set: e => set(L => ({ tparams: L.tparams.map((y, j) => j === i ? Object.assign({}, y, { name: e.target.value.replace(/[^a-zA-Z0-9_-]/g, '') }) : y) })), track: tg(x.enabled), toggle: () => set(L => ({ tparams: L.tparams.map((y, j) => j === i ? Object.assign({}, y, { enabled: !y.enabled }) : y) })), remove: () => set(L => ({ tparams: L.tparams.filter((_, j) => j !== i) })) }));
     le.canAddParam = E.tparams.length < 10; le.addParam = () => set(L => ({ tparams: L.tparams.concat([{ name: '', enabled: true }]) }));
     le.whiteTrack = tg(E.white); le.toggleWhite = () => set({ white: !E.white });
-    // ab (read-only)
-    const AB = E.ab; const abC = ['#8b7cf6', '#38bdf8', '#f5b04c', '#2dd4a8', '#f472b6', '#facc15', '#a3e635', '#fb923c', '#c084fc', '#94a3b8'];
-    le.abTitle = AB.enabled ? 'Test en cours · ' + (AB.variants.length + 1) + ' versions' : 'Aucun test A/B'; le.abSub = AB.enabled ? 'Répartition des visiteurs, fixée par visiteur pendant toute la durée du test' : 'Les variantes créées dans Scale Lab apparaîtront ici'; le.abState = AB.enabled ? 'Actif' : 'Inactif'; le.abPill = AB.enabled ? this.pill('#86efac', 'rgba(74,222,128,.1)') : this.pill('#aab0c5', 'rgba(255,255,255,.06)');
-    le.abRows = [{ name: 'Original (contrôle)', weight: AB.control }].concat(AB.variants).map((r, i) => ({ name: r.name, weight: r.weight + ' %', dot: this.dotSt(abC[i]), seg: { flex: Math.max(.01, r.weight), background: abC[i], borderRadius: 3 } }));
+    // A/B variants
+    const abC = ['#8b7cf6', '#38bdf8', '#f5b04c', '#2dd4a8', '#f472b6', '#facc15', '#a3e635', '#fb923c', '#c084fc', '#94a3b8'];
+    const _vars = _baseLP.variants || [];
+    le.varCount = _vars.length;
+    le.hasVars = _vars.length > 0;
+    // Variant tabs (shown above editor when variants exist)
+    le.varTabs = [{ label: 'Original', isActive: _varIdx == null, go: () => this.setState({ lpVariant: null }), color: abC[0] }].concat(_vars.map((v, i) => ({
+      label: v._varName || ('Variante ' + (i + 1)), isActive: _varIdx === i, go: () => this.setState({ lpVariant: i }), color: abC[(i + 1) % abC.length],
+      style: { display: 'flex', alignItems: 'center', gap: 6, height: 32, padding: '0 12px', borderRadius: 99, cursor: 'pointer', fontSize: 12, fontWeight: _varIdx === i ? 600 : 500, color: _varIdx === i ? '#ffffff' : '#c5c9d8', background: _varIdx === i ? abC[(i + 1) % abC.length] : 'rgba(255,255,255,.06)', border: '1px solid ' + (_varIdx === i ? 'transparent' : 'rgba(255,255,255,.08)') }
+    })));
+    le.origTabStyle = { display: 'flex', alignItems: 'center', gap: 6, height: 32, padding: '0 12px', borderRadius: 99, cursor: 'pointer', fontSize: 12, fontWeight: _varIdx == null ? 600 : 500, color: _varIdx == null ? '#ffffff' : '#c5c9d8', background: _varIdx == null ? abC[0] : 'rgba(255,255,255,.06)', border: '1px solid ' + (_varIdx == null ? 'transparent' : 'rgba(255,255,255,.08)') };
+    le.varList = _vars.map((v, i) => ({ label: v._varName || ('Variante ' + (i + 1)), go: () => this.setState({ lpVariant: i }), color: abC[(i + 1) % abC.length], style: { display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 10, background: 'rgba(255,255,255,.025)', border: '1px solid rgba(255,255,255,.08)' } }));
+    // Add variant: deep copy of original LP (without variants array)
+    le.addVariant = () => { const copy = JSON.parse(JSON.stringify(_baseLP)); delete copy.variants; delete copy.id; copy._varName = 'Variante ' + (_vars.length + 1); this.setState(y => ({ lp: { ...y.lp, variants: (y.lp.variants || []).concat([copy]) }, lpVariant: (y.lp.variants || []).length })); };
+    // Rename current variant
+    le.varName = _isVariant ? (E._varName || 'Variante ' + (_varIdx + 1)) : ''; le.setVarName = e => set({ _varName: e.target.value });
+    // Delete current variant
+    le.canDeleteVar = _isVariant; le.deleteVar = () => { this.setState(y => ({ lp: { ...y.lp, variants: (y.lp.variants || []).filter((_, i) => i !== _varIdx) }, lpVariant: null })); };
+    // Divergences: compare variant to original
+    le.divergences = [];
+    if (_isVariant) {
+      const orig = _baseLP; const diff = [];
+      if (E.dname !== orig.dname) diff.push({ section: 'Profil', field: 'Nom affiché', orig: orig.dname, now: E.dname });
+      if (E.bio !== orig.bio) diff.push({ section: 'Profil', field: 'Bio', orig: (orig.bio || '').slice(0, 40), now: (E.bio || '').slice(0, 40) });
+      if (E.template !== orig.template) diff.push({ section: 'Thème', field: 'Template', orig: 'Template ' + ((orig.template || 0) + 1), now: 'Template ' + ((E.template || 0) + 1) });
+      if (E.font !== orig.font) diff.push({ section: 'Thème', field: 'Police' });
+      if (E.blockShape !== orig.blockShape) diff.push({ section: 'Thème', field: 'Forme des boutons', orig: orig.blockShape, now: E.blockShape });
+      if (E.bgColor !== orig.bgColor) diff.push({ section: 'Thème', field: 'Fond de page' });
+      if (E.btnColor !== orig.btnColor) diff.push({ section: 'Thème', field: 'Fond boutons' });
+      if (E.btnTextColor !== orig.btnTextColor) diff.push({ section: 'Thème', field: 'Texte boutons' });
+      if ((E.bg && E.bg.url) !== (orig.bg && orig.bg.url)) diff.push({ section: 'Médias', field: 'Fond de page' });
+      if (JSON.stringify(E.blocks) !== JSON.stringify(orig.blocks)) { const nB = E.blocks.length, oB = orig.blocks.length; if (nB !== oB) diff.push({ section: 'Blocs', field: 'Nombre', orig: oB + ' blocs', now: nB + ' blocs' }); else E.blocks.forEach((b, i) => { if (JSON.stringify(b) !== JSON.stringify(orig.blocks[i])) diff.push({ section: 'Blocs', field: 'Bloc ' + (i + 1) + ' · ' + (b.label || 'sans nom') }); }); }
+      if (E.blur !== orig.blur) diff.push({ section: 'Médias', field: 'Flou' });
+      if (E.fade !== orig.fade) diff.push({ section: 'Médias', field: 'Fondue' });
+      if (JSON.stringify(E.socials) !== JSON.stringify(orig.socials)) diff.push({ section: 'Profil', field: 'Réseaux sociaux' });
+      le.divergences = diff;
+      le.isUnique = diff.length > 0;
+      le.uniqueMsg = diff.length > 0 ? diff.length + ' divergence' + (diff.length > 1 ? 's' : '') + ' avec l\'original' : 'Identique à l\'original — modifie au moins un élément';
+    }
     Object.assign(le, this.lpPreview(E));
     const isDesk = s.lpViewMode === 'desktop'; le.isDesktop = isDesk;
     const _lgOn = (E.blockShape || 'rounded') === 'liquidglass';
