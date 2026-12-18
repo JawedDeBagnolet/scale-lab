@@ -1361,7 +1361,7 @@ class Component extends DCLogic {
     const _fadeHex = E.bgColor || (/^#[0-9a-fA-F]{6}$/.test(tp.bg) ? tp.bg : '#0b0d16');
     V.fadeLayer = { position: 'absolute', inset: 0, background: fadePct ? 'linear-gradient(180deg, transparent 50%, rgba(' + this.rgb(_fadeHex) + ',' + (fadePct / 100).toFixed(2) + ') 100%)' : 'transparent', pointerEvents: 'none', zIndex: 0 }; V.hasFade = fadePct > 0;
     V.screen = { position: 'absolute', inset: 0, overflowY: 'auto', padding: '26px 16px 10px', display: 'flex', flexDirection: 'column', zIndex: 1, background: E.bg && blurPx ? 'rgba(11,13,22,.18)' : 'transparent' };
-    V.hasSocials = E.socials.length > 0; const _isLg = (E.blockShape || 'rounded') === 'liquidglass';
+    V.hasSocials = E.socials.length > 0; const _isLg = (E.blockShape || 'rounded') === 'liquidglass' || (E.blockShape || 'rounded') === 'soft';
     V.socPrev = E.socials.map(x => ({ icon: spI[x.platform] || 'ph ph-globe', cls: _isLg ? 'lp-lg' : '', style: _isLg ? { fontSize: 17, color: txc, width: 40, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 99, background: 'rgba(255,255,255,.03)' } : { fontSize: 17, color: txc, opacity: .9 } }));
     V.isSlides = E.ppMode === 'slides' && E.slides.length > 1; V.slideDots = E.slides.map((_, i) => ({ width: i === 0 ? 12 : 5, height: 5, borderRadius: 99, background: txc, opacity: i === 0 ? .9 : .4 }));
     const ppM = E.ppMode === 'slides' ? E.slides[0] : E.pp; V.ppIcon = ppM && ppM.type === 'video' ? 'ph-fill ph-play' : (ppM ? '' : 'ph ph-user');
@@ -1379,7 +1379,7 @@ class Component extends DCLogic {
     const _sh = E.blockShape || 'rounded'; const _shBr = { rounded: 99, square: 0, soft: 12, liquidglass: 16, glass: 16 }[_sh] || 99;
     const _bdr = E.blockBorder || { on: false, color: '#ffffff', width: 1, style: 'solid', position: 'inside' };
     const boxBase = b => { const bg = tp.btn; const fg = tp.bt; const br = Math.min(_shBr, 18); const base = { background: bg, color: fg, borderRadius: br };
-      if (_sh === 'liquidglass') Object.assign(base, { background: 'rgba(255,255,255,.03)', backdropFilter: 'blur(1.5px) saturate(135%) brightness(1.08)', WebkitBackdropFilter: 'blur(1.5px) saturate(135%) brightness(1.08)', border: 'none', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px 0 rgba(255,255,255,.15), inset 0 0 8px rgba(255,255,255,.06), inset 0 -6px 10px -6px rgba(255,255,255,.12), 0 6px 16px -8px rgba(0,0,0,.25)', textShadow: '0 1px 3px rgba(0,0,0,.35), 0 0 10px rgba(0,0,0,.12)' });
+      if (_sh === 'liquidglass' || _sh === 'soft') Object.assign(base, { background: 'rgba(255,255,255,.03)', backdropFilter: 'blur(1.5px) saturate(135%) brightness(1.08)', WebkitBackdropFilter: 'blur(1.5px) saturate(135%) brightness(1.08)', border: 'none', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px 0 rgba(255,255,255,.15), inset 0 0 8px rgba(255,255,255,.06), inset 0 -6px 10px -6px rgba(255,255,255,.12), 0 6px 16px -8px rgba(0,0,0,.25)', textShadow: '0 1px 3px rgba(0,0,0,.35), 0 0 10px rgba(0,0,0,.12)' });
       else if (_sh === 'glass') Object.assign(base, { background: 'rgba(255,255,255,.12)', backdropFilter: 'blur(12px) saturate(140%)', WebkitBackdropFilter: 'blur(12px) saturate(140%)', border: '1px solid rgba(255,255,255,.2)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.15), 0 8px 24px rgba(0,0,0,.2)' });
       else if (_bdr.on) { base.border = _bdr.width + 'px ' + _bdr.style + ' ' + _bdr.color; if (_bdr.position === 'inside') base.boxShadow = 'inset 0 0 0 ' + (_bdr.width - 1) + 'px ' + _bdr.color; else base.boxShadow = '0 0 0 ' + _bdr.width + 'px ' + _bdr.color; }
       else { base.border = 'none'; base.backdropFilter = 'none'; base.boxShadow = 'none'; }
@@ -1390,7 +1390,7 @@ class Component extends DCLogic {
       const P = { idx: bi, cell: { gridColumn: 'span ' + span, minWidth: 0, position: 'relative' }, label: b.label || '', desc: b.desc || (ef === '2' && !b.label ? '' : ''), hasDesc: !!(b.desc || (ef === '0' && !b.desc)), hasLabel: !!(b.label || ef !== '7'), age: b.age, labelStyle: { fontSize: _bfs, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, descStyle: { fontSize: Math.max(9, _bfs - 1.5), opacity: .75, marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, showLogo: !E.disableLogos && !!b.url, logo: ic[0] };
       P.canResize = canResize; P.isHalf = span === 1; P.isTall = tall;
       ['isCompact', 'isSub', 'isProfile', 'isImg', 'isCarousel', 'isGrid', 'isSep', 'isCountdown', 'isPromo', 'isMusic', 'isTip'].forEach(k => { P[k] = false; });
-      P.boxCls = _sh === 'liquidglass' ? 'lp-lg' : '';
+      P.boxCls = (_sh === 'liquidglass' || _sh === 'soft') ? 'lp-lg' : '';
       if (ef === '2') { P.isCompact = true; P.box = Object.assign({ display: 'flex', alignItems: 'center', gap: 8, minHeight: tall ? 96 : 44, padding: '0 12px' }, base); }
       const _bimg = k => { const m = b.imgs && b.imgs[k]; return m && m.url ? 'url(' + m.url + ') ' + _bpos + '/cover no-repeat' : null; };
       if (ef === '0') { P.isSub = true; P.box = Object.assign({ overflow: 'hidden' }, base); P.img = { height: 92, display: 'flex', alignItems: 'center', justifyContent: 'center', background: _bimg('img') || 'linear-gradient(140deg,rgba(' + this.rgb(col) + ',.8),rgba(' + this.rgb(col) + ',.3))', color: '#ffffff' }; }
@@ -1667,7 +1667,7 @@ class Component extends DCLogic {
     // audio preview flags (sc-if doesn't support &&)
     const _apos = (E.audio.position || 'bottom'); le.audioTopPrev = E.audio.on && _apos === 'top'; le.audioBotPrev = E.audio.on && _apos === 'bottom';
     // liquid glass styles for non-block elements
-    const _lgOn2 = (E.blockShape || 'rounded') === 'liquidglass';
+    const _sh2 = E.blockShape || 'rounded'; const _lgOn2 = _sh2 === 'liquidglass' || _sh2 === 'soft';
     le.onlineCls = _lgOn2 ? 'lp-lg' : ''; le.onlineStyle = _lgOn2 ? { display: 'flex', alignItems: 'center', gap: 5, fontSize: '10.5px', fontWeight: 600, padding: '3px 9px', borderRadius: 99, color: '#ffffff', background: 'rgba(255,255,255,.03)' } : { display: 'flex', alignItems: 'center', gap: 5, fontSize: '10.5px', fontWeight: 600, padding: '3px 9px', borderRadius: 99, color: '#ffffff', background: 'rgba(74,222,128,.18)', border: '1px solid rgba(74,222,128,.35)' };
     le.audioCls = _lgOn2 ? 'lp-lg' : ''; const _audioBase = { display: 'flex', alignItems: 'center', gap: 8, padding: '6px 12px 6px 6px', borderRadius: 99, width: 'max-content', maxWidth: '100%', cursor: 'pointer' }; le.audioStyle = Object.assign({}, _audioBase, _lgOn2 ? { margin: '10px auto 0', background: 'rgba(255,255,255,.03)' } : { margin: '10px auto 0', background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.2)' }); le.audioBotStyle = Object.assign({}, _audioBase, _lgOn2 ? { margin: '12px auto 0', background: 'rgba(255,255,255,.03)' } : { margin: '12px auto 0', background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.2)' });
     // block resize from preview
