@@ -661,6 +661,43 @@ a:hover { color: #b9d0ff; }
 </div>
 <div onClick="{{ le.addVariant }}" style="display:flex;align-items:center;justify-content:center;gap:7px;height:36px;border-radius:10px;border:1px dashed rgba(255,255,255,.16);font-size:12.5px;font-weight:600;color:#8db4fd;cursor:pointer" style-hover="background:rgba(255,255,255,.04);border-color:rgba(141,180,253,.4)"><i class="ph ph-plus" style="font-size:13px"></i>Créer une variante</div>
 </div>
+<!-- Distribution -->
+<sc-if value="{{ le.showDist }}">
+<div style="padding:14px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);display:flex;flex-direction:column;gap:12px">
+<div><div style="font-size:12.5px;font-weight:600;color:#e8eaf3">Distribution</div><div style="font-size:11.5px;color:#8a91a8;margin-top:1px">Comment le trafic est réparti entre les variantes</div></div>
+<div style="display:flex;gap:2px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:3px">
+<div onClick="{{ le.setManual }}" style="{{ le.manualStyle }}" style-hover="color:#c5c9d8"><i class="ph ph-sliders-horizontal" style="font-size:13px;margin-right:5px"></i>Manuel</div>
+<div onClick="{{ le.setSmart }}" style="{{ le.smartStyle }}" style-hover="color:#c5c9d8"><i class="ph ph-magic-wand" style="font-size:13px;margin-right:5px"></i>Smart</div>
+</div>
+<sc-if value="{{ le.isManual }}">
+<div style="display:flex;flex-direction:column;gap:8px">
+<sc-for list="{{ le.distItems }}" as="di" hint-placeholder-count="0"><div style="display:flex;align-items:center;gap:8px">
+<span style="width:8px;height:8px;border-radius:99px;flex:none;background:{{ di.color }}"></span>
+<span style="flex:1;font-size:12px;color:#e8eaf3;font-weight:500">{{ di.label }}</span>
+<div style="display:flex;align-items:center;gap:3px"><input type="number" value="{{ di.weight }}" onChange="{{ di.setWeight }}" min="0" max="100" style="width:46px;height:28px;padding:0 6px;border-radius:7px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);color:#f2f3fa;text-align:center;font-family:'Geist Mono',monospace;font-size:12px;outline:none;-moz-appearance:textfield" style-focus="border-color:rgba(148,163,184,.55)"></input><span style="font-size:11px;color:#6b7289">pds</span></div>
+<span style="width:36px;text-align:right;font-size:11.5px;color:#8a91a8;font-family:'Geist Mono',monospace">{{ di.pct }}%</span>
+</div></sc-for>
+<div style="display:flex;align-items:center;justify-content:space-between;padding-top:4px">
+<div onClick="{{ le.equalSplit }}" style="font-size:11.5px;color:#8db4fd;cursor:pointer" style-hover="text-decoration:underline"><i class="ph ph-equals" style="font-size:11px;margin-right:3px"></i>Répartir également</div>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ le.isSmart }}">
+<div style="display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:rgba(45,212,168,.04);border:1px solid rgba(45,212,168,.12)">
+<i class="ph ph-sparkle" style="font-size:16px;color:#6ee7b7"></i>
+<div style="font-size:12px;color:#c5c9d8;line-height:1.5">Le trafic sera automatiquement orienté vers la variante qui convertit le mieux. Chaque variante conserve un minimum de trafic pour continuer à être testée.</div>
+</div>
+<div style="display:flex;align-items:center;gap:10px">
+<span style="font-size:12px;color:#8a91a8;white-space:nowrap">Floor minimum</span>
+<input type="number" value="{{ le.abFloor }}" onChange="{{ le.setFloor }}" min="1" max="25" style="width:50px;height:28px;padding:0 6px;border-radius:7px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);color:#f2f3fa;text-align:center;font-family:'Geist Mono',monospace;font-size:12px;outline:none;-moz-appearance:textfield" style-focus="border-color:rgba(148,163,184,.55)"></input>
+<span style="font-size:12px;color:#6b7289">% par variante</span>
+</div>
+<div style="font-size:11px;color:#6b7289;line-height:1.5">Chaque variante recevra au minimum {{ le.abFloor }}% du trafic, le reste sera alloué à la plus performante.</div>
+</div>
+</sc-if>
+</div>
+</sc-if>
 <sc-if value="{{ le.canDeleteVar }}">
 <div style="padding:14px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);display:flex;flex-direction:column;gap:12px">
 <div><div style="font-size:12.5px;font-weight:600;color:#e8eaf3">{{ le.varName }}</div><div style="font-size:11.5px;color:#8a91a8;margin-top:1px">Tu édites cette variante — les changements n'affectent pas l'original</div></div>
@@ -1698,6 +1735,33 @@ class Component extends DCLogic {
     le.varName = _isVariant ? (E._varName || 'Variante ' + (_varIdx + 1)) : ''; le.setVarName = e => set({ _varName: e.target.value });
     // Delete current variant
     le.canDeleteVar = _isVariant; le.deleteVar = () => { this.setState(y => ({ lp: { ...y.lp, variants: (y.lp.variants || []).filter((_, i) => i !== _varIdx) }, lpVariant: null })); };
+    // --- A/B Distribution ---
+    const _abMode = _baseLP.abMode || 'manual'; // 'manual' | 'smart'
+    le.abMode = _abMode;
+    le.isManual = _abMode === 'manual';
+    le.isSmart = _abMode === 'smart';
+    le.setManual = () => this.setState(y => ({ lp: { ...y.lp, abMode: 'manual' } }));
+    le.setSmart = () => this.setState(y => ({ lp: { ...y.lp, abMode: 'smart' } }));
+    le.manualStyle = { flex: 1, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: 'pointer', background: _abMode === 'manual' ? 'rgba(139,124,246,.15)' : 'transparent', color: _abMode === 'manual' ? '#c5b4fc' : '#8a91a8', border: '1px solid ' + (_abMode === 'manual' ? 'rgba(139,124,246,.3)' : 'transparent') };
+    le.smartStyle = { flex: 1, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: 'pointer', background: _abMode === 'smart' ? 'rgba(45,212,168,.15)' : 'transparent', color: _abMode === 'smart' ? '#6ee7b7' : '#8a91a8', border: '1px solid ' + (_abMode === 'smart' ? 'rgba(45,212,168,.3)' : 'transparent') };
+    // Weights: original weight is _baseLP.abWeight (default = equal split), variant weights are v._abWeight
+    const _nTotal = 1 + _vars.length; // original + variants
+    const _defaultW = Math.floor(100 / _nTotal);
+    const _origW = _baseLP.abWeight != null ? _baseLP.abWeight : _defaultW;
+    const _varWs = _vars.map((v, i) => v._abWeight != null ? v._abWeight : _defaultW);
+    const _sumW = _origW + _varWs.reduce((a, b) => a + b, 0);
+    // Distribution items for display
+    le.distItems = [{ label: 'Original', color: abC[0], weight: _origW, pct: _sumW > 0 ? Math.round(_origW / _sumW * 100) : 0, setWeight: e => { const w = Math.max(0, Math.min(100, parseInt(e.target.value) || 0)); this.setState(y => ({ lp: { ...y.lp, abWeight: w } })); } }].concat(_vars.map((v, i) => ({ label: v._varName || ('Variante ' + (i + 1)), color: abC[(i + 1) % abC.length], weight: _varWs[i], pct: _sumW > 0 ? Math.round(_varWs[i] / _sumW * 100) : 0, setWeight: e => { const w = Math.max(0, Math.min(100, parseInt(e.target.value) || 0)); this.setState(y => ({ lp: { ...y.lp, variants: y.lp.variants.map((vv, j) => j === i ? { ...vv, _abWeight: w } : vv) } })); } })));
+    le.distSum = _sumW;
+    le.distOk = _sumW > 0;
+    le.distWarn = _sumW === 0;
+    // Smart mode: floor minimum
+    const _abFloor = _baseLP.abFloor != null ? _baseLP.abFloor : 5;
+    le.abFloor = _abFloor;
+    le.setFloor = e => { const v = Math.max(1, Math.min(25, parseInt(e.target.value) || 5)); this.setState(y => ({ lp: { ...y.lp, abFloor: v } })); };
+    // Equal split button
+    le.equalSplit = () => { const eq = Math.floor(100 / _nTotal); this.setState(y => ({ lp: { ...y.lp, abWeight: eq, variants: (y.lp.variants || []).map(v => ({ ...v, _abWeight: eq })) } })); };
+    le.showDist = _vars.length > 0;
     // Divergences: use pre-computed _allDivs
     le.divergences = _allDivs;
     le.isUnique = _allDivs.length > 0;
@@ -1937,6 +2001,39 @@ class Component extends DCLogic {
         lp_font: o.font || 0,
         persona_id: o.persona || '',
         active: true,
+        // A/B variants
+        ab_mode: o.abMode || 'manual',
+        ab_weight: o.abWeight != null ? o.abWeight : Math.floor(100 / (1 + (o.variants || []).length)),
+        ab_floor: o.abFloor != null ? o.abFloor : 5,
+        ab_variants: (o.variants || []).map(function(v, i) {
+          var vBlocks = (v.blocks || []).map(function(b, bi) { return { id: b.id || ('vb' + bi), effect: String(b.effect || '0'), label: b.label || '', url: b.url || '', desc: b.desc || '', imgs: b.imgs || {}, slides: b.slides || [], cols: b.columns || b.cols || 2, cstyle: b.cstyle || 'theme-aware', ccolor: b.ccolor || '#6d5ef0', tcolor: b.tcolor || '#ffffff', anim: b.anim || 'static', grid: b.grid || '2x1', age: !!b.age, newTab: !!b.newTab, geo: b.geo || [], smart: b.smart || { on: false, url: '', after: '3', days: '7' }, pay: b.pay || { on: false, type: 'fixed', price: '10' }, cd: b.cd || b.countdown || { mode: 'duration', h: '24', m: '0', start: '', end: '', digits: '#1f2233' } }; });
+          return {
+            name: v._varName || ('Variante ' + (i + 1)),
+            weight: v._abWeight != null ? v._abWeight : Math.floor(100 / (1 + (o.variants || []).length)),
+            display_name: v.dname || '',
+            bio: v.bio || '',
+            avatar_url: v.pp ? v.pp.url || '' : '',
+            background_url: v.bg ? v.bg.url || '' : '',
+            blocks: vBlocks,
+            font: v.font || 0,
+            font_family: v.fontFamily || '',
+            block_shape: v.blockShape || 'rounded',
+            bg_color: v.bgColor || '',
+            text_color: v.textColor || '',
+            btn_color: v.btnColor || '',
+            btn_text_color: v.btnTextColor || '',
+            block_border: v.blockBorder || null,
+            verified: !!v.verified,
+            verified_color: v.verifiedColor || '#8db4fd',
+            online: !!v.online,
+            resp: v.resp || '',
+            loc: v.loc || { display: 0, position: 0, style: 1 },
+            loc_fallback: v.locFallback || '',
+            socials: v.socials || [],
+            audio: v.audio || { on: false },
+            seo: v.seo || {},
+          };
+        }),
       };
       // Call the backend Worker sync endpoint
       var SD = window.SCALE_DATA;

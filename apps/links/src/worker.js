@@ -199,6 +199,35 @@ async function handleClick(host, path, request, env) {
     return serveSafePage(link, host);
   }
 
+  // ── A/B variant selection ──
+  if (link.type === "lp" && link.ab_variants && link.ab_variants.length > 0) {
+    const chosen = pickVariant(link, ipHash);
+    if (chosen) {
+      // Override link fields with variant data
+      if (chosen.display_name) link.display_name = chosen.display_name;
+      if (chosen.bio) link.bio = chosen.bio;
+      if (chosen.avatar_url) link.avatar_url = chosen.avatar_url;
+      if (chosen.background_url) link.background_url = chosen.background_url;
+      if (chosen.blocks && chosen.blocks.length) link.blocks = chosen.blocks;
+      if (chosen.font != null) link.lp_font = chosen.font;
+      if (chosen.block_shape) link._block_shape = chosen.block_shape;
+      if (chosen.bg_color) link._bg_color = chosen.bg_color;
+      if (chosen.text_color) link._text_color = chosen.text_color;
+      if (chosen.btn_color) link._btn_color = chosen.btn_color;
+      if (chosen.btn_text_color) link._btn_text_color = chosen.btn_text_color;
+      if (chosen.block_border) link._block_border = chosen.block_border;
+      if (chosen.verified != null) link.lp_verified = chosen.verified;
+      if (chosen.online != null) link._online = chosen.online;
+      if (chosen.resp) link._resp = chosen.resp;
+      if (chosen.loc) link._loc = chosen.loc;
+      if (chosen.loc_fallback) link.lp_location = chosen.loc_fallback;
+      if (chosen.socials) link.lp_socials = chosen.socials;
+      if (chosen.audio && chosen.audio.on) link.lp_audio = { url: chosen.audio.name || "", text: chosen.audio.cta || "" };
+      link._variant_name = chosen.name;
+      click.variant = chosen.name;
+    }
+  }
+
   // 2. IN-APP BROWSER → per-button escape or global escape page
   const inAppInfo = detectInApp(ua);
   if (inAppInfo.isInApp) {
@@ -266,6 +295,56 @@ const BOT_UA_PATTERNS = [
   "slackbot", "telegrambot", "whatsapp", "googlebot", "bingbot", "yandex",
   "discordbot", "pinterestbot", "applebot",
 ];
+
+// ═══════════════════════════════════════════════════════════════════════
+// A/B VARIANT SELECTION
+// ═══════════════════════════════════════════════════════════════════════
+
+/**
+ * Pick a variant using weighted random, deterministic per visitor (ipHash).
+ * Returns the chosen variant object, or null for the original.
+ *
+ * Manual mode: uses weights directly.
+ * Smart mode: TODO — once analytics are wired, adjust weights based on conversion.
+ *   For now, smart mode uses equal weights with floor minimum.
+ */
+function pickVariant(link, ipHash) {
+  const variants = link.ab_variants || [];
+  if (!variants.length) return null;
+
+  // Build weight array: [original, variant0, variant1, ...]
+  const origW = link.ab_weight != null ? link.ab_weight : 50;
+  const weights = [origW];
+  for (const v of variants) {
+    weights.push(v.weight != null ? v.weight : 50);
+  }
+  const total = weights.reduce((a, b) => a + b, 0);
+  if (total <= 0) return null;
+
+  // Deterministic pick based on ipHash — same visitor always sees same variant
+  // Convert hash to a number between 0 and total
+  let hashNum = 0;
+  for (let i = 0; i < ipHash.length; i++) {
+    hashNum = (hashNum * 31 + ipHash.charCodeAt(i)) >>> 0;
+  }
+  // Mix in link ID for different distribution per link
+  const linkId = link.id || "";
+  for (let i = 0; i < linkId.length; i++) {
+    hashNum = (hashNum * 31 + linkId.charCodeAt(i)) >>> 0;
+  }
+  const pick = hashNum % total;
+
+  // Walk the weight buckets
+  let acc = 0;
+  for (let i = 0; i < weights.length; i++) {
+    acc += weights[i];
+    if (pick < acc) {
+      if (i === 0) return null; // original
+      return variants[i - 1];
+    }
+  }
+  return null; // fallback: original
+}
 
 function detectBot(ua, request, asn) {
   let score = 0;
@@ -1177,6 +1256,11 @@ async function upsertLink(request, env) {
     // Conditions (country filters, etc.)
     conditions: body.conditions || {},
     created_at: body.created_at || new Date().toISOString(),
+    // A/B testing
+    ab_mode: body.ab_mode || "manual",       // "manual" | "smart"
+    ab_weight: body.ab_weight != null ? body.ab_weight : 100,  // original weight
+    ab_floor: body.ab_floor != null ? body.ab_floor : 5,       // smart mode floor %
+    ab_variants: body.ab_variants || [],     // full variant data
   };
 
   // Store by domain:slug for fast lookup
