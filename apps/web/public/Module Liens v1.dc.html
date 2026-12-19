@@ -628,7 +628,32 @@ a:hover { color: #b9d0ff; }
 <div style="display:flex;align-items:center;gap:12px"><i class="ph ph-shield-check" style="font-size:17px;color:#aab0c5"></i><div style="flex:1"><div style="font-size:12.5px;font-weight:600;color:#e8eaf3">Protection contre les bots</div><div style="font-size:11.5px;color:#8a91a8;margin-top:1px">Page neutre ou blocage strict, l'un ou l'autre</div></div></div>
 <div style="display:flex;gap:2px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:3px;width:max-content;margin-left:29px"><sc-for list="{{ le.botSeg }}" as="t" hint-placeholder-count="3"><div onClick="{{ t.go }}" title="{{ t.title }}" style="{{ t.style }}" style-hover="color:#f2f3fa">{{ t.label }}</div></sc-for></div>
 <sc-if value="{{ le.showSafeUrl }}"><div style="margin-left:29px"><div style="font-size:11px;font-weight:500;color:#8a91a8;margin-bottom:4px">URL de la safe page <span style="color:#5b6175">· page que les bots verront à la place</span></div><input value="{{ le.safePageUrl }}" onChange="{{ le.setSafePageUrl }}" placeholder="https://mon-site-sfw.com" style="width:100%;height:34px;padding:0 11px;border-radius:9px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);color:#e8eaf3;outline:none;font-family:'Geist Mono',monospace;font-size:12.5px" style-focus="border-color:rgba(148,163,184,.55);box-shadow:0 0 16px rgba(148,163,184,.16)"></div></sc-if>
-<div onClick="{{ le.toggleChallenge }}" style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;color:#e8eaf3;padding-left:29px"><div style="{{ le.challengeTrack }}"><div style="{{ knob }}"></div></div>Challenge interactif sur la landing</div>
+<div onClick="{{ le.toggleChallenge }}" style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;color:#e8eaf3;padding-left:29px"><div style="{{ le.challengeTrack }}"><div style="{{ knob }}"></div></div>Challenge interactif</div>
+<sc-if value="{{ le.challengeOn }}">
+<div style="display:flex;flex-direction:column;gap:10px;padding-left:29px">
+<div style="display:flex;gap:2px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:3px">
+<div onClick="{{ le.setTap }}" style="{{ le.tapStyle }}" style-hover="color:#c5c9d8"><i class="ph ph-cursor-click" style="font-size:12px;margin-right:4px"></i>Tap</div>
+<div onClick="{{ le.setHold }}" style="{{ le.holdStyle }}" style-hover="color:#c5c9d8"><i class="ph ph-hand-pointing" style="font-size:12px;margin-right:4px"></i>Hold</div>
+</div>
+<sc-if value="{{ le.isTap }}">
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="font-size:11px;color:#8a91a8;line-height:1.5">Le visiteur doit taper sur le bon emoji parmi plusieurs — les bots ne peuvent pas le faire</div>
+<div style="display:flex;align-items:center;gap:8px"><span style="font-size:11px;color:#8a91a8;white-space:nowrap">Cible</span><input value="{{ le.chEmoji }}" onChange="{{ le.setChEmoji }}" style="width:40px;height:32px;border-radius:8px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);color:#f2f3fa;text-align:center;font-size:18px;outline:none" style-focus="border-color:rgba(148,163,184,.55)"></input></div>
+<div><div style="display:flex;align-items:center;gap:6px;margin-bottom:6px"><span style="font-size:11px;color:#8a91a8">Leurres</span></div>
+<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center"><sc-for list="{{ le.chDecoys }}" as="dc" hint-placeholder-count="0"><div style="display:flex;align-items:center;gap:2px"><input value="{{ dc.v }}" onChange="{{ dc.set }}" style="width:36px;height:32px;border-radius:8px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);color:#f2f3fa;text-align:center;font-size:16px;outline:none" style-focus="border-color:rgba(148,163,184,.55)"></input><span onClick="{{ dc.remove }}" style="font-size:11px;color:#5b6175;cursor:pointer" style-hover="color:#f87171">×</span></div></sc-for>
+<sc-if value="{{ le.canAddDecoy }}"><span onClick="{{ le.addDecoy }}" style="width:32px;height:32px;border-radius:8px;border:1px dashed rgba(255,255,255,.15);display:flex;align-items:center;justify-content:center;font-size:14px;color:#6b7289;cursor:pointer" style-hover="border-color:rgba(141,180,253,.4);color:#8db4fd">+</span></sc-if>
+</div></div>
+</div>
+</sc-if>
+<sc-if value="{{ le.isHold }}">
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="font-size:11px;color:#8a91a8;line-height:1.5">Le visiteur doit maintenir un bouton enfoncé pendant quelques secondes — les bots ne cliquent pas comme ça</div>
+<div style="display:flex;align-items:center;gap:8px"><span style="font-size:11px;color:#8a91a8;white-space:nowrap">Durée</span><input type="number" value="{{ le.holdMs }}" onChange="{{ le.setHoldMs }}" min="500" max="5000" step="250" style="width:60px;height:28px;padding:0 6px;border-radius:7px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);color:#f2f3fa;text-align:center;font-family:'Geist Mono',monospace;font-size:12px;outline:none;-moz-appearance:textfield" style-focus="border-color:rgba(148,163,184,.55)"></input><span style="font-size:11px;color:#6b7289">ms</span></div>
+<div style="display:flex;align-items:center;gap:8px"><span style="font-size:11px;color:#8a91a8;white-space:nowrap">Texte</span><input value="{{ le.holdLabel }}" onChange="{{ le.setHoldLabel }}" placeholder="Maintenir pour entrer" style="flex:1;height:28px;padding:0 8px;border-radius:7px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);color:#e8eaf3;outline:none;font-family:inherit;font-size:12px" style-focus="border-color:rgba(148,163,184,.55)"></input></div>
+</div>
+</sc-if>
+</div>
+</sc-if>
 </div>
 <div style="padding:14px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);display:flex;flex-direction:column;gap:10px">
 <div><div style="font-size:12.5px;font-weight:600;color:#e8eaf3">SEO et aperçu de partage</div><div style="font-size:11.5px;color:#8a91a8;margin-top:1px">Titre, description et image quand le lien est partagé</div></div>
@@ -1700,7 +1725,29 @@ class Component extends DCLogic {
     le.notes = E.notes; le.setNotes = e => set({ notes: e.target.value });
     le.recoveryOn = E.recovery.on; le.recoveryTrack = tg(E.recovery.on); le.toggleRecovery = () => setIn('recovery', { on: !E.recovery.on }); le.recoveryUrl = E.recovery.url; le.setRecoveryUrl = e => setIn('recovery', { url: e.target.value.trim() });
     le.deeplinkOn = E.deeplink; le.deeplinkTrack = tg(E.deeplink); le.toggleDeeplink = () => set({ deeplink: !E.deeplink }); le.strictTrack = tg(E.strict); le.toggleStrict = () => set({ strict: !E.strict });
-    le.botSeg = seg(E.bot, [['none', 'Aucune'], ['safe', 'Safe page', 'Les bots voient une page neutre'], ['strict', 'Stricte', 'Blocage agressif des bots']], v => set({ bot: v })); le.challengeTrack = tg(E.challenge); le.toggleChallenge = () => set({ challenge: !E.challenge }); le.showSafeUrl = E.bot === 'safe'; le.safePageUrl = E.safePageUrl || ''; le.setSafePageUrl = e => set({ safePageUrl: e.target.value.trim() });
+    le.botSeg = seg(E.bot, [['none', 'Aucune'], ['safe', 'Safe page', 'Les bots voient une page neutre'], ['strict', 'Stricte', 'Blocage agressif des bots']], v => set({ bot: v })); le.showSafeUrl = E.bot === 'safe'; le.safePageUrl = E.safePageUrl || ''; le.setSafePageUrl = e => set({ safePageUrl: e.target.value.trim() });
+    // Challenge interactif (migrated from boolean to object)
+    const _ch = typeof E.challenge === 'object' && E.challenge ? E.challenge : { on: !!E.challenge, type: 'tap', emoji: '🔥', decoys: ['💎','⭐','🌈'], holdMs: 2000, holdLabel: 'Maintenir pour entrer' };
+    le.challengeOn = _ch.on; le.challengeTrack = tg(_ch.on);
+    le.toggleChallenge = () => set({ challenge: { ..._ch, on: !_ch.on } });
+    le.challengeType = _ch.type || 'tap';
+    le.isTap = _ch.type === 'tap'; le.isHold = _ch.type === 'hold';
+    le.setTap = () => set({ challenge: { ..._ch, type: 'tap' } });
+    le.setHold = () => set({ challenge: { ..._ch, type: 'hold' } });
+    le.tapStyle = { flex: 1, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: 'pointer', background: _ch.type === 'tap' ? 'rgba(139,124,246,.15)' : 'transparent', color: _ch.type === 'tap' ? '#c5b4fc' : '#8a91a8', border: '1px solid ' + (_ch.type === 'tap' ? 'rgba(139,124,246,.3)' : 'transparent') };
+    le.holdStyle = { flex: 1, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: 'pointer', background: _ch.type === 'hold' ? 'rgba(139,124,246,.15)' : 'transparent', color: _ch.type === 'hold' ? '#c5b4fc' : '#8a91a8', border: '1px solid ' + (_ch.type === 'hold' ? 'rgba(139,124,246,.3)' : 'transparent') };
+    // Tap config: target emoji + decoys
+    le.chEmoji = _ch.emoji || '🔥';
+    le.setChEmoji = e => set({ challenge: { ..._ch, emoji: (e.target.value || '🔥').slice(0, 2) } });
+    const _decoys = _ch.decoys || ['💎','⭐','🌈'];
+    le.chDecoys = _decoys.map((d, i) => ({ v: d, set: e => { const nd = [..._decoys]; nd[i] = (e.target.value || '❓').slice(0, 2); set({ challenge: { ..._ch, decoys: nd } }); }, remove: () => { const nd = _decoys.filter((_, j) => j !== i); set({ challenge: { ..._ch, decoys: nd } }); } }));
+    le.addDecoy = () => set({ challenge: { ..._ch, decoys: [..._decoys, '❓'] } });
+    le.canAddDecoy = _decoys.length < 6;
+    // Hold config
+    le.holdMs = _ch.holdMs || 2000;
+    le.setHoldMs = e => set({ challenge: { ..._ch, holdMs: Math.max(500, Math.min(5000, parseInt(e.target.value) || 2000)) } });
+    le.holdLabel = _ch.holdLabel || 'Maintenir pour entrer';
+    le.setHoldLabel = e => set({ challenge: { ..._ch, holdLabel: e.target.value } });
     le.seoTitle = E.seo.title; le.setSeoTitle = e => setIn('seo', { title: e.target.value.slice(0, 120) }); le.seoDesc = E.seo.desc; le.setSeoDesc = e => setIn('seo', { desc: e.target.value.slice(0, 300) });
     le.cardSeg = seg(E.seo.card, [['summary', 'Petite'], ['summary_large_image', 'Grande image']], v => setIn('seo', { card: v })); le.seoTile = mTile(E.seo.img, 120, 90); le.seoImgName = E.seo.img ? E.seo.img.name : 'Image de partage'; le.pickSeo = pick('seo', 'image', 'Image de partage');
     // tracking
@@ -1983,7 +2030,7 @@ class Component extends DCLogic {
         // Bot protection
         bot_protection: o.bot || 'none',
         safe_page_url: o.safePageUrl || '',
-        challenge: !!o.challenge,
+        challenge: typeof o.challenge === 'object' ? o.challenge : { on: !!o.challenge, type: 'tap', emoji: '🔥', decoys: ['💎','⭐','🌈'], holdMs: 2000, holdLabel: 'Maintenir pour entrer' },
         // SEO / safe page OG
         safe_og_title: o.seo.title || o.dname || '',
         safe_og_description: o.seo.desc || '',

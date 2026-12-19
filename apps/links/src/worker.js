@@ -245,15 +245,15 @@ async function handleClick(host, path, request, env) {
   }
   if (link.type === "lp") {
     // Challenge: page-level flag OR any block with protection=captcha
-    const hasCaptcha = link.challenge || (link.blocks || []).some((b) => b.protection === "captcha");
-    if (hasCaptcha) {
+    const _chObj = typeof link.challenge === "object" ? link.challenge : { on: !!link.challenge, type: "tap" };
+    const hasChallenge = _chObj.on || (link.blocks || []).some((b) => b.protection === "captcha");
+    if (hasChallenge) {
       const verified = url.searchParams.get("v");
       if (!verified) {
-        // Check cookie for prior verification
         const cookie = request.headers.get("Cookie") || "";
         const hasToken = cookie.includes(`sl_v_${link.id}=1`);
         if (!hasToken) {
-          return serveCaptchaPage(link, host, url);
+          return serveChallengePage(link, host, url, _chObj);
         }
       }
     }
@@ -590,71 +590,128 @@ ${escapeJS}
 // CAPTCHA PAGE — simple verification before showing adult content
 // ═══════════════════════════════════════════════════════════════════════
 
-function serveCaptchaPage(link, host, originalUrl) {
+function serveChallengePage(link, host, originalUrl, chObj) {
   const name = link.display_name || host;
   const avatar = link.avatar_url || "";
-  // Simple math challenge — not a real CAPTCHA but blocks automated scanners
-  const a = Math.floor(Math.random() * 9) + 1;
-  const b = Math.floor(Math.random() * 9) + 1;
-  const answer = a + b;
-  // Encode answer in a simple way (not secure crypto, just anti-bot)
-  const token = btoa(`${link.id}:${answer}:${Date.now()}`);
+  const type = chObj.type || "tap";
 
-  const html = `<!DOCTYPE html>
-<html lang="fr">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Vérification · ${esc(name)}</title>
-<style>
-*{margin:0;padding:0;box-sizing:border-box}
-body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0a0a0f;color:#fff;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
-.card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:20px;padding:32px 24px;max-width:380px;width:100%;text-align:center}
-.av{width:64px;height:64px;border-radius:50%;margin:0 auto 14px;overflow:hidden}
+  // Shared styles
+  const sharedCSS = `*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0a0a0f;color:#fff;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px;-webkit-tap-highlight-color:transparent;user-select:none}
+.card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:24px;padding:36px 24px;max-width:380px;width:100%;text-align:center;backdrop-filter:blur(20px)}
+.av{width:64px;height:64px;border-radius:50%;margin:0 auto 14px;overflow:hidden;border:2px solid rgba(255,255,255,.1)}
 .av img{width:100%;height:100%;object-fit:cover}
 h2{font-size:17px;font-weight:700;margin-bottom:4px}
-.sub{font-size:13px;color:rgba(255,255,255,.5);margin-bottom:20px}
-.q{font-size:22px;font-weight:700;margin:16px 0 12px;color:#a78bfa}
-input{width:80px;height:48px;border-radius:12px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:#fff;font-size:20px;text-align:center;outline:none;font-weight:700}
-input:focus{border-color:#8B5CF6}
-.btn{display:block;width:100%;padding:14px;border-radius:12px;border:none;font-size:15px;font-weight:600;cursor:pointer;color:#fff;background:linear-gradient(135deg,#8B5CF6,#6D28D9);margin-top:14px;transition:transform .15s}
-.btn:active{transform:scale(.97)}
-.err{color:#f87171;font-size:13px;margin-top:10px;display:none}
-</style>
-</head>
-<body>
-<div class="card">
-${avatar ? `<div class="av"><img src="${esc(avatar)}" alt=""></div>` : ""}
-<h2>${esc(name)}</h2>
+.sub{font-size:13px;color:rgba(255,255,255,.45);margin-bottom:24px}
+.ok{animation:pop .3s ease}
+@keyframes pop{0%{transform:scale(.9);opacity:0}100%{transform:scale(1);opacity:1}}
+@keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}`;
+
+  const avatarHTML = avatar ? `<div class="av"><img src="${esc(avatar)}" alt=""></div>` : "";
+  const cookieId = link.id;
+
+  if (type === "hold") {
+    // ── HOLD TO ENTER ──
+    const holdMs = chObj.holdMs || 2000;
+    const holdLabel = chObj.holdLabel || "Maintenir pour entrer";
+    const html = `<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vérification · ${esc(name)}</title>
+<style>${sharedCSS}
+.hold-btn{position:relative;width:100%;padding:18px;border-radius:16px;border:none;font-size:15px;font-weight:700;cursor:pointer;color:rgba(255,255,255,.8);background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);margin-top:8px;overflow:hidden;transition:color .2s}
+.hold-btn .fill{position:absolute;inset:0;background:linear-gradient(135deg,#8B5CF6,#6D28D9);transform:scaleX(0);transform-origin:left;transition:transform ${holdMs}ms linear}
+.hold-btn.pressing .fill{transform:scaleX(1)}
+.hold-btn .label{position:relative;z-index:1}
+.hold-btn.done{color:#fff;border-color:transparent}
+.hold-btn.done .fill{transform:scaleX(1);transition:none}
+.hint{font-size:12px;color:rgba(255,255,255,.3);margin-top:12px}
+</style></head><body>
+<div class="card">${avatarHTML}<h2>${esc(name)}</h2>
 <div class="sub">Vérifie que tu es un humain</div>
-<div class="q">${a} + ${b} = ?</div>
-<input type="number" id="ans" inputmode="numeric" autofocus>
-<button class="btn" id="go">Continuer</button>
-<div class="err" id="err">Mauvaise réponse, réessaie</div>
+<div style="font-size:14px;color:rgba(255,255,255,.6);margin-bottom:16px">Maintiens le bouton enfoncé</div>
+<button class="hold-btn" id="hb"><div class="fill" id="fill"></div><span class="label" id="lbl">${esc(holdLabel)}</span></button>
+<div class="hint">Reste appuyé ${(holdMs / 1000).toFixed(1)}s</div>
 </div>
 <script>
 (function(){
-  var ans = ${answer};
-  document.getElementById("go").onclick = function(){
-    var v = parseInt(document.getElementById("ans").value);
-    if(v === ans){
-      document.cookie = "sl_v_${link.id}=1; path=/; max-age=86400; SameSite=Lax";
-      location.href = location.pathname + "?v=1";
+  var btn=document.getElementById("hb"),fill=document.getElementById("fill"),lbl=document.getElementById("lbl");
+  var dur=${holdMs},timer=null,start=0,done=false;
+  function begin(e){if(done)return;e.preventDefault();start=Date.now();btn.classList.add("pressing");
+    timer=setTimeout(function(){done=true;btn.classList.remove("pressing");btn.classList.add("done","ok");
+      lbl.textContent="✓";document.cookie="sl_v_${cookieId}=1;path=/;max-age=86400;SameSite=Lax";
+      setTimeout(function(){location.href=location.pathname+"?v=1"},600);
+    },dur);}
+  function end(){if(done)return;clearTimeout(timer);btn.classList.remove("pressing");fill.style.transition="none";
+    fill.style.transform="scaleX(0)";requestAnimationFrame(function(){fill.style.transition="transform ${holdMs}ms linear"});}
+  btn.addEventListener("mousedown",begin);btn.addEventListener("touchstart",begin,{passive:false});
+  btn.addEventListener("mouseup",end);btn.addEventListener("mouseleave",end);
+  btn.addEventListener("touchend",end);btn.addEventListener("touchcancel",end);
+})();
+</script></body></html>`;
+    return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" } });
+  }
+
+  // ── TAP THE RIGHT ELEMENT (default) ──
+  const target = chObj.emoji || "🔥";
+  const decoys = chObj.decoys || ["💎", "⭐", "🌈"];
+  // Build grid: target + decoys × 2 each, shuffled
+  const items = [target];
+  for (const d of decoys) { items.push(d, d); }
+  // Simple Fisher-Yates shuffle with seed from link id
+  const grid = [...items];
+  let seed = 0;
+  for (let i = 0; i < (link.id || "x").length; i++) seed = (seed * 31 + (link.id || "x").charCodeAt(i)) >>> 0;
+  seed = (seed + Date.now()) >>> 0;
+  for (let i = grid.length - 1; i > 0; i--) {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    const j = seed % (i + 1);
+    [grid[i], grid[j]] = [grid[j], grid[i]];
+  }
+  const targetIdx = grid.indexOf(target);
+
+  const html = `<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vérification · ${esc(name)}</title>
+<style>${sharedCSS}
+.prompt{font-size:15px;color:rgba(255,255,255,.7);margin-bottom:18px;line-height:1.5}
+.prompt em{font-style:normal;font-size:28px;vertical-align:middle;margin:0 2px}
+.grid{display:grid;grid-template-columns:repeat(${Math.min(grid.length, 4)},1fr);gap:10px;max-width:280px;margin:0 auto}
+.cell{width:100%;aspect-ratio:1;border-radius:16px;border:2px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);display:flex;align-items:center;justify-content:center;font-size:32px;cursor:pointer;transition:all .2s}
+.cell:active{transform:scale(.92)}
+.cell.wrong{animation:shake .4s;border-color:rgba(248,113,113,.5);background:rgba(248,113,113,.06)}
+.cell.right{border-color:rgba(74,222,128,.5);background:rgba(74,222,128,.1);animation:pop .3s}
+.hint{font-size:12px;color:rgba(255,255,255,.3);margin-top:14px}
+</style></head><body>
+<div class="card">${avatarHTML}<h2>${esc(name)}</h2>
+<div class="sub">Vérifie que tu es un humain</div>
+<div class="prompt">Tape sur <em>${target}</em></div>
+<div class="grid" id="gr">
+${grid.map((e, i) => `<div class="cell" data-i="${i}">${e}</div>`).join("")}
+</div>
+<div class="hint" id="hint">Trouve le bon emoji</div>
+</div>
+<script>
+(function(){
+  var ok=${targetIdx},done=false;
+  document.getElementById("gr").onclick=function(e){
+    if(done)return;
+    var c=e.target.closest(".cell");if(!c)return;
+    var i=parseInt(c.dataset.i);
+    if(i===ok){
+      done=true;c.classList.add("right");
+      document.getElementById("hint").textContent="✓";
+      document.cookie="sl_v_${cookieId}=1;path=/;max-age=86400;SameSite=Lax";
+      setTimeout(function(){location.href=location.pathname+"?v=1"},500);
     } else {
-      document.getElementById("err").style.display = "block";
+      c.classList.add("wrong");
+      setTimeout(function(){c.classList.remove("wrong")},400);
+      document.getElementById("hint").textContent="Mauvais emoji, réessaie";
+      document.getElementById("hint").style.color="rgba(248,113,113,.7)";
     }
   };
-  document.getElementById("ans").onkeydown = function(e){
-    if(e.key === "Enter") document.getElementById("go").click();
-  };
 })();
-</script>
-</body>
-</html>`;
-
-  return new Response(html, {
-    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" }
-  });
+</script></body></html>`;
+  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" } });
 }
 
 
@@ -1241,7 +1298,7 @@ async function upsertLink(request, env) {
     // Bot protection (page-level)
     bot_protection: body.bot_protection || "none",  // "none" | "safe" | "strict"
     safe_page_url: body.safe_page_url || "",        // URL bots see when bot_protection=safe
-    challenge: !!body.challenge,                    // interactive challenge before LP loads
+    challenge: typeof body.challenge === "object" ? body.challenge : { on: !!body.challenge, type: "tap", emoji: "🔥", decoys: ["💎","⭐","🌈"], holdMs: 2000, holdLabel: "Maintenir pour entrer" },
     // Deeplink / in-app escape
     deeplink: body.deeplink !== false,
     strict_escape: !!body.strict_escape,
