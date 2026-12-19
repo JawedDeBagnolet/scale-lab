@@ -462,7 +462,7 @@ a:hover { color: #b9d0ff; }
 <sc-for list="{{ le.secs }}" as="x" hint-placeholder-count="7"><div onClick="{{ x.go }}" style="{{ x.style }}" style-hover="background:rgba(255,255,255,.05);color:#f2f3fa"><i class="{{ x.icon }}" style="font-size:16px"></i><span style="flex:1">{{ x.label }}</span><sc-if value="{{ x.hasCount }}"><span style="font-size:11px;color:#8a91a8">{{ x.count }}</span></sc-if><sc-if value="{{ x.hasGreen }}"><span style="{{ x.greenDot }}"></span></sc-if><sc-if value="{{ x.hasDot }}"><span style="{{ x.dotStyle }}"></span></sc-if></div></sc-for>
 <sc-if value="{{ le.hasDivergences }}"><div style="border-radius:14px;padding:12px;background:rgba(74,222,128,.03);border:1px solid rgba(74,222,128,.15);display:flex;flex-direction:column;gap:6px">
 <div style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#6ee7b7"><i class="ph ph-git-diff" style="font-size:14px"></i>{{ le.divTitle }}</div>
-<sc-for list="{{ le.divergences }}" as="d" hint-placeholder-count="0"><div style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:#cfd3e2"><span style="width:6px;height:6px;border-radius:99px;background:#4ade80;flex:none"></span><span style="color:#8a91a8;width:52px;flex:none">{{ d.section }}</span><span>{{ d.field }}</span></div></sc-for>
+<sc-for list="{{ le.divergences }}" as="d" hint-placeholder-count="0"><div onClick="{{ d.go }}" style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:#cfd3e2;cursor:pointer" style-hover="color:#ffffff"><span style="width:6px;height:6px;border-radius:99px;background:#4ade80;flex:none"></span><span style="color:#8a91a8;width:52px;flex:none">{{ d.section }}</span><span>{{ d.field }}</span></div></sc-for>
 </div></sc-if>
 <sc-if value="{{ le.hasIssues }}"><div style="margin-top:auto;border-radius:14px;padding:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);display:flex;flex-direction:column;gap:7px">
 <div style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8a91a8"><i class="ph ph-warning-circle" style="font-size:14px;color:#f5b94a"></i>{{ le.issueTitle }}</div>
@@ -655,18 +655,18 @@ a:hover { color: #b9d0ff; }
 <div style="padding:14px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);display:flex;flex-direction:column;gap:14px">
 <div><div style="font-size:12.5px;font-weight:600;color:#e8eaf3">Variantes</div><div style="font-size:11.5px;color:#8a91a8;margin-top:1px">Crée des versions alternatives de cette LP pour tester ce qui convertit le mieux</div></div>
 <div style="display:flex;flex-direction:column;gap:6px">
-<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:rgba(139,124,246,.08);border:1px solid rgba(139,124,246,.3)"><span style="width:8px;height:8px;border-radius:99px;background:#8b7cf6;flex:none"></span><span style="flex:1;font-size:12.5px;font-weight:600;color:#e8eaf3">Original (contrôle)</span><span style="font-size:11px;color:#8a91a8">Base de référence</span></div>
-<sc-for list="{{ le.varList }}" as="vt" hint-placeholder-count="0"><div style="{{ vt.style }}"><span style="width:8px;height:8px;border-radius:99px;flex:none;background:{{ vt.color }}"></span><span style="flex:1;font-size:12.5px;color:#e8eaf3">{{ vt.label }}</span><span onClick="{{ vt.go }}" style="font-size:11.5px;color:#8db4fd;cursor:pointer">Éditer</span></div></sc-for>
+<div onClick="{{ le.varTabs.0.go }}" style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;cursor:pointer;background:rgba(139,124,246,.08);border:1px solid rgba(139,124,246,.3)" style-hover="filter:brightness(1.1)"><span style="width:8px;height:8px;border-radius:99px;background:#8b7cf6;flex:none"></span><span style="flex:1;font-size:12.5px;font-weight:600;color:#e8eaf3">Original (contrôle)</span><span style="font-size:11px;color:#8a91a8">Base de référence</span></div>
+<sc-for list="{{ le.varList }}" as="vt" hint-placeholder-count="0"><div onClick="{{ vt.go }}" style="{{ vt.style }}" style-hover="border-color:rgba(255,255,255,.25)"><span style="width:8px;height:8px;border-radius:99px;flex:none;background:{{ vt.color }}"></span><span style="flex:1;font-size:12.5px;color:#e8eaf3;font-weight:500">{{ vt.label }}</span></div></sc-for>
 </div>
 <div onClick="{{ le.addVariant }}" style="display:flex;align-items:center;justify-content:center;gap:7px;height:36px;border-radius:10px;border:1px dashed rgba(255,255,255,.16);font-size:12.5px;font-weight:600;color:#8db4fd;cursor:pointer" style-hover="background:rgba(255,255,255,.04);border-color:rgba(141,180,253,.4)"><i class="ph ph-plus" style="font-size:13px"></i>Créer une variante</div>
 </div>
 <sc-if value="{{ le.canDeleteVar }}">
 <div style="padding:14px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);display:flex;flex-direction:column;gap:12px">
-<div style="display:flex;align-items:center;gap:8px"><div style="flex:1"><div style="font-size:12.5px;font-weight:600;color:#e8eaf3">{{ le.varName }}</div><div style="font-size:11.5px;color:#8a91a8;margin-top:1px">Tu édites cette variante — les changements n'affectent pas l'original</div></div></div>
+<div><div style="font-size:12.5px;font-weight:600;color:#e8eaf3">{{ le.varName }}</div><div style="font-size:11.5px;color:#8a91a8;margin-top:1px">Tu édites cette variante — les changements n'affectent pas l'original</div></div>
 <div><div style="font-size:11px;font-weight:500;color:#8a91a8;margin-bottom:4px">Nom de la variante</div><input value="{{ le.varName }}" onChange="{{ le.setVarName }}" placeholder="ex : Version sombre" style="width:100%;height:34px;padding:0 11px;border-radius:9px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);color:#e8eaf3;outline:none;font-family:inherit;font-size:12.5px" style-focus="border-color:rgba(148,163,184,.55)"></div>
 <sc-if value="{{ le.isUnique }}"><div style="display:flex;align-items:center;gap:7px;font-size:12px;color:#6ee7b7"><i class="ph ph-check-circle" style="font-size:14px"></i>{{ le.uniqueMsg }}</div></sc-if>
 <sc-if value="{{ !le.isUnique }}"><div style="display:flex;align-items:center;gap:7px;font-size:12px;color:#fda4af"><i class="ph ph-warning-circle" style="font-size:14px"></i>{{ le.uniqueMsg }}</div></sc-if>
-<sc-if value="{{ le.isUnique }}"><div style="display:flex;flex-direction:column;gap:4px"><div style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#8a91a8;margin-bottom:2px">Divergences avec l'original</div><sc-for list="{{ le.divergences }}" as="d" hint-placeholder-count="0"><div style="display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:7px;background:rgba(255,255,255,.025);font-size:12px"><span style="font-weight:600;color:#8a91a8;width:60px">{{ d.section }}</span><span style="color:#e8eaf3">{{ d.field }}</span></div></sc-for></div></sc-if>
+<sc-if value="{{ le.isUnique }}"><div style="display:flex;flex-direction:column;gap:4px"><div style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#8a91a8;margin-bottom:2px">Divergences avec l'original</div><sc-for list="{{ le.divergences }}" as="d" hint-placeholder-count="0"><div onClick="{{ d.go }}" style="display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:7px;background:rgba(255,255,255,.025);font-size:12px;cursor:pointer" style-hover="background:rgba(255,255,255,.05)"><span style="width:6px;height:6px;border-radius:99px;background:#4ade80;flex:none"></span><span style="font-weight:600;color:#8a91a8;width:52px;flex:none">{{ d.section }}</span><span style="color:#e8eaf3">{{ d.field }}</span></div></sc-for></div></sc-if>
 <div onClick="{{ le.deleteVar }}" style="display:flex;align-items:center;justify-content:center;gap:6px;height:34px;border-radius:10px;border:1px solid rgba(244,114,140,.3);font-size:12.5px;color:#fda4af;cursor:pointer" style-hover="background:rgba(244,114,140,.08)"><i class="ph ph-trash" style="font-size:13px"></i>Supprimer cette variante</div>
 </div>
 </sc-if>
@@ -1645,36 +1645,58 @@ class Component extends DCLogic {
       style: { display: 'flex', alignItems: 'center', gap: 6, height: 32, padding: '0 12px', borderRadius: 99, cursor: 'pointer', fontSize: 12, fontWeight: _varIdx === i ? 600 : 500, color: _varIdx === i ? '#ffffff' : '#c5c9d8', background: _varIdx === i ? abC[(i + 1) % abC.length] : 'rgba(255,255,255,.06)', border: '1px solid ' + (_varIdx === i ? 'transparent' : 'rgba(255,255,255,.08)') }
     })));
     le.origTabStyle = { display: 'flex', alignItems: 'center', gap: 6, height: 32, padding: '0 12px', borderRadius: 99, cursor: 'pointer', fontSize: 12, fontWeight: _varIdx == null ? 600 : 500, color: _varIdx == null ? '#ffffff' : '#c5c9d8', background: _varIdx == null ? abC[0] : 'rgba(255,255,255,.06)', border: '1px solid ' + (_varIdx == null ? 'transparent' : 'rgba(255,255,255,.08)') };
-    le.varList = _vars.map((v, i) => ({ label: v._varName || ('Variante ' + (i + 1)), go: () => this.setState({ lpVariant: i }), color: abC[(i + 1) % abC.length], style: { display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 10, background: 'rgba(255,255,255,.025)', border: '1px solid rgba(255,255,255,.08)' } }));
+    le.varList = _vars.map((v, i) => { const on = _varIdx === i; const c = abC[(i + 1) % abC.length]; return { label: v._varName || ('Variante ' + (i + 1)), go: () => this.setState({ lpVariant: i }), color: c, style: { display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 10, cursor: 'pointer', background: on ? c.replace(')', ',.12)').replace('rgb', 'rgba').replace('#', '') : 'rgba(255,255,255,.025)', border: '1px solid ' + (on ? c : 'rgba(255,255,255,.08)') } }; });
     // Add variant: deep copy of original LP (without variants array)
     le.addVariant = () => { const copy = JSON.parse(JSON.stringify(_baseLP)); delete copy.variants; delete copy.id; copy._varName = 'Variante ' + (_vars.length + 1); this.setState(y => ({ lp: { ...y.lp, variants: (y.lp.variants || []).concat([copy]) }, lpVariant: (y.lp.variants || []).length })); };
     // Rename current variant
     le.varName = _isVariant ? (E._varName || 'Variante ' + (_varIdx + 1)) : ''; le.setVarName = e => set({ _varName: e.target.value });
     // Delete current variant
     le.canDeleteVar = _isVariant; le.deleteVar = () => { this.setState(y => ({ lp: { ...y.lp, variants: (y.lp.variants || []).filter((_, i) => i !== _varIdx) }, lpVariant: null })); };
-    // Divergences: compare variant to original
+    // Divergences: compare variant to original — EXHAUSTIVE
     le.divergences = [];
+    const _goSec = s => () => this.setState({ lpSec: s });
     if (_isVariant) {
       const orig = _baseLP; const diff = [];
-      if (E.dname !== orig.dname) diff.push({ section: 'Profil', field: 'Nom affiché', orig: orig.dname, now: E.dname });
-      if (E.bio !== orig.bio) diff.push({ section: 'Profil', field: 'Bio', orig: (orig.bio || '').slice(0, 40), now: (E.bio || '').slice(0, 40) });
-      if (E.template !== orig.template) diff.push({ section: 'Thème', field: 'Template', orig: 'Template ' + ((orig.template || 0) + 1), now: 'Template ' + ((E.template || 0) + 1) });
-      if (E.font !== orig.font) diff.push({ section: 'Thème', field: 'Police' });
-      if (E.blockShape !== orig.blockShape) diff.push({ section: 'Thème', field: 'Forme des boutons', orig: orig.blockShape, now: E.blockShape });
-      if (E.bgColor !== orig.bgColor) diff.push({ section: 'Thème', field: 'Fond de page' });
-      if (E.btnColor !== orig.btnColor) diff.push({ section: 'Thème', field: 'Fond boutons' });
-      if (E.btnTextColor !== orig.btnTextColor) diff.push({ section: 'Thème', field: 'Texte boutons' });
-      if ((E.bg && E.bg.url) !== (orig.bg && orig.bg.url)) diff.push({ section: 'Médias', field: 'Fond de page' });
-      if (JSON.stringify(E.blocks) !== JSON.stringify(orig.blocks)) { const nB = E.blocks.length, oB = orig.blocks.length; if (nB !== oB) diff.push({ section: 'Blocs', field: 'Nombre', orig: oB + ' blocs', now: nB + ' blocs' }); else E.blocks.forEach((b, i) => { if (JSON.stringify(b) !== JSON.stringify(orig.blocks[i])) diff.push({ section: 'Blocs', field: 'Bloc ' + (i + 1) + ' · ' + (b.label || 'sans nom') }); }); }
-      if (E.blur !== orig.blur) diff.push({ section: 'Médias', field: 'Flou' });
-      if (E.fade !== orig.fade) diff.push({ section: 'Médias', field: 'Fondue' });
-      if (JSON.stringify(E.socials) !== JSON.stringify(orig.socials)) diff.push({ section: 'Profil', field: 'Réseaux sociaux' });
+      const _d = (sec, field, secKey) => diff.push({ section: sec, field, go: _goSec(secKey || { 'Profil': 'profile', 'Médias': 'media', 'Thème': 'theme', 'Blocs': 'blocks' }[sec] || 'profile') });
+      // Profil
+      if (E.dname !== orig.dname) _d('Profil', 'Nom affiché');
+      if (E.uname !== orig.uname) _d('Profil', 'Nom d\'utilisateur');
+      if (E.bio !== orig.bio) _d('Profil', 'Bio');
+      if (!!E.verified !== !!orig.verified) _d('Profil', 'Badge vérifié');
+      if (E.verifiedColor !== orig.verifiedColor) _d('Profil', 'Couleur du badge');
+      if (!!E.online !== !!orig.online) _d('Profil', 'Indicateur en ligne');
+      if (E.resp !== orig.resp) _d('Profil', 'Délai de réponse');
+      if (JSON.stringify(E.loc) !== JSON.stringify(orig.loc)) _d('Profil', 'Localisation');
+      if (E.locFallback !== orig.locFallback) _d('Profil', 'Texte localisation');
+      if (JSON.stringify(E.socials) !== JSON.stringify(orig.socials)) _d('Profil', 'Réseaux sociaux');
+      if (E.bioSize !== orig.bioSize) _d('Profil', 'Taille de la bio');
+      // Médias
+      if ((E.bg && E.bg.url) !== (orig.bg && orig.bg.url)) _d('Médias', 'Fond de page');
+      if (E.blur !== orig.blur) _d('Médias', 'Flou');
+      if (E.fade !== orig.fade) _d('Médias', 'Fondue');
+      if (!!E.showPp !== !!orig.showPp) _d('Médias', 'Photo de profil');
+      if (E.ppMode !== orig.ppMode) _d('Médias', 'Mode photo');
+      if (JSON.stringify(E.pp) !== JSON.stringify(orig.pp)) _d('Médias', 'Image de profil');
+      if (JSON.stringify(E.slides) !== JSON.stringify(orig.slides)) _d('Médias', 'Diaporama');
+      if (JSON.stringify(E.audio) !== JSON.stringify(orig.audio)) _d('Médias', 'Audio');
+      // Thème
+      if (E.template !== orig.template) _d('Thème', 'Template');
+      if (E.font !== orig.font) _d('Thème', 'Police');
+      if (E.fontFamily !== orig.fontFamily) _d('Thème', 'Police personnalisée');
+      if (E.blockShape !== orig.blockShape) _d('Thème', 'Forme des boutons');
+      if (E.bgColor !== orig.bgColor) _d('Thème', 'Couleur fond page');
+      if (E.textColor !== orig.textColor) _d('Thème', 'Couleur texte');
+      if (E.btnColor !== orig.btnColor) _d('Thème', 'Fond boutons');
+      if (E.btnTextColor !== orig.btnTextColor) _d('Thème', 'Texte boutons');
+      if (JSON.stringify(E.blockBorder) !== JSON.stringify(orig.blockBorder)) _d('Thème', 'Bordure');
+      if (!!E.disableLogos !== !!orig.disableLogos) _d('Thème', 'Logos automatiques');
+      // Blocs
+      if (JSON.stringify(E.blocks) !== JSON.stringify(orig.blocks)) { const nB = E.blocks.length, oB = orig.blocks.length; if (nB !== oB) _d('Blocs', nB > oB ? (nB - oB) + ' bloc(s) ajouté(s)' : (oB - nB) + ' bloc(s) retiré(s)'); else E.blocks.forEach((b, i) => { if (JSON.stringify(b) !== JSON.stringify(orig.blocks[i])) _d('Blocs', 'Bloc ' + (i + 1) + ' · ' + (b.label || 'sans nom')); }); }
       le.divergences = diff;
       le.isUnique = diff.length > 0;
       le.uniqueMsg = diff.length > 0 ? diff.length + ' divergence' + (diff.length > 1 ? 's' : '') + ' avec l\'original' : 'Identique à l\'original — modifie au moins un élément';
       le.hasDivergences = diff.length > 0;
       le.divTitle = diff.length + ' divergence' + (diff.length > 1 ? 's' : '');
-      // green dots on nav sections that have divergences
       le._divSecs = {}; diff.forEach(d => { le._divSecs[d.section] = true; });
     }
     if (!_isVariant) { le.hasDivergences = false; le.divTitle = ''; le._divSecs = {}; }
