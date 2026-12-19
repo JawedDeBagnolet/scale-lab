@@ -462,7 +462,8 @@ a:hover { color: #b9d0ff; }
 <sc-for list="{{ le.secs }}" as="x" hint-placeholder-count="7"><div onClick="{{ x.go }}" style="{{ x.style }}" style-hover="background:rgba(255,255,255,.05);color:#f2f3fa"><i class="{{ x.icon }}" style="font-size:16px"></i><span style="flex:1">{{ x.label }}</span><sc-if value="{{ x.hasCount }}"><span style="font-size:11px;color:#8a91a8">{{ x.count }}</span></sc-if><sc-if value="{{ x.hasGreen }}"><span style="{{ x.greenDot }}"></span></sc-if><sc-if value="{{ x.hasDot }}"><span style="{{ x.dotStyle }}"></span></sc-if></div></sc-for>
 <sc-if value="{{ le.hasDivergences }}"><div style="border-radius:14px;padding:12px;background:rgba(74,222,128,.03);border:1px solid rgba(74,222,128,.15);display:flex;flex-direction:column;gap:6px">
 <div style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#6ee7b7"><i class="ph ph-git-diff" style="font-size:14px"></i>{{ le.divTitle }}</div>
-<sc-for list="{{ le.divergences }}" as="d" hint-placeholder-count="0"><div onClick="{{ d.go }}" style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:#cfd3e2;cursor:pointer" style-hover="color:#ffffff"><span style="width:6px;height:6px;border-radius:99px;background:#4ade80;flex:none"></span><span style="color:#8a91a8;width:52px;flex:none">{{ d.section }}</span><span>{{ d.field }}</span></div></sc-for>
+<sc-for list="{{ le.divNavItems }}" as="d" hint-placeholder-count="0"><div onClick="{{ d.go }}" style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:#cfd3e2;cursor:pointer" style-hover="color:#ffffff"><span style="width:6px;height:6px;border-radius:99px;background:#4ade80;flex:none"></span><span style="color:#8a91a8;width:52px;flex:none">{{ d.section }}</span><span>{{ d.field }}</span></div></sc-for>
+<sc-if value="{{ le.divNavMore }}"><div onClick="{{ le.goAb }}" style="font-size:11px;color:#8a91a8;cursor:pointer" style-hover="color:#6ee7b7">{{ le.divNavMoreLabel }}</div></sc-if>
 </div></sc-if>
 <sc-if value="{{ le.hasIssues }}"><div style="margin-top:auto;border-radius:14px;padding:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);display:flex;flex-direction:column;gap:7px">
 <div style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8a91a8"><i class="ph ph-warning-circle" style="font-size:14px;color:#f5b94a"></i>{{ le.issueTitle }}</div>
@@ -1463,9 +1464,46 @@ class Component extends DCLogic {
     const _ag = E.agency || {}; Object.keys(_PX_RE).forEach(k => { const v = (_ag[k] || '').trim(); if (v && !_PX_RE[k].test(v)) _add('tracking', 'w', _PX_NAME[k] + ' : identifiant invalide'); });
     const _secLvl = sc => iss.some(x => x.sec === sc && x.level === 'e') ? 'e' : iss.some(x => x.sec === sc) ? 'w' : '';
     const _hasErr = iss.some(x => x.level === 'e');
-    // Nav sections with issue dots
-    const _divMap = { 'Profil': 'profile', 'Médias': 'media', 'Thème': 'theme', 'Blocs': 'blocks' };
-    le.secs = [['profile', 'Profil', 'ph ph-user-circle'], ['media', 'Médias', 'ph ph-image'], ['theme', 'Thème', 'ph ph-palette'], ['blocks', 'Blocs', 'ph ph-stack', E.blocks.length], ['page', 'Page', 'ph ph-sliders-horizontal'], ['tracking', 'Tracking', 'ph ph-crosshair'], ['ab', 'A/B testing', 'ph ph-flask']].map(x => { const lv = _secLvl(x[0]); const _hasDivG = _isVariant && le._divSecs && le._divSecs[x[1]]; return { label: x[1], icon: x[2], hasCount: x[3] != null, count: String(x[3] || ''), hasDot: !!lv, dotStyle: { width: 7, height: 7, borderRadius: 99, background: lv === 'e' ? '#f4728c' : '#f5b94a', boxShadow: '0 0 8px ' + (lv === 'e' ? 'rgba(244,114,140,.6)' : 'rgba(245,185,74,.6)'), flex: 'none' }, hasGreen: _hasDivG, greenDot: { width: 7, height: 7, borderRadius: 99, background: '#4ade80', boxShadow: '0 0 8px rgba(74,222,128,.6)', flex: 'none' }, go: () => this.setState({ lpSec: x[0], lpAdd: false }), style: { display: 'flex', alignItems: 'center', gap: 9, height: 38, padding: '0 12px', borderRadius: 10, cursor: 'pointer', fontSize: 12.5, fontWeight: sec === x[0] ? 600 : 500, color: sec === x[0] ? '#ffffff' : '#aab0c5', background: sec === x[0] ? 'linear-gradient(135deg,rgba(109,94,240,.85),rgba(75,123,245,.85))' : 'transparent' } }; });
+    // Pre-compute divergence sections for green dots (before building nav)
+    const _goSec = s => () => this.setState({ lpSec: s });
+    const _divSecs = {};
+    const _allDivs = [];
+    if (_isVariant) {
+      const orig = _baseLP;
+      const _d = (sec, field) => { _allDivs.push({ section: sec, field, go: _goSec({ 'Profil': 'profile', 'Médias': 'media', 'Thème': 'theme', 'Blocs': 'blocks' }[sec] || 'profile') }); _divSecs[sec] = true; };
+      if (E.dname !== orig.dname) _d('Profil', 'Nom affiché');
+      if (E.uname !== orig.uname) _d('Profil', 'Nom d\'utilisateur');
+      if (E.bio !== orig.bio) _d('Profil', 'Bio');
+      if (!!E.verified !== !!orig.verified) _d('Profil', 'Badge vérifié');
+      if (E.verifiedColor !== orig.verifiedColor) _d('Profil', 'Couleur du badge');
+      if (!!E.online !== !!orig.online) _d('Profil', 'Indicateur en ligne');
+      if (E.resp !== orig.resp) _d('Profil', 'Délai de réponse');
+      if (JSON.stringify(E.loc) !== JSON.stringify(orig.loc)) _d('Profil', 'Localisation');
+      if (E.locFallback !== orig.locFallback) _d('Profil', 'Texte localisation');
+      if (JSON.stringify(E.socials) !== JSON.stringify(orig.socials)) _d('Profil', 'Réseaux sociaux');
+      if (E.bioSize !== orig.bioSize) _d('Profil', 'Taille de la bio');
+      if ((E.bg && E.bg.url) !== (orig.bg && orig.bg.url)) _d('Médias', 'Fond de page');
+      if (E.blur !== orig.blur) _d('Médias', 'Flou');
+      if (E.fade !== orig.fade) _d('Médias', 'Fondue');
+      if (!!E.showPp !== !!orig.showPp) _d('Médias', 'Photo de profil');
+      if (E.ppMode !== orig.ppMode) _d('Médias', 'Mode photo');
+      if (JSON.stringify(E.pp) !== JSON.stringify(orig.pp)) _d('Médias', 'Image de profil');
+      if (JSON.stringify(E.slides) !== JSON.stringify(orig.slides)) _d('Médias', 'Diaporama');
+      if (JSON.stringify(E.audio) !== JSON.stringify(orig.audio)) _d('Médias', 'Audio');
+      if (E.template !== orig.template) _d('Thème', 'Template');
+      if (E.font !== orig.font) _d('Thème', 'Police');
+      if (E.fontFamily !== orig.fontFamily) _d('Thème', 'Police personnalisée');
+      if (E.blockShape !== orig.blockShape) _d('Thème', 'Forme des boutons');
+      if (E.bgColor !== orig.bgColor) _d('Thème', 'Couleur fond page');
+      if (E.textColor !== orig.textColor) _d('Thème', 'Couleur texte');
+      if (E.btnColor !== orig.btnColor) _d('Thème', 'Fond boutons');
+      if (E.btnTextColor !== orig.btnTextColor) _d('Thème', 'Texte boutons');
+      if (JSON.stringify(E.blockBorder) !== JSON.stringify(orig.blockBorder)) _d('Thème', 'Bordure');
+      if (!!E.disableLogos !== !!orig.disableLogos) _d('Thème', 'Logos automatiques');
+      if (JSON.stringify(E.blocks) !== JSON.stringify(orig.blocks)) { const nB = E.blocks.length, oB = orig.blocks.length; if (nB !== oB) _d('Blocs', nB > oB ? (nB - oB) + ' bloc(s) ajouté(s)' : (oB - nB) + ' bloc(s) retiré(s)'); else E.blocks.forEach((b, i) => { if (JSON.stringify(b) !== JSON.stringify(orig.blocks[i])) _d('Blocs', 'Bloc ' + (i + 1) + ' · ' + (b.label || 'sans nom')); }); }
+    }
+    // Nav sections with issue dots + green divergence dots
+    le.secs = [['profile', 'Profil', 'ph ph-user-circle'], ['media', 'Médias', 'ph ph-image'], ['theme', 'Thème', 'ph ph-palette'], ['blocks', 'Blocs', 'ph ph-stack', E.blocks.length], ['page', 'Page', 'ph ph-sliders-horizontal'], ['tracking', 'Tracking', 'ph ph-crosshair'], ['ab', 'A/B testing', 'ph ph-flask']].map(x => { const lv = _secLvl(x[0]); const _hasDivG = !!_divSecs[x[1]]; return { label: x[1], icon: x[2], hasCount: x[3] != null, count: String(x[3] || ''), hasDot: !!lv, dotStyle: { width: 7, height: 7, borderRadius: 99, background: lv === 'e' ? '#f4728c' : '#f5b94a', boxShadow: '0 0 8px ' + (lv === 'e' ? 'rgba(244,114,140,.6)' : 'rgba(245,185,74,.6)'), flex: 'none' }, hasGreen: _hasDivG, greenDot: { width: 7, height: 7, borderRadius: 99, background: '#4ade80', boxShadow: '0 0 8px rgba(74,222,128,.6)', flex: 'none' }, go: () => this.setState({ lpSec: x[0], lpAdd: false }), style: { display: 'flex', alignItems: 'center', gap: 9, height: 38, padding: '0 12px', borderRadius: 10, cursor: 'pointer', fontSize: 12.5, fontWeight: sec === x[0] ? 600 : 500, color: sec === x[0] ? '#ffffff' : '#aab0c5', background: sec === x[0] ? 'linear-gradient(135deg,rgba(109,94,240,.85),rgba(75,123,245,.85))' : 'transparent' } }; });
     // Check card at bottom of nav
     le.issueCount = iss.length; le.hasIssues = iss.length > 0; le.noIssues = iss.length === 0;
     le.issueTitle = iss.length ? iss.length + ' point' + (iss.length > 1 ? 's' : '') + ' à vérifier' : 'Prêt à publier';
@@ -1652,54 +1690,19 @@ class Component extends DCLogic {
     le.varName = _isVariant ? (E._varName || 'Variante ' + (_varIdx + 1)) : ''; le.setVarName = e => set({ _varName: e.target.value });
     // Delete current variant
     le.canDeleteVar = _isVariant; le.deleteVar = () => { this.setState(y => ({ lp: { ...y.lp, variants: (y.lp.variants || []).filter((_, i) => i !== _varIdx) }, lpVariant: null })); };
-    // Divergences: compare variant to original — EXHAUSTIVE
-    le.divergences = [];
-    const _goSec = s => () => this.setState({ lpSec: s });
-    if (_isVariant) {
-      const orig = _baseLP; const diff = [];
-      const _d = (sec, field, secKey) => diff.push({ section: sec, field, go: _goSec(secKey || { 'Profil': 'profile', 'Médias': 'media', 'Thème': 'theme', 'Blocs': 'blocks' }[sec] || 'profile') });
-      // Profil
-      if (E.dname !== orig.dname) _d('Profil', 'Nom affiché');
-      if (E.uname !== orig.uname) _d('Profil', 'Nom d\'utilisateur');
-      if (E.bio !== orig.bio) _d('Profil', 'Bio');
-      if (!!E.verified !== !!orig.verified) _d('Profil', 'Badge vérifié');
-      if (E.verifiedColor !== orig.verifiedColor) _d('Profil', 'Couleur du badge');
-      if (!!E.online !== !!orig.online) _d('Profil', 'Indicateur en ligne');
-      if (E.resp !== orig.resp) _d('Profil', 'Délai de réponse');
-      if (JSON.stringify(E.loc) !== JSON.stringify(orig.loc)) _d('Profil', 'Localisation');
-      if (E.locFallback !== orig.locFallback) _d('Profil', 'Texte localisation');
-      if (JSON.stringify(E.socials) !== JSON.stringify(orig.socials)) _d('Profil', 'Réseaux sociaux');
-      if (E.bioSize !== orig.bioSize) _d('Profil', 'Taille de la bio');
-      // Médias
-      if ((E.bg && E.bg.url) !== (orig.bg && orig.bg.url)) _d('Médias', 'Fond de page');
-      if (E.blur !== orig.blur) _d('Médias', 'Flou');
-      if (E.fade !== orig.fade) _d('Médias', 'Fondue');
-      if (!!E.showPp !== !!orig.showPp) _d('Médias', 'Photo de profil');
-      if (E.ppMode !== orig.ppMode) _d('Médias', 'Mode photo');
-      if (JSON.stringify(E.pp) !== JSON.stringify(orig.pp)) _d('Médias', 'Image de profil');
-      if (JSON.stringify(E.slides) !== JSON.stringify(orig.slides)) _d('Médias', 'Diaporama');
-      if (JSON.stringify(E.audio) !== JSON.stringify(orig.audio)) _d('Médias', 'Audio');
-      // Thème
-      if (E.template !== orig.template) _d('Thème', 'Template');
-      if (E.font !== orig.font) _d('Thème', 'Police');
-      if (E.fontFamily !== orig.fontFamily) _d('Thème', 'Police personnalisée');
-      if (E.blockShape !== orig.blockShape) _d('Thème', 'Forme des boutons');
-      if (E.bgColor !== orig.bgColor) _d('Thème', 'Couleur fond page');
-      if (E.textColor !== orig.textColor) _d('Thème', 'Couleur texte');
-      if (E.btnColor !== orig.btnColor) _d('Thème', 'Fond boutons');
-      if (E.btnTextColor !== orig.btnTextColor) _d('Thème', 'Texte boutons');
-      if (JSON.stringify(E.blockBorder) !== JSON.stringify(orig.blockBorder)) _d('Thème', 'Bordure');
-      if (!!E.disableLogos !== !!orig.disableLogos) _d('Thème', 'Logos automatiques');
-      // Blocs
-      if (JSON.stringify(E.blocks) !== JSON.stringify(orig.blocks)) { const nB = E.blocks.length, oB = orig.blocks.length; if (nB !== oB) _d('Blocs', nB > oB ? (nB - oB) + ' bloc(s) ajouté(s)' : (oB - nB) + ' bloc(s) retiré(s)'); else E.blocks.forEach((b, i) => { if (JSON.stringify(b) !== JSON.stringify(orig.blocks[i])) _d('Blocs', 'Bloc ' + (i + 1) + ' · ' + (b.label || 'sans nom')); }); }
-      le.divergences = diff;
-      le.isUnique = diff.length > 0;
-      le.uniqueMsg = diff.length > 0 ? diff.length + ' divergence' + (diff.length > 1 ? 's' : '') + ' avec l\'original' : 'Identique à l\'original — modifie au moins un élément';
-      le.hasDivergences = diff.length > 0;
-      le.divTitle = diff.length + ' divergence' + (diff.length > 1 ? 's' : '');
-      le._divSecs = {}; diff.forEach(d => { le._divSecs[d.section] = true; });
-    }
-    if (!_isVariant) { le.hasDivergences = false; le.divTitle = ''; le._divSecs = {}; }
+    // Divergences: use pre-computed _allDivs
+    le.divergences = _allDivs;
+    le.isUnique = _allDivs.length > 0;
+    le.uniqueMsg = _allDivs.length > 0 ? _allDivs.length + ' divergence' + (_allDivs.length > 1 ? 's' : '') + ' avec l\'original' : 'Identique à l\'original — modifie au moins un élément';
+    le.hasDivergences = _isVariant && _allDivs.length > 0;
+    le.divTitle = _allDivs.length + ' divergence' + (_allDivs.length > 1 ? 's' : '');
+    // Nav card: limit visible items based on space (fewer if issues card is also shown)
+    const _issueCount = iss.length;
+    const _maxDivNav = _issueCount > 0 ? Math.max(2, 5 - Math.min(_issueCount, 3)) : 6;
+    le.divNavItems = _allDivs.slice(0, _maxDivNav);
+    le.divNavMore = _allDivs.length > _maxDivNav;
+    le.divNavMoreLabel = '+' + (_allDivs.length - _maxDivNav) + ' divergence' + ((_allDivs.length - _maxDivNav) > 1 ? 's' : '');
+    le.goAb = () => this.setState({ lpSec: 'ab' });
     Object.assign(le, this.lpPreview(E));
     const isDesk = s.lpViewMode === 'desktop'; le.isDesktop = isDesk;
     const _lgOn = (E.blockShape || 'rounded') === 'liquidglass';
