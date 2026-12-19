@@ -853,6 +853,18 @@ function renderLP(template, link) {
     (fontIdx > 0 ? `<style>body,h1,.lp-btn,.lp-tile .t b,.lp-half .t b{font-family:${FONT_FAMILIES[fontIdx]}}</style>` : "")
   );
 
+  // ── Custom theme colors injection ──
+  const bgColor = link._bg_color || link.lp_bg_color || "";
+  const textColor = link._text_color || link.lp_text_color || "";
+  const btnColor = link._btn_color || link.lp_btn_color || "";
+  const btnTextColor = link._btn_text_color || link.lp_btn_text_color || "";
+  let themeCss = "";
+  if (bgColor) themeCss += `body{background-color:${bgColor}!important}`;
+  if (textColor) themeCss += `body,h1,.bio,.chip,.audio-label{color:${textColor}!important}`;
+  if (btnColor) themeCss += `.lp-btn{background:${btnColor}!important}`;
+  if (btnTextColor) themeCss += `.lp-btn{color:${btnTextColor}!important}`;
+  if (themeCss) html = html.replace("</head>", `<style>${themeCss}</style></head>`);
+
   // ── Per-button JS: handles escape deeplinks + destination decoding ──
   // Escape modes per-button:
   //   "none"    → open destination in current context (window.open)
@@ -1009,6 +1021,94 @@ function renderLP(template, link) {
   // Insert audio player before the blocks section if present
   if (audioHTML) {
     html = html.replace("</main>", audioHTML + "</main>");
+  }
+
+  // ── Liquid Glass / Soft glass injection ──
+  const shape = link._block_shape || link.lp_block_shape || "rounded";
+  const isLg = shape === "liquidglass" || shape === "soft";
+  if (isLg) {
+    // CSS for glass elements
+    const glassCss = `<style>
+.lp-lg{position:relative;isolation:isolate;overflow:hidden;transform:translateZ(0);background:rgba(255,255,255,.03)!important;-webkit-backdrop-filter:blur(1.5px) saturate(135%) brightness(1.08);backdrop-filter:blur(1.5px) saturate(135%) brightness(1.08);border:none!important;box-shadow:inset 0 .5px 0 rgba(255,255,255,.35),inset 0 -1px 2px rgba(0,0,0,.12),0 2px 8px rgba(0,0,0,.18),0 0.5px 0 rgba(255,255,255,.08),inset 0 0 0 .5px rgba(255,255,255,.12),0 8px 24px rgba(0,0,0,.15);text-shadow:0 1px 2px rgba(0,0,0,.3)}
+.lp-lg::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.25) 0%,rgba(255,255,255,.05) 40%,rgba(255,255,255,0) 60%,rgba(255,255,255,.08) 100%);pointer-events:none;z-index:1;opacity:.55}
+.lp-lg::after{content:'';position:absolute;inset:0;border-radius:inherit;border:1.5px solid transparent;background:linear-gradient(135deg,rgba(255,255,255,.4),rgba(255,255,255,.08) 50%,rgba(255,255,255,.15)) border-box;-webkit-mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none;z-index:2}
+#lp-lg-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:0;display:none}
+.lp-refr #lp-lg-canvas{display:block}
+.lp-refr .lp-lg{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important}
+.lp-refr .lp-lg::after{display:none}
+.lp-refr .lp-lg::before{opacity:.45}
+.lp-btn.lp-lg{border-radius:${shape === "liquidglass" ? "16px" : "12px"}!important}
+.lp-btn.lp-lg svg{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))}
+.soc a.lp-lg{width:40px;height:40px;border-radius:50%!important;display:flex;align-items:center;justify-content:center}
+.chip.lp-lg{border-radius:99px!important}
+.audio-cta.lp-lg{border:none!important}
+</style>`;
+    html = html.replace("</head>", glassCss + "</head>");
+
+    // Add lp-lg class to blocks, socials, chips, avatar ring, audio player
+    // Blocks: add lp-lg class to all .lp-btn, .lp-tile, .lp-half
+    html = html.replace(/class="lp-blk lp-btn/g, 'class="lp-blk lp-btn lp-lg');
+    html = html.replace(/class="lp-blk lp-tile/g, 'class="lp-blk lp-tile lp-lg');
+    html = html.replace(/class="lp-blk lp-half/g, 'class="lp-blk lp-half lp-lg');
+    // Socials: add lp-lg to social links
+    html = html.replace(/class="soc"/g, 'class="soc lp-lg-soc"');
+    html = html.replace(/<a href="#" onclick="return false" aria-label="/g, '<a class="lp-lg" href="#" onclick="return false" aria-label="');
+    // Chips
+    html = html.replace(/class="chip"/g, 'class="chip lp-lg"');
+    // Audio
+    html = html.replace(/class="audio-cta"/g, 'class="audio-cta lp-lg"');
+  }
+
+  // ── WebGL Liquid Glass (only for 'liquidglass', not 'soft') ──
+  if (shape === "liquidglass" && bgUrl) {
+    // Insert canvas before blocks (inside main/viewport)
+    const canvasEl = '<canvas id="lp-lg-canvas"></canvas>';
+    // Insert after the viewport/main opening
+    if (html.includes('<main')) {
+      html = html.replace(/<main([^>]*)>/, '<main$1>' + canvasEl);
+    }
+
+    // Inject LiquidRefraction WebGL module + init script
+    const lgScript = `<script>
+(function(){
+var LR={create:function(c,vp,sel){var gl=c.getContext("webgl",{alpha:true,premultipliedAlpha:false});if(!gl)return null;
+var vs="attribute vec2 p;varying vec2 uv;void main(){uv=p*.5+.5;gl_Position=vec4(p,0,1);}";
+var fs="precision highp float;uniform sampler2D tex;uniform vec2 res;uniform float bez;varying vec2 uv;"+
+"float sdRoundBox(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))-r;}"+
+"void main(){vec2 px=uv*res;vec2 ctr=res*.5;float r=min(res.x,res.y)*.5;float bz=bez;"+
+"float d=sdRoundBox(px-ctr,vec2(r-bz),max(r-bz*2.,1.));float edge=smoothstep(0.,-bz,d);"+
+"if(edge<.001){gl_FragColor=vec4(0);return;}"+
+"vec2 n=vec2(sdRoundBox(px+vec2(1,0)-ctr,vec2(r-bz),max(r-bz*2.,1.))-d,sdRoundBox(px+vec2(0,1)-ctr,vec2(r-bz),max(r-bz*2.,1.))-d);"+
+"float ior=.92;vec2 refr=uv+n*ior*.015;float ca=.006;"+
+"float cr=texture2D(tex,refr+n*ca*.01).r;float cg=texture2D(tex,refr).g;float cb=texture2D(tex,refr-n*ca*.01).b;"+
+"vec3 col=vec3(cr,cg,cb);float dark=mix(1.,.7,smoothstep(-bz*.5,bz*.3,d));col*=dark;"+
+"float rim=smoothstep(0.,-bz*.8,d);col+=vec3(.12)*rim*edge;"+
+"float refl=pow(max(0.,1.-abs(d)/bz),3.)*.15;col+=vec3(refl);"+
+"gl_FragColor=vec4(col*edge,edge);}";
+function sh(t,s){var x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);return x;}
+var pg=gl.createProgram();gl.attachShader(pg,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pg,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pg);gl.useProgram(pg);
+var buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+var p=gl.getAttribLocation(pg,"p");gl.enableVertexAttribArray(p);gl.vertexAttribPointer(p,2,gl.FLOAT,false,0,0);
+var tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+var o={bezel:10,setImage:function(img){gl.bindTexture(gl.TEXTURE_2D,tx);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);},
+draw:function(){var w=vp.clientWidth,h=vp.clientHeight;c.width=w;c.height=h;gl.viewport(0,0,w,h);
+gl.uniform2f(gl.getUniformLocation(pg,"res"),w,h);gl.uniform1f(gl.getUniformLocation(pg,"bez"),o.bezel);
+gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);}};
+return o;}};
+var c=document.getElementById("lp-lg-canvas");if(!c)return;
+var vp=c.parentElement;if(!vp)return;
+var blur=${Math.round((link.lp_blur || 0) * 0.2)};
+if(blur>0)c.style.filter="blur("+blur+"px)";
+try{
+var ref=LR.create(c,vp,".lp-lg");if(!ref)return;ref.bezel=10;
+var img=new Image();img.crossOrigin="anonymous";
+img.onload=function(){try{ref.setImage(img);ref.draw();vp.classList.add("lp-refr")}catch(e){}};
+img.src="${esc(bgUrl)}";
+window.addEventListener("resize",function(){try{ref.draw()}catch(e){}});
+}catch(e){}
+})();
+</script>`;
+    html = html.replace("</body>", lgScript + "</body>");
   }
 
   return html;
@@ -1313,6 +1413,18 @@ async function upsertLink(request, env) {
     // Conditions (country filters, etc.)
     conditions: body.conditions || {},
     created_at: body.created_at || new Date().toISOString(),
+    // Theme
+    lp_block_shape: body.lp_block_shape || "rounded",
+    lp_bg_color: body.lp_bg_color || "",
+    lp_text_color: body.lp_text_color || "",
+    lp_btn_color: body.lp_btn_color || "",
+    lp_btn_text_color: body.lp_btn_text_color || "",
+    lp_block_border: body.lp_block_border || null,
+    lp_bio_size: body.lp_bio_size || 14,
+    lp_blur: body.lp_blur || 0,
+    lp_fade: body.lp_fade || 0,
+    lp_font_family: body.lp_font_family || "",
+    lp_disable_logos: !!body.lp_disable_logos,
     // A/B testing
     ab_mode: body.ab_mode || "manual",       // "manual" | "smart"
     ab_weight: body.ab_weight != null ? body.ab_weight : 100,  // original weight

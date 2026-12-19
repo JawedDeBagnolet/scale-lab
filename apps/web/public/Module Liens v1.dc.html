@@ -2046,6 +2046,18 @@ class Component extends DCLogic {
         lp_audio: o.audio.on ? { url: o.audio.name || '', text: o.audio.cta || '' } : null,
         // Font
         lp_font: o.font || 0,
+        lp_font_family: o.fontFamily || '',
+        // Theme
+        lp_block_shape: o.blockShape || 'rounded',
+        lp_bg_color: o.bgColor || '',
+        lp_text_color: o.textColor || '',
+        lp_btn_color: o.btnColor || '',
+        lp_btn_text_color: o.btnTextColor || '',
+        lp_block_border: o.blockBorder || null,
+        lp_bio_size: o.bioSize || 14,
+        lp_blur: o.blur || 0,
+        lp_fade: o.fade || 0,
+        lp_disable_logos: !!o.disableLogos,
         persona_id: o.persona || '',
         active: true,
         // A/B variants
