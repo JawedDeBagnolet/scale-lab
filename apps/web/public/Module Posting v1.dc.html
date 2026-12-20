@@ -2172,12 +2172,11 @@ Tri <span style="color:#f2f3fa;font-weight:600">{{ tplSortLabel }}</span><i clas
 </div>
 <div style="{{ wzLockedStyle }}">
 <sc-if value="{{ wzLocked }}"><div style="display:flex;align-items:center;gap:6px;margin-bottom:10px;font-size:11px;color:#6b7280"><i class="ph ph-lock-simple" style="font-size:13px"></i> Non modifiable en édition</div></sc-if>
-<div>
-<div style="font-size:11.5px;font-weight:500;color:#8a91a8;margin-bottom:8px">Persona</div>
-<div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{ wzPers }}" as="c" hint-placeholder-count="6"><div onClick="{{ c.go }}" style="{{ c.style }}"><span style="{{ c.dotStyle }}"></span>{{ c.name }}</div></sc-for></div>
-</div>
-<div style="display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:24px">
+<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px">
+<div><div style="font-size:11.5px;font-weight:500;color:#8a91a8;margin-bottom:8px">Persona</div><div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{ wzPers }}" as="c" hint-placeholder-count="6"><div onClick="{{ c.go }}" style="{{ c.style }}"><span style="{{ c.dotStyle }}"></span>{{ c.name }}</div></sc-for></div></div>
 <div><div style="font-size:11.5px;font-weight:500;color:#8a91a8;margin-bottom:8px">Marché</div><div style="display:flex;gap:8px"><sc-for list="{{ wzMarkets }}" as="c" hint-placeholder-count="4"><div onClick="{{ c.go }}" style="{{ c.style }}">{{ c.label }}</div></sc-for></div></div>
+</div>
+<div style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:24px">
 <div><div style="font-size:11.5px;font-weight:500;color:#8a91a8;margin-bottom:8px">Plateforme</div><div style="display:flex;gap:8px"><sc-for list="{{ wzPlats }}" as="c" hint-placeholder-count="3"><div onClick="{{ c.go }}" style="{{ c.style }}"><i class="{{ c.icon }}" style="font-size:15px"></i>{{ c.label }}</div></sc-for></div></div>
 <div><div style="font-size:11.5px;font-weight:500;color:#8a91a8;margin-bottom:8px">Type de contenu</div><div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{ wzTypes }}" as="c" hint-placeholder-count="3"><div onClick="{{ c.go }}" style="{{ c.style }}">{{ c.label }}</div></sc-for></div></div>
 </div>
@@ -5349,7 +5348,7 @@ class Component extends DCLogic {
         wzPers: this.pers().map(p => ({ name: p.name, dotStyle: this.dot(p.color, 8), style: this.chip(w.persona === p.id, p.color), go: () => reset({ persona: p.id }) })),
         wzMarkets: ['FR', 'US', 'ES', 'UK'].map(m => ({ label: m, style: this.chip(w.market === m), go: () => this.wupd({ market: w.market === m ? null : m }) })),
         wzPlats: ['ig', 'th', 'x'].map(pl => ({ label: this.platLabel(pl), icon: this.platIcon(pl), style: this.chip(w.plat === pl), go: () => reset({ plat: pl, type: this.TYPES[pl].filter(x => x[0] !== 'story')[0][0] }) })),
-        wzTypes: this.TYPES[w.plat].filter(x => x[0] !== 'story').map(x => ({ label: x[1], style: this.chip(w.type === x[0]), go: () => reset({ type: x[0] }) })),
+        wzTypes: this.TYPES[w.plat].filter(x => x[0] !== 'story' && x[0] !== 'pfp').map(x => ({ label: x[1], style: this.chip(w.type === x[0]), go: () => reset({ type: x[0] }) })),
         wzAccHead: per ? nAcc + ' / ' + pool.length + ' comptes ' + this.platLabel(w.plat) + ' de ' + per.name + ' sélectionnés' : '',
         wzAll: () => { const a = {}; pool.forEach(x => { a[x.id] = true; }); this.wupd({ accs: a }); }, wzNone: () => this.wupd({ accs: {} }),
         wzAccRows: pool.map((a, i) => { const on = !!w.accs[a.id]; const sl = stL(a.status); return { on, cb: this.cb(on), username: a.username, ini: this.ini(a.username), avStyle: this.avStyle(per.color, 28, 8), stDot: this.dot(sl[1], 6), stLabel: sl[0], toggle: () => this.wupd({ accs: { ...w.accs, [a.id]: !on } }), rowStyle: { display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', cursor: 'pointer', borderTop: i ? '1px solid rgba(255,255,255,.05)' : 'none', background: on ? 'rgba(124,108,246,.05)' : 'transparent' } }; }),
