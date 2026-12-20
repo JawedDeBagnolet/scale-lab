@@ -422,7 +422,9 @@ class Component extends DCLogic {
       if (o.filterLabel === 'Campagne' && D && scId) {
         linkedItems = D.campaigns.filter(c => c.status !== 'done' && (c.scenarios || []).indexOf(scId) >= 0).map(c => ({ name: c.name, persona: pName(c.persona), color: pColor(c.persona), market: c.market || '', plat: c.plat || '' }));
       } else if (o.filterLabel === 'Planner story' && D && scId) {
-        const plans = this.state.plans || [];
+        // Load plans from cache or fetch
+        if (!this._plansCache && D.apiAsync) { this._plansCache = []; D.apiAsync('GET', '/posting/story-planners').then(r => { if (Array.isArray(r)) { this._plansCache = r.map(p => ({ id: p.id, name: p.name, persona: p.persona_id || null, market: p.market || null, scenarios: p.scenarios || [] })); this.setState({}); } }); }
+        const plans = this._plansCache || [];
         linkedItems = plans.filter(p => (p.scenarios || []).indexOf(scId) >= 0).map(p => ({ name: p.name, persona: pName(p.persona), color: pColor(p.persona), market: p.market || '', plat: '' }));
       }
       const linkedCount = linkedItems.length;
