@@ -168,6 +168,7 @@ class StoryPlannerBase(BaseModel):
     persona_id: UUID | None = None
     market: str | None = Field(default=None, max_length=10)
     status: str = Field(default="active", max_length=20)
+    scenarios: list | None = None
     rules: list[dict] = []
     highlight_collections: list = []
     highlight_config: dict = {}
@@ -182,6 +183,7 @@ class StoryPlannerUpdate(BaseModel):
     persona_id: UUID | None = None
     market: str | None = Field(default=None, max_length=10)
     status: str | None = Field(default=None, max_length=20)
+    scenarios: list | None = None
     rules: list[dict] | None = None
     highlight_collections: list | None = None
     highlight_config: dict | None = None

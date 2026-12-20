@@ -182,6 +182,7 @@ class StoryPlanner(Base):
     )
     market: Mapped[str | None] = mapped_column(String(10))  # FR, US, ES, UK, etc.
     status: Mapped[str] = mapped_column(String(20), default="active")  # active, paused
+    scenarios: Mapped[list | None] = mapped_column(JSONB, default=list)  # scenario IDs linked to this planner
     rules: Mapped[list[dict]] = mapped_column(JSONB, default=list)  # [{type, freqMode, n, moments, pool}]
     highlight_collections: Mapped[list] = mapped_column(JSONB, default=list)  # [collection_id, ...]
     highlight_config: Mapped[dict] = mapped_column(JSONB, default=dict)  # {coll_id: {mode, n}}
