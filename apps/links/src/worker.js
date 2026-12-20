@@ -30,6 +30,9 @@ export default {
       if (path === "/api/links" && method === "POST") return await upsertLink(request, env);
       if (path === "/api/links" && method === "DELETE") return await deleteLink(request, env);
 
+      // Auto-slug: create a slug for an account that points to an existing LP
+      if (path === "/api/links/auto-slug" && method === "POST") return await autoSlug(request, env);
+
       // Attribution
       if (path === "/api/links/assign" && method === "POST") return await assignLink(request, env);
       if (path === "/api/links/unassign" && method === "POST") return await unassignLink(request, env);
@@ -77,6 +80,21 @@ async function handleClick(host, path, request, env) {
   if (!linkData) return new Response("Not Found", { status: 404 });
 
   const link = JSON.parse(linkData);
+
+  // ── LP reference resolution: if this slug points to another LP, load it ──
+  if (link.lp_ref) {
+    const refKey = `link:${link.lp_ref}`;
+    const refData = await getKV(env, refKey);
+    if (refData) {
+      const ref = JSON.parse(refData);
+      // Merge: keep slug-specific fields (id, slug, domain, account_id, persona_id, platform)
+      // but inherit LP content from the referenced link
+      const keepFields = ["id", "slug", "domain", "account_id", "persona_id", "platform", "active", "conditions", "created_at", "lp_ref"];
+      for (const [k, v] of Object.entries(ref)) {
+        if (!keepFields.includes(k)) link[k] = v;
+      }
+    }
+  }
 
   // ── Gather visitor info ──
   const ua = request.headers.get("User-Agent") || "";
@@ -1413,6 +1431,8 @@ async function upsertLink(request, env) {
     // Conditions (country filters, etc.)
     conditions: body.conditions || {},
     created_at: body.created_at || new Date().toISOString(),
+    // LP reference (multi-slug: this slug serves another LP's content)
+    lp_ref: body.lp_ref || "",  // ID of the source link (e.g. "lp_abc123")
     // Theme
     lp_block_shape: body.lp_block_shape || "rounded",
     lp_bg_color: body.lp_bg_color || "",
@@ -1439,6 +1459,55 @@ async function upsertLink(request, env) {
   await addToIndex(env, "index:links", id);
 
   return json({ ok: true, link });
+}
+
+/**
+ * Auto-slug: create a lightweight slug for an account that references an existing LP.
+ * Body: { username, domain, lp_id, persona_id, platform, account_id }
+ * - slug = username (if taken, appends random digit 0-9)
+ * - lp_ref = lp_id (the source LP whose content this slug serves)
+ */
+async function autoSlug(request, env) {
+  const body = await request.json();
+  const username = (body.username || "").toLowerCase().replace(/[^a-z0-9._-]/g, "");
+  if (!username) return json({ ok: false, error: "username required" }, 400);
+  if (!body.lp_id) return json({ ok: false, error: "lp_id required" }, 400);
+
+  const domain = body.domain || "links.scalelab.win";
+  let slug = username;
+
+  // Check if slug is taken
+  let existing = await getKV(env, `link:${domain}:${slug}`);
+  if (existing) {
+    // Try appending random digit
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const digit = Math.floor(Math.random() * 10);
+      const candidate = username + digit;
+      const check = await getKV(env, `link:${domain}:${candidate}`);
+      if (!check) { slug = candidate; existing = null; break; }
+    }
+    if (existing) return json({ ok: false, error: "slug_taken", slug: username }, 409);
+  }
+
+  const id = genId("asl");
+  const link = {
+    id,
+    slug,
+    domain,
+    type: "lp",
+    lp_ref: body.lp_id,
+    account_id: body.account_id || "",
+    persona_id: body.persona_id || "",
+    platform: body.platform || "ig",
+    active: true,
+    created_at: new Date().toISOString(),
+  };
+
+  await setKV(env, `link:${domain}:${slug}`, JSON.stringify(link));
+  await setKV(env, `link:${id}`, JSON.stringify(link));
+  await addToIndex(env, "index:links", id);
+
+  return json({ ok: true, slug, id, domain, url: `https://${domain}/${slug}` });
 }
 
 async function deleteLink(request, env) {
