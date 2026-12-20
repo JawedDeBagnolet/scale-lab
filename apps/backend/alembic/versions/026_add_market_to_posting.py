@@ -1,14 +1,14 @@
 """Add market column to collections, story_collections, campagnes.
 
-Revision ID: 013
-Revises: 012
+Revision ID: 026
+Revises: 025
 """
 
 from alembic import op
 import sqlalchemy as sa
 
-revision = "013"
-down_revision = "012"
+revision = "026"
+down_revision = "025"
 branch_labels = None
 depends_on = None
 
