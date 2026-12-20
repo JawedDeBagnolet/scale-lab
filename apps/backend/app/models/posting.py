@@ -180,6 +180,7 @@ class StoryPlanner(Base):
     persona_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("personas.id", ondelete="SET NULL"), index=True
     )
+    market: Mapped[str | None] = mapped_column(String(10))  # FR, US, ES, UK, etc.
     status: Mapped[str] = mapped_column(String(20), default="active")  # active, paused
     rules: Mapped[list[dict]] = mapped_column(JSONB, default=list)  # [{type, freqMode, n, moments, pool}]
     highlight_collections: Mapped[list] = mapped_column(JSONB, default=list)  # [collection_id, ...]

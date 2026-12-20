@@ -166,6 +166,7 @@ class StoryTemplateOut(StoryTemplateBase):
 class StoryPlannerBase(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     persona_id: UUID | None = None
+    market: str | None = Field(default=None, max_length=10)
     status: str = Field(default="active", max_length=20)
     rules: list[dict] = []
     highlight_collections: list = []
@@ -179,6 +180,7 @@ class StoryPlannerCreate(StoryPlannerBase):
 class StoryPlannerUpdate(BaseModel):
     name: str | None = Field(default=None, max_length=200)
     persona_id: UUID | None = None
+    market: str | None = Field(default=None, max_length=10)
     status: str | None = Field(default=None, max_length=20)
     rules: list[dict] | None = None
     highlight_collections: list | None = None
