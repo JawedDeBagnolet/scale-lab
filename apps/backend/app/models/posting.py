@@ -49,6 +49,7 @@ class Collection(Base):
         UUID(as_uuid=True), ForeignKey("personas.id", ondelete="SET NULL")
     )
     plateforme: Mapped[str | None] = mapped_column(String(10))
+    market: Mapped[str | None] = mapped_column(String(10))  # FR, US, ES, UK, etc.
     post_type: Mapped[str | None] = mapped_column(String(20))  # post, story, reel
     captions: Mapped[list | None] = mapped_column(JSONB, default=list)
     media_ids: Mapped[list | None] = mapped_column(JSONB, default=list)
@@ -73,8 +74,6 @@ class Media(Base):
         UUID(as_uuid=True), ForeignKey("personas.id", ondelete="SET NULL")
     )
     media_type: Mapped[str] = mapped_column(String(10))  # image, video, audio
-    plateforme: Mapped[str | None] = mapped_column(String(10), default="ig")  # ig, th, x, links
-    content_type: Mapped[str | None] = mapped_column(String(20), nullable=True)  # lp_avatar, lp_bg, lp_tile, lp_audio, reel, car, story, etc.
     url: Mapped[str] = mapped_column(Text)
     thumbnail_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     duration: Mapped[int | None] = mapped_column(Integer)  # seconds for video/audio
@@ -155,6 +154,7 @@ class StoryCollection(Base):
     )
     name: Mapped[str] = mapped_column(String(200))
     kind: Mapped[str] = mapped_column(String(10))  # story, hl (highlight)
+    market: Mapped[str | None] = mapped_column(String(10))  # FR, US, ES, UK, etc.
     story_type: Mapped[str | None] = mapped_column(String(50))  # lifestyle, fitness, etc.
     template_ids: Mapped[list | None] = mapped_column(JSONB, default=list)  # UUIDs story_templates
     by_persona: Mapped[dict | None] = mapped_column(JSONB, default=dict)  # {persona_id: {tpls: [...]}}
@@ -230,6 +230,7 @@ class Campagne(Base):
         UUID(as_uuid=True), ForeignKey("personas.id", ondelete="SET NULL")
     )
     plateforme: Mapped[str | None] = mapped_column(String(10))
+    market: Mapped[str | None] = mapped_column(String(10))  # FR, US, ES, UK, etc.
     post_type: Mapped[str | None] = mapped_column(String(20))  # post, reel, story, carousel
     collection_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("collections.id", ondelete="SET NULL")

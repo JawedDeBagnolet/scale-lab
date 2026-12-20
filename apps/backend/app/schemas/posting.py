@@ -11,6 +11,7 @@ class CollectionBase(BaseModel):
     collection_type: str = Field(max_length=20)  # assembled, variable
     persona_id: UUID | None = None
     plateforme: str | None = Field(default=None, max_length=10)
+    market: str | None = Field(default=None, max_length=10)
     post_type: str | None = Field(default=None, max_length=20)
     captions: list | None = None
     media_ids: list | None = None
@@ -28,6 +29,7 @@ class CollectionUpdate(BaseModel):
     collection_type: str | None = Field(default=None, max_length=20)
     persona_id: UUID | None = None
     plateforme: str | None = Field(default=None, max_length=10)
+    market: str | None = Field(default=None, max_length=10)
     post_type: str | None = Field(default=None, max_length=20)
     captions: list | None = None
     media_ids: list | None = None
@@ -48,8 +50,6 @@ class CollectionOut(CollectionBase):
 class MediaBase(BaseModel):
     persona_id: UUID | None = None
     media_type: str = Field(max_length=10)  # image, video, audio
-    plateforme: str | None = Field(default="ig", max_length=10)  # ig, th, x, links
-    content_type: str | None = Field(default=None, max_length=20)  # lp_avatar, lp_bg, lp_tile, lp_audio, reel, car, story, etc.
     url: str
     thumbnail_url: str | None = None
     duration: int | None = None
@@ -65,8 +65,6 @@ class MediaCreate(MediaBase):
 class MediaUpdate(BaseModel):
     persona_id: UUID | None = None
     media_type: str | None = Field(default=None, max_length=10)
-    plateforme: str | None = Field(default=None, max_length=10)
-    content_type: str | None = Field(default=None, max_length=20)
     url: str | None = None
     thumbnail_url: str | None = None
     duration: int | None = None
@@ -238,6 +236,7 @@ class StoryCollectionBase(BaseModel):
     persona_id: UUID | None = None
     name: str = Field(min_length=1, max_length=200)
     kind: str = Field(max_length=10)  # story, hl
+    market: str | None = Field(default=None, max_length=10)
     story_type: str | None = Field(default=None, max_length=50)
     template_ids: list | None = None
     by_persona: dict | None = None
@@ -254,6 +253,7 @@ class StoryCollectionUpdate(BaseModel):
     persona_id: UUID | None = None
     name: str | None = Field(default=None, min_length=1, max_length=200)
     kind: str | None = Field(default=None, max_length=10)
+    market: str | None = Field(default=None, max_length=10)
     story_type: str | None = Field(default=None, max_length=50)
     template_ids: list | None = None
     by_persona: dict | None = None
@@ -276,6 +276,7 @@ class CampagneBase(BaseModel):
     icon: str | None = Field(default=None, max_length=50)
     persona_id: UUID | None = None
     plateforme: str | None = Field(default=None, max_length=10)
+    market: str | None = Field(default=None, max_length=10)
     post_type: str | None = Field(default=None, max_length=20)
     collection_id: UUID | None = None
     accounts: list | None = None
@@ -294,6 +295,7 @@ class CampagneUpdate(BaseModel):
     icon: str | None = Field(default=None, max_length=50)
     persona_id: UUID | None = None
     plateforme: str | None = Field(default=None, max_length=10)
+    market: str | None = Field(default=None, max_length=10)
     post_type: str | None = Field(default=None, max_length=20)
     collection_id: UUID | None = None
     accounts: list | None = None
