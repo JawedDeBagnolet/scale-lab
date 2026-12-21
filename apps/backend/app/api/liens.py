@@ -85,13 +85,13 @@ API_SECRET = os.getenv("API_SECRET", "")
 async def sync_link_to_worker(request: Request):
     body = await request.json()
     try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            resp = await client.post(
-                f"{WORKER_URL}/api/links",
-                json=body,
-                headers={"Authorization": f"Bearer {API_SECRET}"},
-            )
-            return resp.json()
+        resp = httpx.post(
+            f"{WORKER_URL}/api/links",
+            json=body,
+            headers={"Authorization": f"Bearer {API_SECRET}"},
+            timeout=10,
+        )
+        return resp.json()
     except Exception as e:
         raise HTTPException(502, f"Worker unreachable: {e}")
 
