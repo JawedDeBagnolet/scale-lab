@@ -25,6 +25,9 @@ export default {
       if (path === "/api/domains" && method === "POST") return await upsertDomain(request, env);
       if (path === "/api/domains" && method === "DELETE") return await deleteDomain(request, env);
 
+      // Cloudflare zones (available domains on account)
+      if (path === "/api/zones" && method === "GET") return await listCFZones(env);
+
       // Links
       if (path === "/api/links" && method === "GET") return await listLinks(url, env);
       if (path === "/api/links" && method === "POST") return await upsertLink(request, env);
@@ -1213,19 +1216,56 @@ async function upsertDomain(request, env) {
 
 async function deleteDomain(request, env) {
   const body = await request.json();
-  // Look up domain to get hostname for DNS cleanup
-  const domData = await getKV(env, `domain:${body.id}`);
-  if (domData && env.CF_API_TOKEN && env.CF_ACCOUNT_ID) {
-    try {
-      const dom = JSON.parse(domData);
-      await cleanupDomainDNS(dom.hostname, env);
-    } catch {}
+  let hostname = body.hostname || null;
+  // Look up domain to get hostname for DNS cleanup (by id or hostname)
+  if (body.id) {
+    const domData = await getKV(env, `domain:${body.id}`);
+    if (domData) {
+      try {
+        const dom = JSON.parse(domData);
+        hostname = hostname || dom.hostname;
+      } catch {}
+    }
+    await delKV(env, `domain:${body.id}`);
+    await removeFromIndex(env, "index:domains", body.id);
   }
-  await delKV(env, `domain:${body.id}`);
-  await removeFromIndex(env, "index:domains", body.id);
+  // Cleanup DNS records + Custom Domain on Cloudflare
+  if (hostname && env.CF_API_TOKEN && env.CF_ACCOUNT_ID) {
+    try { await cleanupDomainDNS(hostname, env); } catch {}
+  }
   return json({ ok: true });
 }
 
+
+// ═══════════════════════════════════════════════════════════════════════
+// LIST CLOUDFLARE ZONES (available domains on account)
+// ═══════════════════════════════════════════════════════════════════════
+
+async function listCFZones(env) {
+  if (!env.CF_API_TOKEN || !env.CF_ACCOUNT_ID) {
+    return json({ ok: false, error: "CF credentials not configured" }, 500);
+  }
+  try {
+    // Fetch all active zones (paginate up to 200)
+    let allZones = [];
+    let page = 1;
+    while (page <= 4) {
+      const res = await cfFetch(`/zones?account.id=${env.CF_ACCOUNT_ID}&status=active&per_page=50&page=${page}`, env);
+      if (!res.success || !res.result) break;
+      allZones = allZones.concat(res.result.map(z => ({
+        id: z.id,
+        name: z.name,
+        status: z.status,
+        nameservers: z.name_servers || [],
+      })));
+      if (!res.result_info || page >= res.result_info.total_pages) break;
+      page++;
+    }
+    return json({ ok: true, zones: allZones });
+  } catch (e) {
+    return json({ ok: false, error: e.message }, 500);
+  }
+}
 
 // ═══════════════════════════════════════════════════════════════════════
 // DNS AUTO-SETUP — Cloudflare API (Zone + CNAME + Worker Custom Domain)
