@@ -1,6 +1,8 @@
+import os
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
@@ -73,6 +75,27 @@ async def delete_domain(domain_id: UUID, db: AsyncSession = Depends(get_db)):
     await service.delete_domain(db, domain)
 
 
+# --- Worker sync proxy --------------------------------------------------------
+# Forward link data to the Cloudflare Worker so it can serve the link
+WORKER_URL = os.getenv("WORKER_URL", "https://scale-links.timothee-aubree3.workers.dev")
+API_SECRET = os.getenv("API_SECRET", "")
+
+
+@router.post("/worker/sync-link")
+async def sync_link_to_worker(request: Request):
+    body = await request.json()
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            resp = await client.post(
+                f"{WORKER_URL}/api/links",
+                json=body,
+                headers={"Authorization": f"Bearer {API_SECRET}"},
+            )
+            return resp.json()
+    except Exception as e:
+        raise HTTPException(502, f"Worker unreachable: {e}")
+
+
 # --- Links (par ID) -----------------------------------------------------------
 # APRÈS les routes /domains/* pour éviter que FastAPI
 # ne parse "domains" comme un UUID
@@ -135,64 +158,3 @@ async def record_click(
     if not link:
         raise HTTPException(404, "link not found")
     return await service.record_click(db, link_id, data)
-
-
-# --- Worker sync (LP, analytics, leads) ----------------------------------------
-
-from app.services import links_worker as worker
-
-
-@router.post("/worker/sync-link")
-async def worker_sync_link(data: dict):
-    """Push a link to the Scale Links Worker KV."""
-    return await worker.sync_link(**data)
-
-
-@router.post("/worker/sync-domain")
-async def worker_sync_domain(data: dict):
-    """Push a domain to the Worker (with auto DNS setup)."""
-    return await worker.sync_domain(**data)
-
-
-@router.delete("/worker/delete-domain")
-async def worker_delete_domain(data: dict):
-    """Delete a domain from the Worker."""
-    return await worker.delete_domain(data["domain_id"])
-
-
-@router.get("/worker/analytics")
-async def worker_analytics(
-    link_id: str = Query(""),
-    domain: str = Query(""),
-    days: int = Query(7),
-):
-    """Get analytics from the Worker."""
-    return await worker.get_analytics(link_id=link_id, domain=domain, days=days)
-
-
-@router.get("/worker/leads")
-async def worker_leads(
-    domain: str = Query(""),
-    status: str = Query(""),
-    limit: int = Query(50),
-):
-    """Get leads from the Worker CRM."""
-    return await worker.get_leads(domain=domain, status=status, limit=limit)
-
-
-@router.get("/worker/lead-stats")
-async def worker_lead_stats(days: int = Query(7)):
-    """Get lead statistics from the Worker."""
-    return await worker.get_lead_stats(days=days)
-
-
-@router.get("/worker/templates")
-async def worker_templates():
-    """List LP templates from the Worker."""
-    return await worker.list_templates()
-
-
-@router.post("/worker/sync-template")
-async def worker_sync_template(data: dict):
-    """Push a LP template to the Worker."""
-    return await worker.sync_template(**data)
