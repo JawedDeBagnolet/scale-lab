@@ -1387,16 +1387,21 @@ class Component extends DCLogic {
     var l = D.links.find(function(x) { return x.id === ev.link_id; });
     if (!l) return;
     var N = this.N; var idx = N - 1; // today
-    l.clicks[idx] = (l.clicks[idx] || 0) + 1;
-    if (ev.is_unique) l.uni[idx] = (l.uni[idx] || 0) + 1;
-    if (ev.is_bot) l.bots[idx] = (l.bots[idx] || 0) + 1;
-    if (ev.button_idx != null) l.cta[idx] = (l.cta[idx] || 0) + 1;
-    // Update dimension proportions incrementally
-    var t = l.clicks.reduce(function(a,b){return a+b;},0) || 1;
-    if (ev.country) { l.ctry[ev.country] = (l.ctry[ev.country] || 0) + 1/t; }
-    if (ev.device) { l.dev[ev.device] = (l.dev[ev.device] || 0) + 1/t; }
-    if (ev.browser) { l.brow[ev.browser] = (l.brow[ev.browser] || 0) + 1/t; }
-    if (ev.referrer) { l.ref[ev.referrer] = (l.ref[ev.referrer] || 0) + 1/t; }
+    var isCta = ev.button_idx != null;
+    if (isCta) {
+      // CTA click — only increment CTA counter, NOT page views
+      l.cta[idx] = (l.cta[idx] || 0) + 1;
+    } else {
+      // Page view — increment clicks + dimensions
+      l.clicks[idx] = (l.clicks[idx] || 0) + 1;
+      if (ev.is_unique) l.uni[idx] = (l.uni[idx] || 0) + 1;
+      if (ev.is_bot) l.bots[idx] = (l.bots[idx] || 0) + 1;
+      var t = l.clicks.reduce(function(a,b){return a+b;},0) || 1;
+      if (ev.country) { l.ctry[ev.country] = (l.ctry[ev.country] || 0) + 1/t; }
+      if (ev.device) { l.dev[ev.device] = (l.dev[ev.device] || 0) + 1/t; }
+      if (ev.browser) { l.brow[ev.browser] = (l.brow[ev.browser] || 0) + 1/t; }
+      if (ev.referrer) { l.ref[ev.referrer] = (l.ref[ev.referrer] || 0) + 1/t; }
+    }
     l._anLoaded = false; // allow full reload on next detail open
     this.bump();
   }
