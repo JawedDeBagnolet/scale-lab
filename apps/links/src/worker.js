@@ -849,9 +849,10 @@ function renderLP(template, link) {
   const rawBlocks = raw.blocks || [];
   const workerBlocks = link.blocks || [];
   const blocks = workerBlocks.map((b, idx) => {
+    try {
     const rb = rawBlocks[idx] || {};
     const destUrl = b.url || rb.url || link.destination || "#";
-    const destB64 = btoa(encodeURIComponent(destUrl));
+    const destB64 = btoa(unescape(encodeURIComponent(destUrl)));
     const escMode = b.escape || rb.escape || "none";
     const geoData = b.geo || rb.geo || [];
     const geoObj = Array.isArray(geoData) ? geoData.reduce((o, g) => { if (!g.hide && g.url) o[g.cc || g.code] = g.url; return o; }, {}) : (typeof geoData === "object" ? geoData : {});
@@ -878,6 +879,7 @@ function renderLP(template, link) {
       return `<a class="lp-blk lp-tile${lgCls}" style="grid-column:span ${span};background-image:url('${esc(imgUrl)}')" href="#" onclick="go(this);return false"${dataAttrs}><span class="t"><b>${esc(label)}</b>${sub ? "<small>" + esc(sub) + "</small>" : ""}</span></a>`;
     }
     return `<a class="lp-blk lp-btn${lgCls}" style="grid-column:span ${span}" href="#" onclick="go(this);return false"${dataAttrs}>${esc(label || "Lien")}</a>`;
+    } catch(e) { return `<!-- block ${idx} error: ${e.message} -->`; }
   }).join("\n");
 
   // ── Verified badge ──
