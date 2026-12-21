@@ -228,6 +228,50 @@ async def get_link_analytics(
     )
 
 
+async def get_all_links_stats(db: AsyncSession, days: int = 30) -> dict:
+    """Return per-link totals + daily clicks for all links with activity."""
+    cutoff = datetime.now(UTC) - timedelta(days=days)
+
+    # Totals per link
+    totals_q = (
+        select(
+            ClickEvent.link_id,
+            func.count().filter(ClickEvent.button_idx.is_(None)).label("clicks"),
+            func.count().filter(ClickEvent.is_unique.is_(True), ClickEvent.button_idx.is_(None)).label("unique"),
+            func.count().filter(ClickEvent.is_bot.is_(True), ClickEvent.button_idx.is_(None)).label("bots"),
+            func.count().filter(ClickEvent.button_idx.isnot(None)).label("cta"),
+        )
+        .where(ClickEvent.clicked_at >= cutoff)
+        .group_by(ClickEvent.link_id)
+    )
+    total_rows = (await db.execute(totals_q)).all()
+
+    # Daily per link
+    daily_q = (
+        select(
+            ClickEvent.link_id,
+            cast(ClickEvent.clicked_at, Date).label("day"),
+            func.count().filter(ClickEvent.button_idx.is_(None)).label("clicks"),
+            func.count().filter(ClickEvent.is_unique.is_(True), ClickEvent.button_idx.is_(None)).label("unique"),
+            func.count().filter(ClickEvent.button_idx.isnot(None)).label("cta"),
+        )
+        .where(ClickEvent.clicked_at >= cutoff)
+        .group_by(ClickEvent.link_id, text("2"))
+        .order_by(ClickEvent.link_id, text("2"))
+    )
+    daily_rows = (await db.execute(daily_q)).all()
+
+    # Build result dict: { link_id: { clicks, unique, bots, cta, by_day: [{day, clicks, unique, cta}] } }
+    result = {}
+    for r in total_rows:
+        result[r.link_id] = {"clicks": r.clicks, "unique": r.unique, "bots": r.bots, "cta": r.cta, "by_day": []}
+    for r in daily_rows:
+        if r.link_id in result:
+            result[r.link_id]["by_day"].append({"day": str(r.day), "clicks": r.clicks, "unique": r.unique, "cta": r.cta})
+
+    return result
+
+
 async def list_clicks(
     db: AsyncSession, link_id: UUID, limit: int = 100
 ) -> Sequence[ClickEvent]:

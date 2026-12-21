@@ -137,6 +137,15 @@ async def get_click_analytics(
     return await service.get_link_analytics(db, link_id, days)
 
 
+@router.get("/clicks/summary")
+async def get_all_clicks_summary(
+    days: int = Query(30, ge=1, le=365),
+    db: AsyncSession = Depends(get_db),
+):
+    """Per-link totals + daily breakdown for all links with clicks."""
+    return await service.get_all_links_stats(db, days)
+
+
 # --- Links (par ID) -----------------------------------------------------------
 # APRÈS les routes /domains/* pour éviter que FastAPI
 # ne parse "domains" comme un UUID
