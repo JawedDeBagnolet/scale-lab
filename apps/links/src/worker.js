@@ -938,7 +938,7 @@ ${borderCss}${btnCss}
 </style></head>
 <body><div class="bg"></div>${fadeVal > 0 ? '<div class="fade"></div>' : ""}${isLg && shape === "liquidglass" && bgUrl ? '<canvas id="lp-lg-canvas"></canvas>' : ""}
 <main class="col">
-<div class="av${lgCls}"><img src="${esc(avatarUrl)}" alt="${esc(name)}">${isOnline ? "<i></i>" : ""}</div>
+<div class="av${lgCls}"><img src="${esc(avatarUrl)}" alt="${esc(name)}"></div>
 <h1>${esc(name)} ${verifiedHTML}</h1>
 ${bioHTML ? `<div class="bio">${bioHTML}</div>` : ""}${locHTML}${chipsHTML}
 ${socialsHTML ? `<nav class="soc">${socialsHTML}</nav>` : ""}${audioHTML}
