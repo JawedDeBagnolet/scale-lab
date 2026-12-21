@@ -74,6 +74,8 @@ class Media(Base):
         UUID(as_uuid=True), ForeignKey("personas.id", ondelete="SET NULL")
     )
     media_type: Mapped[str] = mapped_column(String(10))  # image, video, audio
+    plateforme: Mapped[str | None] = mapped_column(String(10), default="ig")  # ig, th, x, links
+    content_type: Mapped[str | None] = mapped_column(String(20), nullable=True)  # lp_avatar, lp_bg, lp_tile, lp_audio, reel, car, story, etc.
     url: Mapped[str] = mapped_column(Text)
     thumbnail_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     duration: Mapped[int | None] = mapped_column(Integer)  # seconds for video/audio

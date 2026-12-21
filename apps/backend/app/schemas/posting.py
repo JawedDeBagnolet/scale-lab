@@ -50,6 +50,8 @@ class CollectionOut(CollectionBase):
 class MediaBase(BaseModel):
     persona_id: UUID | None = None
     media_type: str = Field(max_length=10)  # image, video, audio
+    plateforme: str | None = Field(default="ig", max_length=10)  # ig, th, x, links
+    content_type: str | None = Field(default=None, max_length=20)  # lp_avatar, lp_bg, lp_tile, lp_audio, reel, car, story
     url: str
     thumbnail_url: str | None = None
     duration: int | None = None
@@ -65,6 +67,8 @@ class MediaCreate(MediaBase):
 class MediaUpdate(BaseModel):
     persona_id: UUID | None = None
     media_type: str | None = Field(default=None, max_length=10)
+    plateforme: str | None = Field(default=None, max_length=10)
+    content_type: str | None = Field(default=None, max_length=20)
     url: str | None = None
     thumbnail_url: str | None = None
     duration: int | None = None
