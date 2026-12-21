@@ -848,32 +848,33 @@ function renderLP(template, link) {
   // ── Blocks ──
   const rawBlocks = raw.blocks || [];
   const workerBlocks = link.blocks || [];
-  const _dbg = `<!-- debug: workerBlocks=${workerBlocks.length} rawBlocks=${rawBlocks.length} type=${link.type} lp_ref=${link.lp_ref||''} _raw=${!!raw.blocks} -->`;
-  const blocks = workerBlocks.map((b, idx) => {
+  // Use rawBlocks as primary when available (has full data with images)
+  const primaryBlocks = rawBlocks.length > 0 ? rawBlocks : workerBlocks;
+  const blocks = primaryBlocks.map((rb, idx) => {
     try {
-    const rb = rawBlocks[idx] || {};
-    const destUrl = b.url || rb.url || link.destination || "#";
+    const b = workerBlocks[idx] || {};
+    const destUrl = rb.url || b.url || link.destination || "#";
     const destB64 = btoa(unescape(encodeURIComponent(destUrl)));
-    const escMode = b.escape || rb.escape || "none";
-    const geoData = b.geo || rb.geo || [];
+    const escMode = rb.escape || b.escape || "none";
+    const geoData = rb.geo || b.geo || [];
     const geoObj = Array.isArray(geoData) ? geoData.reduce((o, g) => { if (!g.hide && g.url) o[g.cc || g.code] = g.url; return o; }, {}) : (typeof geoData === "object" ? geoData : {});
-    const geoB64 = Object.keys(geoObj).length ? btoa(encodeURIComponent(JSON.stringify(geoObj))) : "";
-    const smartData = b.smart || rb.smart || {};
-    const smartB64 = smartData.on && smartData.url ? btoa(encodeURIComponent(smartData.url)) : "";
+    const geoB64 = Object.keys(geoObj).length ? btoa(unescape(encodeURIComponent(JSON.stringify(geoObj)))) : "";
+    const smartData = rb.smart || b.smart || {};
+    const smartB64 = smartData.on && smartData.url ? btoa(unescape(encodeURIComponent(smartData.url))) : "";
     const smartAfter = smartData.after || 3;
-    const isAdult = b.is_adult || rb.age || false;
+    const isAdult = rb.age || b.is_adult || false;
     const adultAttr = isAdult ? ' data-adult="1"' : "";
     const dataAttrs = ` data-d="${destB64}" data-esc="${escMode}" data-idx="${idx}"${adultAttr}` +
       (geoB64 ? ` data-geo="${geoB64}"` : "") +
       (smartB64 ? ` data-sm="${smartB64}" data-sma="${smartAfter}"` : "");
-    const label = b.t || rb.label || "";
-    const sub = b.s || rb.desc || "";
+    const label = rb.label || b.t || "";
+    const sub = rb.desc || b.s || "";
     const effect = rb.effect || (b.ty === "btn" ? "2" : b.ty === "half" ? "5" : "0");
     const rbImgs = rb.imgs || {};
     const imgUrl = (rbImgs.img && rbImgs.img.url) || (rbImgs.main && rbImgs.main.url) || b.img || "";
     const isHalf = (rb.grid === "1x1" || rb.grid === "1x2" || b.ty === "half");
     const span = isHalf ? 1 : 2;
-    if (effect === "2" || b.ty === "btn") {
+    if (effect === "2" && !imgUrl) {
       return `<a class="lp-blk lp-btn${lgCls}" style="grid-column:span ${span}" href="#" onclick="go(this);return false"${dataAttrs}>${esc(label || "Lien")}</a>`;
     }
     if (imgUrl) {
@@ -941,7 +942,7 @@ ${borderCss}${btnCss}
 <h1>${esc(name)} ${verifiedHTML}</h1>
 ${bioHTML ? `<div class="bio">${bioHTML}</div>` : ""}${locHTML}${chipsHTML}
 ${socialsHTML ? `<nav class="soc">${socialsHTML}</nav>` : ""}${audioHTML}
-${_dbg}<section class="blocks">${blocks}</section>
+<section class="blocks">${blocks}</section>
 </main>
 ${_renderDecoderJS(link)}${_renderTrackingPixels(link)}${isLg && shape === "liquidglass" && bgUrl ? _renderWebGLScript(link, bgUrl, blurPx) : ""}
 </body></html>`;
