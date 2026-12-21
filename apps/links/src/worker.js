@@ -1493,7 +1493,7 @@ async function handleButtonEvent(request, env) {
 
     // POST CTA click to backend PostgreSQL
     const ctaPayload = { link_id: linkId, button_idx: parseInt(blockIdx) || 0 };
-    fetch("https://vps.scalelab.win/liens/clicks/event", {
+    fetch("https://api.scalelab.win/liens/clicks/event", {
       method: "POST",
       headers: { "Content-Type": "application/json", "Authorization": `Bearer ${env.API_TOKEN}` },
       body: JSON.stringify(ctaPayload),
@@ -1577,7 +1577,7 @@ function storeClick(click, env, ctx) {
     button_idx: null,  // page view — CTA clicks use storeCta
   };
 
-  const promise = fetch("https://vps.scalelab.win/liens/clicks/event", {
+  const promise = fetch("https://api.scalelab.win/liens/clicks/event", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Authorization": `Bearer ${env.API_TOKEN}` },
     body: JSON.stringify(payload),
@@ -1590,7 +1590,7 @@ async function getAnalytics(url, env) {
   // Proxy to backend PostgreSQL — zero KV reads
   const link_id = url.searchParams.get("link_id") || "";
   const days = url.searchParams.get("days") || "30";
-  const backendUrl = `https://vps.scalelab.win/liens/clicks/analytics?link_id=${encodeURIComponent(link_id)}&days=${days}`;
+  const backendUrl = `https://api.scalelab.win/liens/clicks/analytics?link_id=${encodeURIComponent(link_id)}&days=${days}`;
   try {
     const resp = await fetch(backendUrl, { headers: { "Authorization": `Bearer ${env.API_TOKEN}` } });
     const data = await resp.json();
