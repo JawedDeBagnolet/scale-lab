@@ -1244,7 +1244,7 @@ class Component extends DCLogic {
     out.deadRows = dead.map(l => { const a = this.appAcc(l); return { url: this.url(l), user: a.handle, icon: this.PL[a.plat][1], why: this.deadOf(l), reassign: () => this.openDet(l), disable: () => { l.active = false; const SD = window.SCALE_DATA; if (SD && SD._live) SD.apiPatch('/liens/' + l.id, { active: false }); this.bump(); this.toast(this.url(l) + ' désactivé'); } }; });
   }
   toggleSel(id) { const s = this.state; const i = s.sel.indexOf(id); if (i >= 0) this.setState({ sel: s.sel.filter(x => x !== id) }); else this.setState({ sel: s.sel.concat([id]) }); }
-  delLink(id) { const D = this.data; const SD = window.SCALE_DATA; if (SD && SD._live) { SD.apiDelete('/liens/' + id); SD.apiPost('/liens/worker/sync-link', { link_id: id, active: false }); } D.links = D.links.filter(l => l.id !== id); this.bump({ del: null, sel: this.state.sel.filter(x => x !== id), det: this.state.det === id ? null : this.state.det }); this.toast('Lien supprimé'); }
+  delLink(id) { const D = this.data; const SD = window.SCALE_DATA; if (SD && SD._live) { SD.apiDelete('/liens/' + id); SD.apiPost('/liens/worker/sync-link', { id: id, active: false }); } D.links = D.links.filter(l => l.id !== id); this.bump({ del: null, sel: this.state.sel.filter(x => x !== id), det: this.state.det === id ? null : this.state.det }); this.toast('Lien supprimé'); }
   vCmpBar(out) {
     const s = this.state, D = this.data; const L = s.sel.map(id => D.links.find(l => l.id === id)).filter(Boolean); const n = L.length;
     out.cmpBar = n > 0 && !s.cmp && !s.ed && !s.lp; out.cmpMeta = n + ' lien' + (n > 1 ? 's' : '') + ' sélectionné' + (n > 1 ? 's' : '');
@@ -1453,11 +1453,11 @@ class Component extends DCLogic {
     const touched = E.dest || E.slug || E.title || !isNew; ed.errors = touched ? errs : [];
     ed.saveLabel = isNew ? 'Créer le lien' : 'Enregistrer'; ed.saveStyle = this.btn(!errs.length);
     ed.save = () => { if (errs.length) return;
-      if (orig) { if (isSl) Object.assign(orig, { dom: E.dom, type: E.type, lp: E.type === 'landing' ? E.lp : null, dest: E.type === 'direct' ? E.dest : '', plat: E.plat, slug: E.slug, acc: E.acc, persona: E.acc ? D.accById[E.acc].persona : (E.type === 'landing' && E.lp ? D.landings.find(x => x.id === E.lp).persona : orig.persona) }); else Object.assign(orig, { title: E.title.trim(), dest: E.dest }); const SD = window.SCALE_DATA; if (SD && SD._live && orig.id) { const domObj = D.domains.find(d => d.host === orig.dom); SD.apiPatch('/liens/' + orig.id, { slug: orig.slug, destination: orig.dest || '', plateforme: orig.plat, link_type: orig.type, domain_id: domObj ? domObj.id : null, compte_id: orig.acc || null, landing_page_id: orig.lp || null, active: orig.active !== false }); } SD.apiPost('/liens/worker/sync-link', { link_id: orig.id, slug: orig.slug, domain: orig.dom || 'links.scalelab.win', link_type: orig.type || 'direct', destination: orig.dest || '', active: orig.active !== false, platform: orig.plat || '', persona_id: orig.persona || '' }); this.bump({ ed: null }); this.toast('Lien mis à jour'); return; }
+      if (orig) { if (isSl) Object.assign(orig, { dom: E.dom, type: E.type, lp: E.type === 'landing' ? E.lp : null, dest: E.type === 'direct' ? E.dest : '', plat: E.plat, slug: E.slug, acc: E.acc, persona: E.acc ? D.accById[E.acc].persona : (E.type === 'landing' && E.lp ? D.landings.find(x => x.id === E.lp).persona : orig.persona) }); else Object.assign(orig, { title: E.title.trim(), dest: E.dest }); const SD = window.SCALE_DATA; if (SD && SD._live && orig.id) { const domObj = D.domains.find(d => d.host === orig.dom); SD.apiPatch('/liens/' + orig.id, { slug: orig.slug, destination: orig.dest || '', plateforme: orig.plat, link_type: orig.type, domain_id: domObj ? domObj.id : null, compte_id: orig.acc || null, landing_page_id: orig.lp || null, active: orig.active !== false }); } SD.apiPost('/liens/worker/sync-link', { id: orig.id, slug: orig.slug, domain: orig.dom || 'links.scalelab.win', type: orig.type || 'direct', destination: orig.dest || '', active: orig.active !== false, platform: orig.plat || '', persona_id: orig.persona || '' }); this.bump({ ed: null }); this.toast('Lien mis à jour'); return; }
       const Z = () => new Array(this.N).fill(0); const id = (isSl ? 'l' : 'g') + Date.now().toString(36);
       const per = isSl ? (E.acc ? D.accById[E.acc].persona : E.lp ? D.landings.find(x => x.id === E.lp).persona : E.persona) : null;
       const l = { id, src: E.src, dom, slug: E.slug || ('gms-' + id.slice(-5)), title: isSl ? '' : E.title.trim(), type: isSl ? E.type : 'direct', lp: isSl && E.type === 'landing' ? E.lp : null, dest: isSl && E.type === 'landing' ? '' : E.dest, plat: isSl ? E.plat : 'none', persona: per, acc: isSl ? E.acc : null, asg: null, ctaR: 0, clicks: Z(), uni: Z(), bots: Z(), cta: Z(), created: this.N - 1 };
-      const p = per && D.pById[per]; this._mkFinish(l, p ? p.market : 'FR'); const SD = window.SCALE_DATA; if (SD && SD._live) { const domObj = D.domains.find(d => d.host === l.dom); const domId = domObj ? domObj.id : null; const res = SD.apiPost('/liens', { slug: l.slug, destination: l.dest || '', plateforme: l.plat || 'ig', persona_id: l.persona || null, compte_id: l.acc || null, domain_id: domId, landing_page_id: l.lp || null, link_type: l.type || 'direct', active: true }); if (res && res.id) l.id = res.id; SD.apiPost('/liens/worker/sync-link', { link_id: l.id, slug: l.slug, domain: l.dom || 'links.scalelab.win', link_type: l.type || 'direct', destination: l.dest || '', display_name: '', active: true, platform: l.plat || '', persona_id: l.persona || '' }); } D.links.unshift(l); this.bump({ ed: null }); this.toast('Lien créé · ' + this.url(l)); };
+      const p = per && D.pById[per]; this._mkFinish(l, p ? p.market : 'FR'); const SD = window.SCALE_DATA; if (SD && SD._live) { const domObj = D.domains.find(d => d.host === l.dom); const domId = domObj ? domObj.id : null; const res = SD.apiPost('/liens', { slug: l.slug, destination: l.dest || '', plateforme: l.plat || 'ig', persona_id: l.persona || null, compte_id: l.acc || null, domain_id: domId, landing_page_id: l.lp || null, link_type: l.type || 'direct', active: true }); if (res && res.id) l.id = res.id; SD.apiPost('/liens/worker/sync-link', { id: l.id, slug: l.slug, domain: l.dom || 'links.scalelab.win', type: l.type || 'direct', destination: l.dest || '', display_name: '', active: true, platform: l.plat || '', persona_id: l.persona || '' }); } D.links.unshift(l); this.bump({ ed: null }); this.toast('Lien créé · ' + this.url(l)); };
     out.ed = ed;
   }
 
@@ -2055,10 +2055,10 @@ class Component extends DCLogic {
       var accent = persona ? persona.color : '#7c5cff';
       // Build the payload for the Worker sync
       var payload = {
-        link_id: o.id || 'lp_' + Date.now().toString(36),
+        id: o.id || 'lp_' + Date.now().toString(36),
         slug: o.slug || o.dname.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-'),
         domain: o.dom || 'links.scalelab.win',
-        link_type: 'lp',
+        type: 'lp',
         template_id: tplId,
         display_name: o.dname || '',
         bio: (o.bio || '').replace(/\*\*/g, '').replace(/__/g, '').replace(/==/g, ''),
@@ -2143,7 +2143,7 @@ class Component extends DCLogic {
       var SD = window.SCALE_DATA;
       // Save locally first, sync to worker is best-effort
       if (E.id) { var i = D.landings.findIndex(function(x) { return x.id === E.id; }); D.landings[i] = o; }
-      else { o.id = payload.link_id; D.landings.push(o); }
+      else { o.id = payload.id; D.landings.push(o); }
       self.bump({ lp: null, lpTried: false });
       // Sync to worker (non-blocking)
       try { if (SD && SD._live) SD.apiPost('/liens/worker/sync-link', payload); } catch(e) {}
