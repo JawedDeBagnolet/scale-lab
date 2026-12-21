@@ -1307,7 +1307,7 @@ class Component extends DCLogic {
     const byAcc = {}; L.forEach(l => { const a = this.appAcc(l); if (!a) return; (byAcc[a.id] = byAcc[a.id] || { a, L: [] }).L.push(l); });
     const fc = { minHeight: 40, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', fontSize: 12.5, color: '#c5c9d8', fontVariantNumeric: 'tabular-nums', borderBottom: '1px solid rgba(255,255,255,.04)' };
     // Sum profileVisits and bioClicks from real dailyStats per account over period
-    var ds = SD.dailyStats || []; var dStart = this.date(f), dEnd = this.date(t - 1);
+    var _SD = window.SCALE_DATA; var ds = (_SD && _SD.dailyStats) || []; var dStart = this.date(f), dEnd = this.date(t - 1);
     var accVis = {}, accBio = {};
     ds.forEach(function(d) { var dd = new Date(d.date); if (dd >= dStart && dd <= dEnd) { accVis[d.acc] = (accVis[d.acc] || 0) + (d.profileVisits || 0); accBio[d.acc] = (accBio[d.acc] || 0) + (d.bioClicks || 0); } });
     out.an.fnRows = Object.values(byAcc).map(g => { let c = 0, k = 0, lc = 0; g.L.forEach(l => { const x = this.st(l, f, t); c += x.c; if (l.type === 'landing') { k += x.k; lc += x.c; } }); const vis = accVis[g.a.id] || 0; const bio = accBio[g.a.id] || 0; const loss = bio ? (1 - c / bio) * 100 : 0; const p = D.pById[g.a.persona];
