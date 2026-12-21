@@ -74,29 +74,50 @@ class TrackedLinkOut(TrackedLinkBase):
 
 # --- ClickEvent ---------------------------------------------------------------
 
-class ClickEventBase(BaseModel):
-    country: str
-    city: str
-    device: str
-    browser: str
+class ClickEventCreate(BaseModel):
+    link_id: str
+    country: str | None = None
+    city: str | None = None
+    device: str | None = None
+    browser: str | None = None
     referrer: str | None = None
+    is_unique: bool = False
+    is_bot: bool = False
+    button_idx: int | None = None  # None = page view, 0+ = CTA button click
 
 
-class ClickEventCreate(ClickEventBase):
-    pass
-
-
-class ClickEventOut(ClickEventBase):
-    id: UUID
-    link_id: UUID
+class ClickEventOut(BaseModel):
+    id: int
+    link_id: str
     clicked_at: datetime
+    country: str | None = None
+    city: str | None = None
+    device: str | None = None
+    browser: str | None = None
+    referrer: str | None = None
+    is_unique: bool = False
+    is_bot: bool = False
+    button_idx: int | None = None
     model_config = {"from_attributes": True}
 
 
-# --- LinkStats ----------------------------------------------------------------
+class DayStats(BaseModel):
+    day: str
+    clicks: int
+    unique: int
+    bots: int
+    cta: int
 
-class LinkStats(BaseModel):
-    clicks_total: int
-    clicks_7d: int
-    clicks_today: int
-    unique_countries: int
+
+class LinkAnalytics(BaseModel):
+    total: int = 0
+    unique: int = 0
+    bots: int = 0
+    cta: int = 0
+    by_day: list[DayStats] = []
+    by_country: dict[str, int] = {}
+    by_device: dict[str, int] = {}
+    by_browser: dict[str, int] = {}
+    by_referrer: dict[str, int] = {}
+    by_city: dict[str, int] = {}
+    by_button: dict[str, int] = {}

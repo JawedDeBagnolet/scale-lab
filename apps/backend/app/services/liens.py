@@ -2,14 +2,15 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import case, cast, Date, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.lien import ClickEvent, Domain, TrackedLink
 from app.schemas.lien import (
     ClickEventCreate,
+    DayStats,
     DomainCreate,
-    LinkStats,
+    LinkAnalytics,
     TrackedLinkCreate,
 )
 
@@ -129,11 +130,100 @@ async def delete_domain(db: AsyncSession, domain: Domain) -> None:
 async def record_click(
     db: AsyncSession, link_id: UUID, data: ClickEventCreate
 ) -> ClickEvent:
-    click = ClickEvent(link_id=link_id, **data.model_dump())
+    click = ClickEvent(link_id=link_id, **data.model_dump(exclude={"link_id"}))
     db.add(click)
     await db.commit()
     await db.refresh(click)
     return click
+
+
+async def record_click_event(db: AsyncSession, data: ClickEventCreate) -> ClickEvent:
+    """Record a click event from the worker (string link_id, no FK check)."""
+    click = ClickEvent(**data.model_dump())
+    db.add(click)
+    await db.commit()
+    await db.refresh(click)
+    return click
+
+
+async def get_link_analytics(
+    db: AsyncSession, link_id: str, days: int = 30
+) -> LinkAnalytics:
+    """Aggregate click analytics for a link over N days."""
+    cutoff = datetime.now(UTC) - timedelta(days=days)
+    base = select(ClickEvent).where(
+        ClickEvent.link_id == link_id,
+        ClickEvent.clicked_at >= cutoff,
+    )
+
+    # Totals
+    totals_q = select(
+        func.count().label("total"),
+        func.count().filter(ClickEvent.is_unique.is_(True)).label("unique"),
+        func.count().filter(ClickEvent.is_bot.is_(True)).label("bots"),
+        func.count().filter(ClickEvent.button_idx.isnot(None)).label("cta"),
+    ).where(
+        ClickEvent.link_id == link_id,
+        ClickEvent.clicked_at >= cutoff,
+    )
+    row = (await db.execute(totals_q)).one()
+
+    # By day
+    day_q = (
+        select(
+            cast(ClickEvent.clicked_at, Date).label("day"),
+            func.count().label("clicks"),
+            func.count().filter(ClickEvent.is_unique.is_(True)).label("unique"),
+            func.count().filter(ClickEvent.is_bot.is_(True)).label("bots"),
+            func.count().filter(ClickEvent.button_idx.isnot(None)).label("cta"),
+        )
+        .where(ClickEvent.link_id == link_id, ClickEvent.clicked_at >= cutoff)
+        .group_by(text("1"))
+        .order_by(text("1"))
+    )
+    day_rows = (await db.execute(day_q)).all()
+    by_day = [
+        DayStats(day=str(r.day), clicks=r.clicks, unique=r.unique, bots=r.bots, cta=r.cta)
+        for r in day_rows
+    ]
+
+    # Dimension breakdowns
+    async def breakdown(col):
+        q = (
+            select(col, func.count().label("n"))
+            .where(ClickEvent.link_id == link_id, ClickEvent.clicked_at >= cutoff, col.isnot(None))
+            .group_by(col)
+            .order_by(func.count().desc())
+            .limit(50)
+        )
+        rows = (await db.execute(q)).all()
+        return {r[0]: r[1] for r in rows if r[0]}
+
+    by_country = await breakdown(ClickEvent.country)
+    by_device = await breakdown(ClickEvent.device)
+    by_browser = await breakdown(ClickEvent.browser)
+    by_referrer = await breakdown(ClickEvent.referrer)
+    by_city = await breakdown(ClickEvent.city)
+
+    # By button
+    btn_q = (
+        select(ClickEvent.button_idx, func.count().label("n"))
+        .where(
+            ClickEvent.link_id == link_id,
+            ClickEvent.clicked_at >= cutoff,
+            ClickEvent.button_idx.isnot(None),
+        )
+        .group_by(ClickEvent.button_idx)
+    )
+    btn_rows = (await db.execute(btn_q)).all()
+    by_button = {str(r.button_idx): r.n for r in btn_rows}
+
+    return LinkAnalytics(
+        total=row.total, unique=row.unique, bots=row.bots, cta=row.cta,
+        by_day=by_day, by_country=by_country, by_device=by_device,
+        by_browser=by_browser, by_referrer=by_referrer, by_city=by_city,
+        by_button=by_button,
+    )
 
 
 async def list_clicks(
@@ -141,7 +231,7 @@ async def list_clicks(
 ) -> Sequence[ClickEvent]:
     q = (
         select(ClickEvent)
-        .where(ClickEvent.link_id == link_id)
+        .where(ClickEvent.link_id == str(link_id))
         .order_by(ClickEvent.clicked_at.desc())
         .limit(limit)
     )

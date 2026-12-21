@@ -70,17 +70,16 @@ class TrackedLink(Base):
 class ClickEvent(Base):
     __tablename__ = "click_events"
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
-    )
-    link_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("tracked_links.id")
-    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    link_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
     clicked_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )
-    country: Mapped[str] = mapped_column(String(5))
-    city: Mapped[str] = mapped_column(String(100))
-    device: Mapped[str] = mapped_column(String(50))
-    browser: Mapped[str] = mapped_column(String(50))
-    referrer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    country: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    city: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    device: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    browser: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    referrer: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    is_unique: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_bot: Mapped[bool] = mapped_column(Boolean, default=False)
+    button_idx: Mapped[int | None] = mapped_column(Integer, nullable=True)

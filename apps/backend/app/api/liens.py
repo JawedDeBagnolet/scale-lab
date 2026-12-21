@@ -12,7 +12,7 @@ from app.schemas.lien import (
     DomainCreate,
     DomainOut,
     DomainUpdate,
-    LinkStats,
+    LinkAnalytics,
     TrackedLinkCreate,
     TrackedLinkOut,
     TrackedLinkUpdate,
@@ -97,6 +97,43 @@ async def sync_link_to_worker(request: Request):
         return resp.json()
     except Exception as e:
         raise HTTPException(502, f"Worker unreachable: {e}")
+
+
+# --- Click events (from worker) -----------------------------------------------
+
+
+@router.post("/clicks/event", status_code=201)
+async def receive_click_event(data: ClickEventCreate, db: AsyncSession = Depends(get_db)):
+    """Receives a click event from the worker via waitUntil."""
+    click = await service.record_click_event(db, data)
+    # Broadcast via WebSocket for real-time updates
+    try:
+        from app.ws import manager
+        await manager.broadcast({
+            "type": "click",
+            "link_id": data.link_id,
+            "country": data.country,
+            "city": data.city,
+            "device": data.device,
+            "browser": data.browser,
+            "referrer": data.referrer,
+            "is_unique": data.is_unique,
+            "is_bot": data.is_bot,
+            "button_idx": data.button_idx,
+        })
+    except Exception:
+        pass  # WS broadcast is best-effort
+    return {"ok": True, "id": click.id}
+
+
+@router.get("/clicks/analytics", response_model=LinkAnalytics)
+async def get_click_analytics(
+    link_id: str = Query(...),
+    days: int = Query(30, ge=1, le=365),
+    db: AsyncSession = Depends(get_db),
+):
+    """Aggregated analytics for a link over N days."""
+    return await service.get_link_analytics(db, link_id, days)
 
 
 # --- Links (par ID) -----------------------------------------------------------

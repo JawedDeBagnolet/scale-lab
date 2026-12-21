@@ -3,7 +3,7 @@
 // Separate Worker from Scale Lab gateway — own KV namespace, own custom domains
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const host = url.hostname;
     const path = url.pathname;
@@ -42,8 +42,7 @@ export default {
 
       // Analytics
       if (path === "/api/analytics" && method === "GET") return await getAnalytics(url, env);
-      if (path === "/api/analytics/clicks" && method === "GET") return await getClicks(url, env);
-      if (path === "/api/migrate-stats" && method === "POST") return await migrateStats(request, env);
+      // analytics/clicks and migrate-stats removed — data now in PostgreSQL
 
       // Templates
       if (path === "/api/templates" && method === "GET") return await listTemplates(env);
@@ -64,7 +63,7 @@ export default {
     if (path === "/e" && method === "POST") return await handleButtonEvent(request, env);
 
     // ── Public link: detect → route → track ──
-    return await handleClick(host, path, request, env);
+    return await handleClick(host, path, request, env, ctx);
   }
 };
 
@@ -73,7 +72,7 @@ export default {
 // CLICK HANDLER — the core routing logic
 // ═══════════════════════════════════════════════════════════════════════
 
-async function handleClick(host, path, request, env) {
+async function handleClick(host, path, request, env, ctx) {
   const url = new URL(request.url);
   const slug = path.replace(/^\//, "").split("?")[0];
   if (!slug) return new Response("Not Found", { status: 404 });
@@ -171,8 +170,8 @@ async function handleClick(host, path, request, env) {
     }
   }
 
-  // Store click (non-blocking)
-  await storeClick(click, env);
+  // Store click → POST to backend via waitUntil (non-blocking)
+  storeClick(click, env, ctx);
 
   // Create/update lead if not a bot
   if (botResult.score < 0.5) {
@@ -1492,17 +1491,13 @@ async function handleButtonEvent(request, env) {
 
     if (!linkId) return json({ ok: false }, 400);
 
-    const day = new Date().toISOString().split("T")[0];
-
-    // Update single stats object (1 read + 1 write)
-    const sKey = `stats:${linkId}`;
-    const sRaw = await getKV(env, sKey);
-    const s = sRaw ? JSON.parse(sRaw) : { total: 0, unique: 0, bots: 0, cta: 0, by_day: {}, by_country: {}, by_device: {}, by_browser: {}, by_referrer: {}, by_city: {}, by_button: {} };
-    s.cta++;
-    if (!s.by_day[day]) s.by_day[day] = { c: 0, u: 0, b: 0, k: 0 };
-    s.by_day[day].k++;
-    s.by_button[blockIdx] = (s.by_button[blockIdx] || 0) + 1;
-    await setKV(env, sKey, JSON.stringify(s));
+    // POST CTA click to backend PostgreSQL
+    const ctaPayload = { link_id: linkId, button_idx: parseInt(blockIdx) || 0 };
+    fetch("https://vps.scalelab.win/liens/clicks/event", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${env.API_TOKEN}` },
+      body: JSON.stringify(ctaPayload),
+    }).catch(() => {});
 
     // ── CAPI: send server-side event to Meta Conversions API ──
     // This bypasses ad blockers — same event ID as browser pixel, Meta deduplicates
@@ -1568,102 +1563,44 @@ async function sendPageViewCAPI(link, request) {
 }
 
 
-async function storeClick(click, env) {
-  const day = new Date(click.ts).toISOString().split("T")[0];
-  const lid = click.link_id;
+function storeClick(click, env, ctx) {
+  // Fire-and-forget POST to backend PostgreSQL via Cloudflare Tunnel
+  const payload = {
+    link_id: click.link_id,
+    country: (click.country && click.country !== "XX") ? click.country : null,
+    city: click.city || null,
+    device: click.device || null,
+    browser: click.browser || null,
+    referrer: click.referer_label || null,
+    is_unique: click.is_unique || false,
+    is_bot: click.bot_score > 0.7,
+    button_idx: null,  // page view — CTA clicks use storeCta
+  };
 
-  // ── Single-object analytics: 1 read + 1 write per click ──
-  const sKey = `stats:${lid}`;
-  const raw = await getKV(env, sKey);
-  const s = raw ? JSON.parse(raw) : { total: 0, unique: 0, bots: 0, cta: 0, by_day: {}, by_country: {}, by_device: {}, by_browser: {}, by_referrer: {}, by_city: {}, by_button: {} };
+  const promise = fetch("https://vps.scalelab.win/liens/clicks/event", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${env.API_TOKEN}` },
+    body: JSON.stringify(payload),
+  }).catch(() => {});
 
-  s.total++;
-  if (!s.by_day[day]) s.by_day[day] = { c: 0, u: 0, b: 0, k: 0 };
-  s.by_day[day].c++;
-
-  if (click.is_unique) { s.unique++; s.by_day[day].u++; }
-  if (click.bot_score > 0.7) { s.bots++; s.by_day[day].b++; }
-
-  // Dimensions
-  if (click.country && click.country !== "XX") s.by_country[click.country] = (s.by_country[click.country] || 0) + 1;
-  if (click.device) s.by_device[click.device] = (s.by_device[click.device] || 0) + 1;
-  if (click.browser) s.by_browser[click.browser] = (s.by_browser[click.browser] || 0) + 1;
-  if (click.referer_label) s.by_referrer[click.referer_label] = (s.by_referrer[click.referer_label] || 0) + 1;
-  if (click.city) s.by_city[click.city] = (s.by_city[click.city] || 0) + 1;
-
-  // Prune by_day older than 90 days
-  const cutoff = new Date(Date.now() - 90 * 86400000).toISOString().split("T")[0];
-  for (const d of Object.keys(s.by_day)) { if (d < cutoff) delete s.by_day[d]; }
-
-  await setKV(env, sKey, JSON.stringify(s));
-
-  // Domain daily counter (1 read + 1 write, separate key for domain-level stats)
-  const domKey = `domstats:${click.domain}:${day}`;
-  const domCur = parseInt(await getKV(env, domKey, "0"));
-  await setKV(env, domKey, String(domCur + 1));
+  if (ctx && ctx.waitUntil) ctx.waitUntil(promise);
 }
 
 async function getAnalytics(url, env) {
+  // Proxy to backend PostgreSQL — zero KV reads
   const link_id = url.searchParams.get("link_id") || "";
-  const domain = url.searchParams.get("domain") || "";
-  const days = Math.min(parseInt(url.searchParams.get("days") || "7"), 90);
-
-  if (link_id) {
-    // ── Single KV read for all analytics ──
-    const raw = await getKV(env, `stats:${link_id}`);
-    if (!raw) return json({ ok: true, analytics: { total: 0, unique: 0, bots: 0, cta: 0, cvr: 0, by_day: {}, by_button: {}, by_country: {}, by_device: {}, by_browser: {}, by_referrer: {}, by_city: {}, leads: 0 } });
-    const s = JSON.parse(raw);
-
-    // Filter by_day to requested range
-    const cutoff = new Date(Date.now() - days * 86400000).toISOString().split("T")[0];
-    const by_day = {};
-    let total = 0, unique = 0, bots = 0, cta = 0;
-    for (const [d, v] of Object.entries(s.by_day || {})) {
-      if (d >= cutoff) {
-        by_day[d] = { clicks: v.c, unique: v.u, bots: v.b, cta: v.k, cvr: v.c > 0 ? +(v.k / v.c * 100).toFixed(2) : 0 };
-        total += v.c; unique += v.u; bots += v.b; cta += v.k;
-      }
-    }
-
-    // Fill missing days with zeros
-    for (let i = 0; i < days; i++) {
-      const d = new Date(Date.now() - i * 86400000).toISOString().split("T")[0];
-      if (!by_day[d]) by_day[d] = { clicks: 0, unique: 0, bots: 0, cta: 0, cvr: 0 };
-    }
-
-    // Get button labels from link data
-    const by_button = s.by_button || {};
-    const linkData = await getKV(env, `link:${link_id}`);
-    const linkBlocks = linkData ? (JSON.parse(linkData).blocks || []) : [];
-    const by_button_out = {};
-    for (const [bi, clicks] of Object.entries(by_button)) {
-      by_button_out[bi] = { clicks, label: linkBlocks[bi] ? (linkBlocks[bi].t || "") : "", type: linkBlocks[bi] ? (linkBlocks[bi].ty || "") : "", cvr: total > 0 ? +(clicks / total * 100).toFixed(2) : 0 };
-    }
-
-    return json({ ok: true, analytics: {
-      total, unique, bots, cta, cvr: total > 0 ? +(cta / total * 100).toFixed(2) : 0,
-      by_day, by_button: by_button_out,
-      by_country: s.by_country || {}, by_device: s.by_device || {},
-      by_browser: s.by_browser || {}, by_referrer: s.by_referrer || {},
-      by_city: s.by_city || {}, leads: 0,
-    }});
-
-  } else if (domain) {
-    // Domain stats: read daily counters (parallel)
-    const dates = [];
-    for (let i = 0; i < days; i++) dates.push(new Date(Date.now() - i * 86400000).toISOString().split("T")[0]);
-    const results = await Promise.all(dates.map(d => getKV(env, `domstats:${domain}:${d}`, "0")));
-    const by_day = {}; let total = 0;
-    for (let i = 0; i < dates.length; i++) { const c = parseInt(results[i]) || 0; by_day[dates[i]] = { clicks: c }; total += c; }
-    return json({ ok: true, analytics: { total, unique: 0, bots: 0, cta: 0, cvr: 0, by_day, by_button: {}, by_country: {}, by_device: {}, by_browser: {}, by_referrer: {}, by_city: {}, leads: 0 } });
+  const days = url.searchParams.get("days") || "30";
+  const backendUrl = `https://vps.scalelab.win/liens/clicks/analytics?link_id=${encodeURIComponent(link_id)}&days=${days}`;
+  try {
+    const resp = await fetch(backendUrl, { headers: { "Authorization": `Bearer ${env.API_TOKEN}` } });
+    const data = await resp.json();
+    return json({ ok: true, analytics: data });
+  } catch (e) {
+    return json({ ok: false, error: "Backend unreachable" }, 502);
   }
-
-  return json({ ok: true, analytics: { total: 0, unique: 0, bots: 0, cta: 0, cvr: 0, by_day: {}, by_button: {}, by_country: {}, by_device: {}, by_browser: {}, by_referrer: {}, by_city: {}, leads: 0 } });
 }
 
-async function getClicks(url, env) {
-  return json({ ok: true, clicks: [], note: "detailed click log — coming soon" });
-}
+// getClicks removed — clicks now in PostgreSQL, queried via backend API
 
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -1983,61 +1920,4 @@ async function removeFromIndex(env, indexKey, id) {
 // Add a unique value to a JSON array stored in KV (dimension tracking)
 // addToDimKeys removed — dimensions now stored in single stats:{link_id} object
 
-/** One-shot migration: read old per-key stats into single stats:{link_id} object */
-async function migrateStats(request, env) {
-  const body = await request.json().catch(() => ({}));
-  const link_id = body.link_id;
-  if (!link_id) return json({ ok: false, error: "link_id required" }, 400);
-  const days = 90;
-  const s = { total: 0, unique: 0, bots: 0, cta: 0, by_day: {}, by_country: {}, by_device: {}, by_browser: {}, by_referrer: {}, by_city: {}, by_button: {} };
-
-  // Read old daily keys
-  for (let i = 0; i < days; i++) {
-    const d = new Date(Date.now() - i * 86400000).toISOString().split("T")[0];
-    const [c, u, b, k] = await Promise.all([
-      getKV(env, `count:${link_id}:${d}`, "0"),
-      getKV(env, `unique:${link_id}:${d}`, "0"),
-      getKV(env, `bots:${link_id}:${d}`, "0"),
-      getKV(env, `cta:${link_id}:${d}`, "0"),
-    ]);
-    const ci = parseInt(c), ui = parseInt(u), bi = parseInt(b), ki = parseInt(k);
-    if (ci || ui || bi || ki) {
-      s.by_day[d] = { c: ci, u: ui, b: bi, k: ki };
-      s.total += ci; s.unique += ui; s.bots += bi; s.cta += ki;
-    }
-  }
-
-  // Read old dimension keys
-  const dims = [
-    { prefix: "geo", listKey: `geo_keys:${link_id}`, out: "by_country" },
-    { prefix: "dev", listKey: `dev_keys:${link_id}`, out: "by_device" },
-    { prefix: "ref", listKey: `ref_keys:${link_id}`, out: "by_referrer" },
-    { prefix: "browser", listKey: `browser_keys:${link_id}`, out: "by_browser" },
-    { prefix: "city", listKey: `city_keys:${link_id}`, out: "by_city" },
-  ];
-  for (const dim of dims) {
-    const keysRaw = await getKV(env, dim.listKey, "[]");
-    let keys = []; try { keys = JSON.parse(keysRaw); } catch {}
-    for (const val of keys) {
-      let sum = 0;
-      for (let i = 0; i < days; i++) {
-        const d = new Date(Date.now() - i * 86400000).toISOString().split("T")[0];
-        sum += parseInt(await getKV(env, `${dim.prefix}:${link_id}:${val}:${d}`, "0"));
-      }
-      if (sum > 0) s[dim.out][val] = sum;
-    }
-  }
-
-  // Read old button keys
-  for (let bi = 0; bi < 10; bi++) {
-    let sum = 0;
-    for (let i = 0; i < days; i++) {
-      const d = new Date(Date.now() - i * 86400000).toISOString().split("T")[0];
-      sum += parseInt(await getKV(env, `btn:${link_id}:${bi}:${d}`, "0"));
-    }
-    if (sum > 0) s.by_button[bi] = sum;
-  }
-
-  await setKV(env, `stats:${link_id}`, JSON.stringify(s));
-  return json({ ok: true, stats: s });
-}
+// migrateStats removed — analytics now in PostgreSQL
