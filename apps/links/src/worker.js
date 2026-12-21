@@ -179,10 +179,10 @@ async function handleClick(host, path, request, env) {
 
   // Helper: serve LP with {city} geo-replacement
   const serveLP = async (renderFn) => {
+    let template = { html: "" };
     const tplKey = `template:${link.template_id}`;
     const tplData = await getKV(env, tplKey);
-    if (!tplData) return null;
-    const template = JSON.parse(tplData);
+    if (tplData) template = JSON.parse(tplData);
     let html = renderFn(template, link);
     // Replace {city} with visitor's real city from Cloudflare geo headers
     if (city) html = html.replace(/\{city\}/g, esc(city));
@@ -778,334 +778,208 @@ const BLOCK_ICONS = {
  * link.background_url: "..." (for desktop background)
  */
 function renderLP(template, link) {
-  const layout = link.lp_layout || "clair";
+  // ── Extract data from _raw (complete) or flat fields ──
+  const raw = link._raw || {};
   const accent = link.lp_accent || "#7c5cff";
   const name = link.display_name || "";
-  const avatarUrl = link.avatar_url || "";
-  const bgUrl = link.background_url || "";
-  const location = esc(link.lp_location || "").replace(/\{city\}/g, "{city}");
-  const tagline = esc(link.lp_tagline || link.bio || "");
-  const verified = link.lp_verified ? '<span class="vf">' + BLOCK_ICONS.check + '</span>' : "";
+  const avatarUrl = link.avatar_url || (raw.pp && raw.pp.url ? raw.pp.url : "");
+  const bgUrl = link.background_url || (raw.bg && raw.bg.url ? raw.bg.url : "");
+  const bio = link.bio || "";
+  const bioSize = link.lp_bio_size || raw.bioSize || 13;
+  const shape = link.lp_block_shape || raw.blockShape || "rounded";
+  const isLg = shape === "liquidglass" || shape === "soft";
+  const shBr = { rounded: 99, square: 0, soft: 12, liquidglass: 16, glass: 16 }[shape] || 16;
+  const bgColor = link.lp_bg_color || raw.bgColor || "#0b0d16";
+  const textColor = link.lp_text_color || raw.textColor || "#f2f3fa";
+  const btnColor = link.lp_btn_color || raw.btnColor || "";
+  const btnTextColor = link.lp_btn_text_color || raw.btnTextColor || "";
+  const blurVal = link.lp_blur || raw.blur || 0;
+  const blurPx = blurVal === true ? 8 : Math.round(blurVal * 0.2);
+  const fadeVal = link.lp_fade || raw.fade || 0;
+  const verified = link.lp_verified || raw.verified || false;
+  const verifiedColor = raw.verifiedColor || accent;
+  const isOnline = raw.online || false;
+  const respTime = raw.resp || "";
+  const locFallback = link.lp_location || raw.locFallback || "";
+  const locDisplay = raw.loc ? raw.loc.display : (locFallback ? 1 : 0);
+  const disableLogos = link.lp_disable_logos || raw.disableLogos || false;
+  const bdr = link.lp_block_border || raw.blockBorder || { on: false };
 
-  // Socials
+  // ── Fonts ──
+  const FONT_MAP = ["Inter:wght@400;500;600;700;800","Playfair+Display:wght@400;600;700","Source+Code+Pro:wght@400;500;600","Nunito:wght@400;600;700","Cormorant+Garamond:wght@400;600;700","Bebas+Neue"];
+  const FONT_FAM = ["'Inter',-apple-system,sans-serif","'Playfair Display',Georgia,serif","'Source Code Pro','Courier New',monospace","'Nunito','Trebuchet MS',sans-serif","'Cormorant Garamond','Palatino',serif","'Bebas Neue',Impact,sans-serif"];
+  const fontIdx = link.lp_font || 0;
+  let fontFamily = FONT_FAM[fontIdx] || FONT_FAM[0];
+  if (link.lp_font_family) fontFamily = "'" + link.lp_font_family + "'," + fontFamily;
+  let fontsUrl = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800";
+  if (fontIdx > 0) fontsUrl += "&family=" + (FONT_MAP[fontIdx] || FONT_MAP[0]);
+  if (link.lp_font_family) fontsUrl += "&family=" + encodeURIComponent(link.lp_font_family) + ":wght@400;500;600;700";
+  fontsUrl += "&display=swap";
+
+  // ── Socials ──
   const socs = link.lp_socials || {};
-  const socialsHTML = Object.keys(socs).filter((k) => socs[k] && SOC_ICONS[k])
-    .map((k) => '<a href="#" onclick="return false" aria-label="' + k + '">' + SOC_ICONS[k] + '</a>')
-    .join("");
+  let socialsArr = Object.keys(socs).filter(k => socs[k] && SOC_ICONS[k]);
+  if (raw.socials && Array.isArray(raw.socials)) socialsArr = raw.socials.map(s => s.platform).filter(k => SOC_ICONS[k]);
+  const lgCls = isLg ? " lp-lg" : "";
+  const socialsHTML = socialsArr.map(k => `<a class="soc-a${lgCls}" href="#" onclick="return false" aria-label="${k}">${SOC_ICONS[k]}</a>`).join("");
 
-  // Chips
-  const chips = (link.lp_chips || []).filter((c) => c.on && c.t);
-  const chipsHTML = chips.length ? '<div class="chips">' + chips.map((c) =>
-    '<span class="chip">' + (c.ic === "dot" ? '<i class="dot"></i>' : '<svg fill="currentColor" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm56,112H128a8,8,0,0,1-8-8V72a8,8,0,0,1,16,0v48h48a8,8,0,0,1,0,16Z"/></svg>') + esc(c.t) + '</span>'
+  // ── Chips ──
+  let chips = (link.lp_chips || []).filter(c => c.on && c.t);
+  if (!chips.length) {
+    if (isOnline) chips.push({ ic: "dot", t: "En ligne" });
+    if (respTime) chips.push({ ic: "clock", t: "Répond en " + respTime });
+  }
+  const clockSvg = '<svg fill="currentColor" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="12" height="12"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm56,112H128a8,8,0,0,1-8-8V72a8,8,0,0,1,16,0v48h48a8,8,0,0,1,0,16Z"/></svg>';
+  const chipsHTML = chips.length ? '<div class="chips">' + chips.map(c =>
+    `<span class="chip${lgCls}">${c.ic === "dot" ? '<i class="dot"></i>' : clockSvg}${esc(c.t)}</span>`
   ).join("") + '</div>' : "";
 
-  // Blocks — with per-button escape + protection + geo redirect + smart redirect
-  const blocks = (link.blocks || []).map((b, idx) => {
-    const destB64 = btoa(encodeURIComponent(b.url || link.destination || "#"));
-    const escMode = b.escape || "none";
-    // Geo redirects per-button: { "FR": "url1", "US": "url2" } — encoded as base64 JSON
-    const geoB64 = b.geo && Object.keys(b.geo).length ? btoa(encodeURIComponent(JSON.stringify(b.geo))) : "";
-    // Smart redirect: after N clicks → redirect to another URL
-    const smartB64 = b.smart && b.smart.url ? btoa(encodeURIComponent(b.smart.url)) : "";
-    const smartAfter = b.smart ? (b.smart.after || 3) : 0;
-    const adultAttr = b.is_adult ? ' data-adult="1"' : "";
+  // ── Location ──
+  let locHTML = "";
+  if (locDisplay > 0 || locFallback) {
+    const locText = (locFallback || "{city}").replace(/\{city\}/g, "{city}").replace(/\{region\}/g, "{region}").replace(/\{country\}/g, "{country}");
+    locHTML = `<div class="loc${lgCls}"><svg fill="currentColor" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="12" height="12"><path d="M128,16a88.1,88.1,0,0,0-88,88c0,75.3,80,132.17,83.41,134.55a8,8,0,0,0,9.18,0C136,236.17,216,179.3,216,104A88.1,88.1,0,0,0,128,16Zm0,56a32,32,0,1,1-32,32A32,32,0,0,1,128,72Z"/></svg>${esc(locText)}</div>`;
+  }
+
+  // ── Blocks ──
+  const rawBlocks = raw.blocks || [];
+  const workerBlocks = link.blocks || [];
+  const blocks = workerBlocks.map((b, idx) => {
+    const rb = rawBlocks[idx] || {};
+    const destUrl = b.url || rb.url || link.destination || "#";
+    const destB64 = btoa(encodeURIComponent(destUrl));
+    const escMode = b.escape || rb.escape || "none";
+    const geoData = b.geo || rb.geo || [];
+    const geoObj = Array.isArray(geoData) ? geoData.reduce((o, g) => { if (!g.hide && g.url) o[g.cc || g.code] = g.url; return o; }, {}) : (typeof geoData === "object" ? geoData : {});
+    const geoB64 = Object.keys(geoObj).length ? btoa(encodeURIComponent(JSON.stringify(geoObj))) : "";
+    const smartData = b.smart || rb.smart || {};
+    const smartB64 = smartData.on && smartData.url ? btoa(encodeURIComponent(smartData.url)) : "";
+    const smartAfter = smartData.after || 3;
+    const isAdult = b.is_adult || rb.age || false;
+    const adultAttr = isAdult ? ' data-adult="1"' : "";
     const dataAttrs = ` data-d="${destB64}" data-esc="${escMode}" data-idx="${idx}"${adultAttr}` +
       (geoB64 ? ` data-geo="${geoB64}"` : "") +
       (smartB64 ? ` data-sm="${smartB64}" data-sma="${smartAfter}"` : "");
-
-    if (b.ty === "btn") {
-      const icon = b.ic && BLOCK_ICONS[b.ic] ? BLOCK_ICONS[b.ic] : "";
-      return `<a class="lp-blk lp-btn${b.pri ? " pri" : ""}" href="#" onclick="go(this);return false"${dataAttrs}>${icon}${esc(b.t || "Lien")}</a>`;
+    const label = b.t || rb.label || "";
+    const sub = b.s || rb.desc || "";
+    const effect = rb.effect || (b.ty === "btn" ? "2" : b.ty === "half" ? "5" : "0");
+    const rbImgs = rb.imgs || {};
+    const imgUrl = (rbImgs.img && rbImgs.img.url) || b.img || "";
+    const isHalf = (rb.grid === "1x1" || rb.grid === "1x2" || b.ty === "half");
+    const span = isHalf ? 1 : 2;
+    if (effect === "2" || b.ty === "btn") {
+      return `<a class="lp-blk lp-btn${lgCls}" style="grid-column:span ${span}" href="#" onclick="go(this);return false"${dataAttrs}>${esc(label || "Lien")}</a>`;
     }
-    const imgStyle = b.img ? ` style="background-image:url('${esc(b.img)}')"` : "";
-    return `<a class="lp-blk lp-${b.ty || "tile"}" href="#" onclick="go(this);return false"${dataAttrs}${imgStyle}><span class="t"><b>${esc(b.t || "")}</b>${b.s ? "<small>" + esc(b.s) + "</small>" : ""}</span></a>`;
+    if (imgUrl) {
+      return `<a class="lp-blk lp-tile${lgCls}" style="grid-column:span ${span};background-image:url('${esc(imgUrl)}')" href="#" onclick="go(this);return false"${dataAttrs}><span class="t"><b>${esc(label)}</b>${sub ? "<small>" + esc(sub) + "</small>" : ""}</span></a>`;
+    }
+    return `<a class="lp-blk lp-btn${lgCls}" style="grid-column:span ${span}" href="#" onclick="go(this);return false"${dataAttrs}>${esc(label || "Lien")}</a>`;
   }).join("\n");
 
-  // Use the template HTML from KV (or from the layout system)
-  let html = template.html || "";
+  // ── Verified badge ──
+  const verifiedHTML = verified ? `<span class="vf" style="color:${esc(verifiedColor)}">${BLOCK_ICONS.check}</span>` : "";
 
-  // Replace all template variables
-  const vars = {
-    display_name: esc(name),
-    verified: verified,
-    location: location,
-    tagline: tagline,
-    avatar_url: avatarUrl,
-    background_url: bgUrl,
-    accent: accent,
-    socials: socialsHTML,
-    chips: chipsHTML,
-    blocks: blocks,
-    slug: link.slug || "",
-    domain: link.domain || "",
-    bio: esc(link.bio || ""),
-  };
-  for (const [k, v] of Object.entries(vars)) {
-    html = html.split("{{" + k + "}}").join(v);
-  }
+  // ── Bio ──
+  let bioHTML = esc(bio).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/__([^_]+)__/g, "<u>$1</u>");
 
-  // Replace @@FONTS@@ with Google Fonts (supports custom font selection)
-  const FONT_MAP = [
-    "Inter:wght@400;500;600;700;800",           // 0 - Manrope/Inter (default sans)
-    "Playfair+Display:wght@400;600;700",         // 1 - Serif elegant
-    "Source+Code+Pro:wght@400;500;600",          // 2 - Monospace
-    "Nunito:wght@400;600;700",                   // 3 - Rounded sans
-    "Cormorant+Garamond:wght@400;600;700",       // 4 - Classic serif
-    "Bebas+Neue",                                // 5 - Display/Impact
-  ];
-  const FONT_FAMILIES = [
-    "'Inter',-apple-system,sans-serif",
-    "'Playfair Display',Georgia,serif",
-    "'Source Code Pro','Courier New',monospace",
-    "'Nunito','Trebuchet MS',sans-serif",
-    "'Cormorant Garamond','Palatino',serif",
-    "'Bebas Neue',Impact,sans-serif",
-  ];
-  const fontIdx = link.lp_font || 0;
-  const fontImport = FONT_MAP[fontIdx] || FONT_MAP[0];
-  // Always load Inter (used by clair/verre) + Poppins (used by hero) + the custom font
-  let fontsUrl = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@500;600;700";
-  if (fontIdx > 0) fontsUrl += "&family=" + fontImport;
-  fontsUrl += "&display=swap";
-  html = html.replace("@@FONTS@@",
-    '<link rel="preconnect" href="https://fonts.googleapis.com">' +
-    '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
-    `<link href="${fontsUrl}" rel="stylesheet">` +
-    (fontIdx > 0 ? `<style>body,h1,.lp-btn,.lp-tile .t b,.lp-half .t b{font-family:${FONT_FAMILIES[fontIdx]}}</style>` : "")
-  );
-
-  // ── Custom theme colors injection ──
-  const bgColor = link._bg_color || link.lp_bg_color || "";
-  const textColor = link._text_color || link.lp_text_color || "";
-  const btnColor = link._btn_color || link.lp_btn_color || "";
-  const btnTextColor = link._btn_text_color || link.lp_btn_text_color || "";
-  let themeCss = "";
-  if (bgColor) themeCss += `body{background-color:${bgColor}!important}`;
-  if (textColor) themeCss += `body,h1,.bio,.chip,.audio-label{color:${textColor}!important}`;
-  if (btnColor) themeCss += `.lp-btn{background:${btnColor}!important}`;
-  if (btnTextColor) themeCss += `.lp-btn{color:${btnTextColor}!important}`;
-  if (themeCss) html = html.replace("</head>", `<style>${themeCss}</style></head>`);
-
-  // ── Per-button JS: handles escape deeplinks + destination decoding ──
-  // Escape modes per-button:
-  //   "none"    → open destination in current context (window.open)
-  //   "on_tap"  → when user taps, trigger deeplink escape then redirect
-  //   "on_load" → auto-escape on page load (first on_load block triggers immediately)
-  const decoderJS = `<script>
-(function(){
-  var ua = navigator.userAgent || "";
-  var isIG = /instagram/i.test(ua);
-  var isFB = /FBAN|FBAV/i.test(ua);
-  var isTH = /barcelona/i.test(ua);
-  var isMeta = isIG || isFB || isTH;
-  var isAndroid = /android/i.test(ua);
-  var isIOS = /iphone|ipad/i.test(ua);
-  var scheme = isTH ? "barcelona" : "instagram";
-
-  function escapeAndGo(dest) {
-    if (isMeta) {
-      window.location.href = scheme + "://extbrowser/?url=" + encodeURIComponent(dest);
-    } else if (isAndroid) {
-      var stripped = dest.replace(/^https?:\\/\\//, "");
-      window.location.href = "intent://" + stripped + "#Intent;scheme=https;package=com.android.chrome;end";
-    } else if (isIOS) {
-      window.location.href = "x-safari-" + dest;
-    } else {
-      window.open(dest, "_blank");
-    }
-  }
-
-  // Track button click via beacon (non-blocking, fires before redirect)
-  function trackBtn(idx) {
-    try {
-      var data = JSON.stringify({ l: "${link.id}", i: idx, h: location.hostname, s: "${link.slug}" });
-      if (navigator.sendBeacon) {
-        navigator.sendBeacon("/e", data);
-      } else {
-        var x = new XMLHttpRequest();
-        x.open("POST", "/e", true);
-        x.setRequestHeader("Content-Type", "application/json");
-        x.send(data);
-      }
-    } catch(e) {}
-  }
-
-  // Resolve destination: check geo redirect, then smart redirect, then default
-  function resolveDest(el) {
-    var d = decodeURIComponent(atob(el.dataset.d));
-    // Geo redirect: check visitor country (injected by Worker as data attribute on body)
-    var geo = el.dataset.geo;
-    if (geo) {
-      try {
-        var geoMap = JSON.parse(decodeURIComponent(atob(geo)));
-        var country = document.body.dataset.country || "";
-        if (country && geoMap[country]) d = geoMap[country];
-      } catch(e) {}
-    }
-    // Smart redirect: after N clicks by same visitor, redirect to different URL
-    var sm = el.dataset.sm;
-    if (sm) {
-      var sma = parseInt(el.dataset.sma) || 3;
-      var key = "sl_sm_" + el.dataset.idx;
-      var count = parseInt(localStorage.getItem(key) || "0") + 1;
-      try { localStorage.setItem(key, String(count)); } catch(e) {}
-      if (count >= sma) d = decodeURIComponent(atob(sm));
-    }
-    return d;
-  }
-
-  // Age gate popup — lightweight confirm for 18+ blocks
-  function showAgeGate(cb) {
-    if (document.getElementById("sl-age")) return;
-    var ov = document.createElement("div"); ov.id = "sl-age";
-    ov.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)";
-    var card = document.createElement("div");
-    card.style.cssText = "background:rgba(22,24,38,.95);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:28px 24px;max-width:320px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.5)";
-    card.innerHTML = '<div style="font-size:28px;margin-bottom:12px">🔞</div><div style="font-size:16px;font-weight:700;color:#f2f3fa;margin-bottom:6px">Contenu réservé aux adultes</div><div style="font-size:13px;color:rgba(255,255,255,.55);margin-bottom:20px;line-height:1.5">Ce lien est réservé aux personnes majeures.</div><button id="sl-age-yes" style="width:100%;padding:13px;border-radius:12px;border:none;font-size:14px;font-weight:600;color:#fff;background:linear-gradient(135deg,#8B5CF6,#6D28D9);cursor:pointer">J\'ai plus de 18 ans</button><button id="sl-age-no" style="width:100%;padding:11px;margin-top:8px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:transparent;font-size:13px;color:rgba(255,255,255,.5);cursor:pointer;font-family:inherit">Annuler</button>';
-    ov.appendChild(card); document.body.appendChild(ov);
-    document.getElementById("sl-age-yes").onclick = function() { ov.remove(); cb(); };
-    document.getElementById("sl-age-no").onclick = function() { ov.remove(); };
-    ov.onclick = function(e) { if (e.target === ov) ov.remove(); };
-  }
-
-  window.go = function(el) {
-    var d = resolveDest(el);
-    var mode = el.dataset.esc || "none";
-    var idx = el.dataset.idx || "0";
-    // 18+ age gate — ask before proceeding
-    if (el.dataset.adult === "1") {
-      showAgeGate(function() {
-        trackBtn(idx);
-        if (mode === "on_tap") { escapeAndGo(d); } else { window.open(d, "_blank"); }
-      });
-      return;
-    }
-    trackBtn(idx);
-    if (mode === "on_tap") {
-      escapeAndGo(d);
-    } else {
-      window.open(d, "_blank");
-    }
-  };
-
-  // Auto-escape on_load: find the first block with data-esc="on_load" and trigger immediately
-  var onLoads = document.querySelectorAll('[data-esc="on_load"]');
-  if (onLoads.length > 0) {
-    var d = decodeURIComponent(atob(onLoads[0].dataset.d));
-    trackBtn(onLoads[0].dataset.idx || "0");
-    setTimeout(function() { escapeAndGo(d); }, 300);
-  }
-})();
-</script>`;
-
-  // ── Tracking pixels injection (browser-side) ──
-  const tracking = link.lp_tracking || {};
-  let pixelsJS = "";
-  // Google Analytics 4
-  if (tracking.ga) {
-    pixelsJS += `<script async src="https://www.googletagmanager.com/gtag/js?id=${esc(tracking.ga)}"></script>` +
-      `<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${esc(tracking.ga)}');</script>`;
-  }
-  // Facebook Pixel
-  if (tracking.fb) {
-    pixelsJS += `<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${esc(tracking.fb)}');fbq('track','PageView');</script>`;
-  }
-  // TikTok Pixel
-  if (tracking.tt) {
-    pixelsJS += `<script>!function(w,d,t){w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie"];ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);ttq.instance=function(t){for(var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n]);return e};ttq.load=function(e,n){var i="https://analytics.tiktok.com/i18n/pixel/events.js";ttq._i=ttq._i||{};ttq._i[e]=[];ttq._i[e]._u=i;ttq._t=ttq._t||{};ttq._t[e]=+new Date;ttq._o=ttq._o||{};ttq._o[e]=n||{};var o=document.createElement("script");o.type="text/javascript";o.async=!0;o.src=i+"?sdkid="+e+"&lib="+t;var a=document.getElementsByTagName("script")[0];a.parentNode.insertBefore(o,a)};ttq.load('${esc(tracking.tt)}');ttq.page();}(window,document,'ttq');</script>`;
-  }
-  // Snapchat Pixel
-  if (tracking.sc) {
-    pixelsJS += `<script>(function(e,t,n){if(e.snaptr)return;var a=e.snaptr=function(){a.handleRequest?a.handleRequest.apply(a,arguments):a.queue.push(arguments)};a.queue=[];var s='script';var r=t.createElement(s);r.async=!0;r.src=n;var u=t.getElementsByTagName(s)[0];u.parentNode.insertBefore(r,u)})(window,document,'https://sc-static.net/scevent.min.js');snaptr('init','${esc(tracking.sc)}');snaptr('track','PAGE_VIEW');</script>`;
-  }
-  // X (Twitter) Pixel
-  if (tracking.x) {
-    pixelsJS += `<script>!function(e,t,n,s,u,a){e.twq||(s=e.twq=function(){s.exe?s.exe.apply(s,arguments):s.queue.push(arguments)},s.version='1.1',s.queue=[],u=t.createElement(n),u.async=!0,u.src='https://static.ads-twitter.com/uwt.js',a=t.getElementsByTagName(n)[0],a.parentNode.insertBefore(u,a))}(window,document,'script');twq('config','${esc(tracking.x)}');</script>`;
-  }
-  // Hotjar
-  if (tracking.hj) {
-    pixelsJS += `<script>(function(h,o,t,j,a,r){h.hj=h.hj||function(){(h.hj.q=h.hj.q||[]).push(arguments)};h._hjSettings={hjid:${esc(tracking.hj)},hjsv:6};a=o.getElementsByTagName('head')[0];r=o.createElement('script');r.async=1;r.src=t+h._hjSettings.hjid+j;a.appendChild(r)})(window,document,'https://static.hotjar.com/c/hotjar-','.js?sv=6');</script>`;
-  }
-
-  // ── Audio player (CTA button for voice messages) ──
+  // ── Audio ──
   let audioHTML = "";
   if (link.lp_audio && link.lp_audio.url) {
     const audioText = esc(link.lp_audio.text || "Écoute mon message");
-    audioHTML = `<div class="audio-cta" onclick="var a=document.getElementById('lp-audio');if(a.paused){a.play();this.classList.add('playing')}else{a.pause();this.classList.remove('playing')}">` +
-      `<span class="play-icon">▶</span><span class="audio-label">${audioText}</span></div>` +
-      `<audio id="lp-audio" src="${esc(link.lp_audio.url)}" preload="metadata"></audio>` +
-      `<style>.audio-cta{display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:99px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);cursor:pointer;width:max-content;margin:0 auto;backdrop-filter:blur(8px);transition:all .2s}.audio-cta:active{transform:scale(.97)}.audio-cta.playing .play-icon{content:'⏸'}.play-icon{font-size:14px}.audio-label{font-size:13px;font-weight:600}</style>`;
+    audioHTML = `<div class="audio-cta${lgCls}" onclick="var a=document.getElementById('lp-audio');if(a.paused){a.play();this.classList.add('playing')}else{a.pause();this.classList.remove('playing')}"><span class="play-icon">▶</span><span class="audio-label">${audioText}</span></div><audio id="lp-audio" src="${esc(link.lp_audio.url)}" preload="metadata"></audio>`;
   }
 
-  html = html.replace("</body>", pixelsJS + decoderJS + "</body>");
-
-  // Insert audio player before the blocks section if present
-  if (audioHTML) {
-    html = html.replace("</main>", audioHTML + "</main>");
+  // ── Extra CSS ──
+  let borderCss = "";
+  if (bdr && bdr.on) {
+    const bw = bdr.width || 1, bs = bdr.style || "solid", bc = bdr.color || "#ffffff";
+    borderCss = bdr.position === "inside"
+      ? `.lp-blk{border:none!important;box-shadow:inset 0 0 0 ${bw}px ${bc}!important}`
+      : `.lp-blk{border:${bw}px ${bs} ${bc}!important}`;
   }
+  let btnCss = "";
+  if (btnColor) btnCss += `.lp-btn:not(.lp-lg){background:${btnColor}!important}`;
+  if (btnTextColor) btnCss += `.lp-btn{color:${btnTextColor}!important}`;
 
-  // ── Liquid Glass / Soft glass injection ──
-  const shape = link._block_shape || link.lp_block_shape || "rounded";
-  const isLg = shape === "liquidglass" || shape === "soft";
-  if (isLg) {
-    // CSS for glass elements
-    const glassCss = `<style>
-.lp-lg{position:relative;isolation:isolate;overflow:hidden;transform:translateZ(0);background:rgba(255,255,255,.03)!important;-webkit-backdrop-filter:blur(1.5px) saturate(135%) brightness(1.08);backdrop-filter:blur(1.5px) saturate(135%) brightness(1.08);border:none!important;box-shadow:inset 0 .5px 0 rgba(255,255,255,.35),inset 0 -1px 2px rgba(0,0,0,.12),0 2px 8px rgba(0,0,0,.18),0 0.5px 0 rgba(255,255,255,.08),inset 0 0 0 .5px rgba(255,255,255,.12),0 8px 24px rgba(0,0,0,.15);text-shadow:0 1px 2px rgba(0,0,0,.3)}
-.lp-lg::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.25) 0%,rgba(255,255,255,.05) 40%,rgba(255,255,255,0) 60%,rgba(255,255,255,.08) 100%);pointer-events:none;z-index:1;opacity:.55}
-.lp-lg::after{content:'';position:absolute;inset:0;border-radius:inherit;border:1.5px solid transparent;background:linear-gradient(135deg,rgba(255,255,255,.4),rgba(255,255,255,.08) 50%,rgba(255,255,255,.15)) border-box;-webkit-mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none;z-index:2}
-#lp-lg-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:0;display:none}
-.lp-refr #lp-lg-canvas{display:block}
-.lp-refr .lp-lg{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important}
-.lp-refr .lp-lg::after{display:none}
-.lp-refr .lp-lg::before{opacity:.45}
-.lp-btn.lp-lg{border-radius:${shape === "liquidglass" ? "16px" : "12px"}!important}
-.lp-btn.lp-lg svg{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))}
-.soc a.lp-lg{width:40px;height:40px;border-radius:50%!important;display:flex;align-items:center;justify-content:center}
-.chip.lp-lg{border-radius:99px!important}
-.audio-cta.lp-lg{border:none!important}
-</style>`;
-    html = html.replace("</head>", glassCss + "</head>");
+  const _hr = hexToRgb(bgColor);
 
-    // Add lp-lg class to blocks, socials, chips, avatar ring, audio player
-    // Blocks: add lp-lg class to all .lp-btn, .lp-tile, .lp-half
-    html = html.replace(/class="lp-blk lp-btn/g, 'class="lp-blk lp-btn lp-lg');
-    html = html.replace(/class="lp-blk lp-tile/g, 'class="lp-blk lp-tile lp-lg');
-    html = html.replace(/class="lp-blk lp-half/g, 'class="lp-blk lp-half lp-lg');
-    // Socials: add lp-lg to social links
-    html = html.replace(/class="soc"/g, 'class="soc lp-lg-soc"');
-    html = html.replace(/<a href="#" onclick="return false" aria-label="/g, '<a class="lp-lg" href="#" onclick="return false" aria-label="');
-    // Chips
-    html = html.replace(/class="chip"/g, 'class="chip lp-lg"');
-    // Audio
-    html = html.replace(/class="audio-cta"/g, 'class="audio-cta lp-lg"');
-  }
+  // ── Full HTML ──
+  return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(name)}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="${fontsUrl}" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}a{color:inherit;text-decoration:none}
+body{font-family:${fontFamily};color:${textColor};background:${bgColor};-webkit-font-smoothing:antialiased;min-height:100vh;min-height:100dvh;overflow-x:hidden}
+.bg{position:fixed;inset:${blurPx > 0 ? -Math.max(12, blurPx) + "px" : "0"};background:${bgUrl ? "url('" + esc(bgUrl) + "') center/cover no-repeat" : bgColor};${blurPx > 0 ? "filter:blur(" + blurPx + "px);" : ""}z-index:0}
+${fadeVal > 0 ? `.fade{position:fixed;inset:0;z-index:0;pointer-events:none;background:linear-gradient(180deg,transparent 50%,rgba(${_hr},${(fadeVal/100).toFixed(2)}) 100%)}` : ""}
+.col{position:relative;z-index:1;max-width:420px;margin:0 auto;padding:32px 16px 24px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.av{position:relative;width:86px;height:86px}.av img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;border:3px solid rgba(255,255,255,.25)}.av i{position:absolute;right:2px;bottom:4px;width:16px;height:16px;border-radius:50%;background:#34d399;border:3px solid ${bgColor};box-shadow:0 0 8px rgba(52,211,153,.5)}
+h1{font-size:20px;font-weight:700;letter-spacing:-.02em;text-align:center;margin-top:10px}
+.vf{display:inline-flex;width:18px;height:18px;vertical-align:-2px;margin-left:3px}.vf svg{width:100%;height:100%}
+.bio{text-align:center;font-size:${bioSize}px;line-height:1.5;opacity:.92;margin-top:4px;white-space:pre-wrap}
+.loc{display:flex;align-items:center;gap:5px;font-size:11.5px;opacity:.85;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.1);margin-top:4px}
+.chips{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:8px}.chip{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px;border-radius:99px;font-size:11.5px;font-weight:600;background:rgba(255,255,255,.1)}.chip .dot{width:7px;height:7px;border-radius:50%;background:#34d399;box-shadow:0 0 8px rgba(52,211,153,.6)}.chip svg{flex-shrink:0}
+.soc{display:flex;justify-content:center;gap:${isLg ? "8" : "14"}px;margin-top:10px}.soc-a{display:flex;align-items:center;justify-content:center;${isLg ? "width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.03);" : "opacity:.9;"}}.soc-a svg{width:20px;height:20px}
+.blocks{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;margin-top:6px}
+.lp-blk{position:relative;display:block;overflow:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .15s;border-radius:${Math.min(shBr, 18)}px}.lp-blk:active{transform:scale(.97)}
+.lp-btn{grid-column:span 2;display:flex;align-items:center;justify-content:center;gap:9px;min-height:50px;padding:0 16px;font-size:15px;font-weight:600;${isLg ? "" : "background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);"}}
+.lp-tile{background-size:cover;background-position:center;aspect-ratio:16/9;grid-column:span 2}.lp-tile::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 35%,rgba(0,0,0,.65) 100%);border-radius:inherit}.lp-tile .t{position:absolute;left:12px;right:12px;bottom:12px;text-align:center;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.5)}.lp-tile .t b{display:block;font-size:15px;font-weight:700}.lp-tile .t small{display:block;margin-top:2px;font-size:12px;opacity:.85}
+.audio-cta{display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:99px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.15);cursor:pointer;width:max-content;margin:0 auto;transition:all .2s;font-size:13px;font-weight:600}.audio-cta:active{transform:scale(.97)}.play-icon{font-size:14px}
+.ft{text-align:center;font-size:11px;opacity:.35;margin-top:12px}
+${isLg ? `.lp-lg{position:relative;isolation:isolate;overflow:hidden;transform:translateZ(0);background:rgba(255,255,255,.03)!important;-webkit-backdrop-filter:blur(1.5px) saturate(135%) brightness(1.08);backdrop-filter:blur(1.5px) saturate(135%) brightness(1.08);border:none!important;box-shadow:inset 0 .5px 0 rgba(255,255,255,.35),inset 0 -1px 2px rgba(0,0,0,.12),0 2px 8px rgba(0,0,0,.18),0 .5px 0 rgba(255,255,255,.08),inset 0 0 0 .5px rgba(255,255,255,.12),0 8px 24px rgba(0,0,0,.15);text-shadow:0 1px 2px rgba(0,0,0,.3)}.lp-lg::before{content:'';position:absolute;inset:0;border-radius:inherit;background:linear-gradient(135deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.04) 40%,rgba(255,255,255,0) 60%,rgba(255,255,255,.06) 100%);pointer-events:none;z-index:1;opacity:.6}.lp-lg::after{content:'';position:absolute;inset:0;border-radius:inherit;border:1.5px solid transparent;background:linear-gradient(135deg,rgba(255,255,255,.4),rgba(255,255,255,.08) 50%,rgba(255,255,255,.15)) border-box;-webkit-mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none;z-index:2}.lp-btn.lp-lg svg{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))}#lp-lg-canvas{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:none;pointer-events:none}.lp-refr #lp-lg-canvas{display:block}.lp-refr .lp-lg{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important}.lp-refr .lp-lg::after{display:none}.lp-refr .lp-lg::before{opacity:.45}` : ""}
+${borderCss}${btnCss}
+</style></head>
+<body><div class="bg"></div>${fadeVal > 0 ? '<div class="fade"></div>' : ""}${isLg && shape === "liquidglass" && bgUrl ? '<canvas id="lp-lg-canvas"></canvas>' : ""}
+<main class="col">
+<div class="av${lgCls}"><img src="${esc(avatarUrl)}" alt="${esc(name)}">${isOnline ? "<i></i>" : ""}</div>
+<h1>${esc(name)} ${verifiedHTML}</h1>
+${bioHTML ? `<div class="bio">${bioHTML}</div>` : ""}${locHTML}${chipsHTML}
+${socialsHTML ? `<nav class="soc">${socialsHTML}</nav>` : ""}${audioHTML}
+<section class="blocks">${blocks}</section>
+<div class="ft">&copy; ${esc(name)}</div>
+</main>
+${_renderDecoderJS(link)}${_renderTrackingPixels(link)}${isLg && shape === "liquidglass" && bgUrl ? _renderWebGLScript(link, bgUrl, blurPx) : ""}
+</body></html>`;
+}
 
-  // ── WebGL Liquid Glass (only for 'liquidglass', not 'soft') ──
-  if (shape === "liquidglass" && bgUrl) {
-    // Insert canvas before blocks (inside main/viewport)
-    const canvasEl = '<canvas id="lp-lg-canvas"></canvas>';
-    // Insert after the viewport/main opening
-    if (html.includes('<main')) {
-      html = html.replace(/<main([^>]*)>/, '<main$1>' + canvasEl);
-    }
+function hexToRgb(hex) {
+  if (!hex || hex[0] !== "#") return "11,13,22";
+  const h = hex.length === 4 ? hex[1]+hex[1]+hex[2]+hex[2]+hex[3]+hex[3] : hex.slice(1);
+  const n = parseInt(h, 16);
+  return ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255);
+}
 
-    // Inject LiquidRefraction WebGL module + init script
-    const lgScript = `<script>
+function _renderDecoderJS(link) {
+  return `<script>
 (function(){
-var LR={create:function(c,vp,sel){var gl=c.getContext("webgl",{alpha:true,premultipliedAlpha:false});if(!gl)return null;
+var ua=navigator.userAgent||"";var isIG=/instagram/i.test(ua);var isFB=/FBAN|FBAV/i.test(ua);var isTH=/barcelona/i.test(ua);var isMeta=isIG||isFB||isTH;var isAndroid=/android/i.test(ua);var isIOS=/iphone|ipad/i.test(ua);var scheme=isTH?"barcelona":"instagram";
+function escapeAndGo(d){if(isMeta){location.href=scheme+"://extbrowser/?url="+encodeURIComponent(d)}else if(isAndroid){location.href="intent://"+d.replace(/^https?:\\/\\//,"")+"#Intent;scheme=https;package=com.android.chrome;end"}else if(isIOS){location.href="x-safari-"+d}else{window.open(d,"_blank")}}
+function trackBtn(i){try{var d=JSON.stringify({l:"${link.id}",i:i,h:location.hostname,s:"${link.slug}"});if(navigator.sendBeacon)navigator.sendBeacon("/e",d);else{var x=new XMLHttpRequest();x.open("POST","/e",true);x.setRequestHeader("Content-Type","application/json");x.send(d)}}catch(e){}}
+function resolveDest(el){var d=decodeURIComponent(atob(el.dataset.d));var geo=el.dataset.geo;if(geo){try{var m=JSON.parse(decodeURIComponent(atob(geo)));var c=document.body.dataset.country||"";if(c&&m[c])d=m[c]}catch(e){}}var sm=el.dataset.sm;if(sm){var sma=parseInt(el.dataset.sma)||3;var key="sl_sm_"+el.dataset.idx;var cnt=parseInt(localStorage.getItem(key)||"0")+1;try{localStorage.setItem(key,String(cnt))}catch(e){}if(cnt>=sma)d=decodeURIComponent(atob(sm))}return d}
+function showAgeGate(cb){if(document.getElementById("sl-age"))return;var ov=document.createElement("div");ov.id="sl-age";ov.style.cssText="position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)";var card=document.createElement("div");card.style.cssText="background:rgba(22,24,38,.95);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:28px 24px;max-width:320px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.5)";card.innerHTML='<div style="font-size:28px;margin-bottom:12px">\\ud83d\\udd1e</div><div style="font-size:16px;font-weight:700;color:#f2f3fa;margin-bottom:6px">Contenu r\\u00e9serv\\u00e9 aux adultes</div><div style="font-size:13px;color:rgba(255,255,255,.55);margin-bottom:20px;line-height:1.5">Ce lien est r\\u00e9serv\\u00e9 aux personnes majeures.</div><button id="sl-age-yes" style="width:100%;padding:13px;border-radius:12px;border:none;font-size:14px;font-weight:600;color:#fff;background:linear-gradient(135deg,#8B5CF6,#6D28D9);cursor:pointer">J\\u0027ai plus de 18 ans</button><button id="sl-age-no" style="width:100%;padding:11px;margin-top:8px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:transparent;font-size:13px;color:rgba(255,255,255,.5);cursor:pointer;font-family:inherit">Annuler</button>';ov.appendChild(card);document.body.appendChild(ov);document.getElementById("sl-age-yes").onclick=function(){ov.remove();cb()};document.getElementById("sl-age-no").onclick=function(){ov.remove()};ov.onclick=function(e){if(e.target===ov)ov.remove()}}
+window.go=function(el){var d=resolveDest(el);var mode=el.dataset.esc||"none";var idx=el.dataset.idx||"0";if(el.dataset.adult==="1"){showAgeGate(function(){trackBtn(idx);if(mode==="on_tap")escapeAndGo(d);else window.open(d,"_blank")});return}trackBtn(idx);if(mode==="on_tap")escapeAndGo(d);else window.open(d,"_blank")};
+var onLoads=document.querySelectorAll('[data-esc="on_load"]');if(onLoads.length>0){var d=decodeURIComponent(atob(onLoads[0].dataset.d));trackBtn(onLoads[0].dataset.idx||"0");setTimeout(function(){escapeAndGo(d)},300)}
+})();
+</script>`;
+}
+
+function _renderTrackingPixels(link) {
+  const t = link.lp_tracking || {};
+  let s = "";
+  if (t.ga) s += `<script async src="https://www.googletagmanager.com/gtag/js?id=${esc(t.ga)}"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','${esc(t.ga)}')</script>`;
+  if (t.fb) s += `<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${esc(t.fb)}');fbq('track','PageView')</script>`;
+  if (t.tt) s += `<script>!function(w,d,t){w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie"];ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);ttq.instance=function(t){for(var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n]);return e};ttq.load=function(e,n){var i="https://analytics.tiktok.com/i18n/pixel/events.js";ttq._i=ttq._i||{};ttq._i[e]=[];ttq._i[e]._u=i;ttq._t=ttq._t||{};ttq._t[e]=+new Date;ttq._o=ttq._o||{};ttq._o[e]=n||{};var o=document.createElement("script");o.type="text/javascript";o.async=!0;o.src=i+"?sdkid="+e+"&lib="+t;var a=document.getElementsByTagName("script")[0];a.parentNode.insertBefore(o,a)};ttq.load('${esc(t.tt)}');ttq.page()}(window,document,'ttq')</script>`;
+  if (t.sc) s += `<script>(function(e,t,n){if(e.snaptr)return;var a=e.snaptr=function(){a.handleRequest?a.handleRequest.apply(a,arguments):a.queue.push(arguments)};a.queue=[];var s='script';var r=t.createElement(s);r.async=!0;r.src=n;var u=t.getElementsByTagName(s)[0];u.parentNode.insertBefore(r,u)})(window,document,'https://sc-static.net/scevent.min.js');snaptr('init','${esc(t.sc)}');snaptr('track','PAGE_VIEW')</script>`;
+  if (t.x) s += `<script>!function(e,t,n,s,u,a){e.twq||(s=e.twq=function(){s.exe?s.exe.apply(s,arguments):s.queue.push(arguments)},s.version='1.1',s.queue=[],u=t.createElement(n),u.async=!0,u.src='https://static.ads-twitter.com/uwt.js',a=t.getElementsByTagName(n)[0],a.parentNode.insertBefore(u,a))}(window,document,'script');twq('config','${esc(t.x)}')</script>`;
+  if (t.hj) s += `<script>(function(h,o,t,j,a,r){h.hj=h.hj||function(){(h.hj.q=h.hj.q||[]).push(arguments)};h._hjSettings={hjid:${esc(t.hj)},hjsv:6};a=o.getElementsByTagName('head')[0];r=o.createElement('script');r.async=1;r.src=t+h._hjSettings.hjid+j;a.appendChild(r)})(window,document,'https://static.hotjar.com/c/hotjar-','.js?sv=6')</script>`;
+  return s;
+}
+
+function _renderWebGLScript(link, bgUrl, blurPx) {
+  return `<script>
+(function(){
+var LR={create:function(c,vp){var gl=c.getContext("webgl",{alpha:true,premultipliedAlpha:false});if(!gl)return null;
 var vs="attribute vec2 p;varying vec2 uv;void main(){uv=p*.5+.5;gl_Position=vec4(p,0,1);}";
-var fs="precision highp float;uniform sampler2D tex;uniform vec2 res;uniform float bez;varying vec2 uv;"+
-"float sdRoundBox(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))-r;}"+
-"void main(){vec2 px=uv*res;vec2 ctr=res*.5;float r=min(res.x,res.y)*.5;float bz=bez;"+
-"float d=sdRoundBox(px-ctr,vec2(r-bz),max(r-bz*2.,1.));float edge=smoothstep(0.,-bz,d);"+
-"if(edge<.001){gl_FragColor=vec4(0);return;}"+
-"vec2 n=vec2(sdRoundBox(px+vec2(1,0)-ctr,vec2(r-bz),max(r-bz*2.,1.))-d,sdRoundBox(px+vec2(0,1)-ctr,vec2(r-bz),max(r-bz*2.,1.))-d);"+
-"float ior=.92;vec2 refr=uv+n*ior*.015;float ca=.006;"+
-"float cr=texture2D(tex,refr+n*ca*.01).r;float cg=texture2D(tex,refr).g;float cb=texture2D(tex,refr-n*ca*.01).b;"+
-"vec3 col=vec3(cr,cg,cb);float dark=mix(1.,.7,smoothstep(-bz*.5,bz*.3,d));col*=dark;"+
-"float rim=smoothstep(0.,-bz*.8,d);col+=vec3(.12)*rim*edge;"+
-"float refl=pow(max(0.,1.-abs(d)/bz),3.)*.15;col+=vec3(refl);"+
-"gl_FragColor=vec4(col*edge,edge);}";
+var fs="precision highp float;uniform sampler2D tex;uniform vec2 res;uniform float bez;varying vec2 uv;"+"float sdRoundBox(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))-r;}"+"void main(){vec2 px=uv*res;vec2 ctr=res*.5;float r=min(res.x,res.y)*.5;float bz=bez;"+"float d=sdRoundBox(px-ctr,vec2(r-bz),max(r-bz*2.,1.));float edge=smoothstep(0.,-bz,d);"+"if(edge<.001){gl_FragColor=vec4(0);return;}"+"vec2 n=vec2(sdRoundBox(px+vec2(1,0)-ctr,vec2(r-bz),max(r-bz*2.,1.))-d,sdRoundBox(px+vec2(0,1)-ctr,vec2(r-bz),max(r-bz*2.,1.))-d);"+"float ior=.92;vec2 refr=uv+n*ior*.015;float ca=.006;"+"float cr=texture2D(tex,refr+n*ca*.01).r;float cg=texture2D(tex,refr).g;float cb=texture2D(tex,refr-n*ca*.01).b;"+"vec3 col=vec3(cr,cg,cb);float dark=mix(1.,.7,smoothstep(-bz*.5,bz*.3,d));col*=dark;"+"float rim=smoothstep(0.,-bz*.8,d);col+=vec3(.12)*rim*edge;"+"float refl=pow(max(0.,1.-abs(d)/bz),3.)*.15;col+=vec3(refl);"+"gl_FragColor=vec4(col*edge,edge);}";
 function sh(t,s){var x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);return x;}
 var pg=gl.createProgram();gl.attachShader(pg,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pg,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pg);gl.useProgram(pg);
 var buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
@@ -1116,12 +990,9 @@ draw:function(){var w=vp.clientWidth,h=vp.clientHeight;c.width=w;c.height=h;gl.v
 gl.uniform2f(gl.getUniformLocation(pg,"res"),w,h);gl.uniform1f(gl.getUniformLocation(pg,"bez"),o.bezel);
 gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);}};
 return o;}};
-var c=document.getElementById("lp-lg-canvas");if(!c)return;
-var vp=c.parentElement;if(!vp)return;
-var blur=${Math.round((link.lp_blur || 0) * 0.2)};
-if(blur>0)c.style.filter="blur("+blur+"px)";
-try{
-var ref=LR.create(c,vp,".lp-lg");if(!ref)return;ref.bezel=10;
+var c=document.getElementById("lp-lg-canvas");if(!c)return;var vp=c.parentElement;if(!vp)return;
+${blurPx > 0 ? `c.style.filter="blur(${blurPx}px)";` : ""}
+try{var ref=LR.create(c,vp);if(!ref)return;ref.bezel=10;
 var img=new Image();img.crossOrigin="anonymous";
 img.onload=function(){try{ref.setImage(img);ref.draw();vp.classList.add("lp-refr")}catch(e){}};
 img.src="${esc(bgUrl)}";
@@ -1129,39 +1000,25 @@ window.addEventListener("resize",function(){try{ref.draw()}catch(e){}});
 }catch(e){}
 })();
 </script>`;
-    html = html.replace("</body>", lgScript + "</body>");
-  }
-
-  return html;
 }
+
 
 /**
  * Render a SAFE version of the LP for bots.
- * - Removes all blocks marked is_adult: true
- * - Keeps non-adult blocks visible (social links, safe buttons)
- * - No destination URLs anywhere in the source
- * - Per-button protection: "redirect" → bot gets redirected to redirect_url
  */
 function renderSafeLP(template, link) {
-  // Filter out adult blocks for safe page
   const safeLink = Object.assign({}, link);
   safeLink.blocks = (link.blocks || []).filter((b) => !b.is_adult);
-  // Strip all URLs from safe blocks too (bots shouldn't see any destination)
   safeLink.blocks = safeLink.blocks.map((b) => Object.assign({}, b, { url: "#" }));
   safeLink.destination = "";
-
   let html = renderLP(template, safeLink);
-
-  // Remove the decoder script entirely — bots don't need it
   html = html.replace(/<script>[\s\S]*?<\/script>/g, "");
-
-  // Replace onclick handlers
   html = html.replace(/onclick="[^"]*"/g, "");
   html = html.replace(/data-d="[^"]*"/g, "");
   html = html.replace(/data-esc="[^"]*"/g, "");
-
   return html;
 }
+
 
 
 // ═══════════════════════════════════════════════════════════════════════
