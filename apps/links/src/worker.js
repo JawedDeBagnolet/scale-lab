@@ -810,12 +810,14 @@ function renderLP(template, link) {
   const FONT_FAM = ["'Manrope',system-ui,sans-serif","'Playfair Display',Georgia,serif","'Source Code Pro','Courier New',monospace","'Nunito','Trebuchet MS',sans-serif","'Cormorant Garamond','Palatino Linotype',serif","'Bebas Neue',Impact,sans-serif"];
   const fontIdx = link.lp_font || 0;
   let fontFamily = FONT_FAM[fontIdx] || FONT_FAM[0];
-  if (link.lp_font_family || raw.fontFamily) {
-    const customFont = link.lp_font_family || raw.fontFamily;
-    fontFamily = "'" + customFont + "'," + fontFamily;
+  const _cleanFont = (f) => (f || "").split(",")[0].replace(/'/g, "").replace(/"/g, "").trim();
+  const customFontRaw = link.lp_font_family || raw.fontFamily || "";
+  const customFontName = _cleanFont(customFontRaw);
+  if (customFontName && customFontName !== _cleanFont(FONT_FAM[fontIdx])) {
+    fontFamily = "'" + customFontName + "'," + fontFamily;
   }
   let fontsUrl = "https://fonts.googleapis.com/css2?family=" + (FONT_MAP[fontIdx] || FONT_MAP[0]);
-  if (link.lp_font_family || raw.fontFamily) fontsUrl += "&family=" + encodeURIComponent(link.lp_font_family || raw.fontFamily) + ":wght@400;500;600;700;800";
+  if (customFontName && customFontName !== _cleanFont(FONT_FAM[fontIdx])) fontsUrl += "&family=" + encodeURIComponent(customFontName) + ":wght@400;500;600;700;800";
   fontsUrl += "&display=swap";
 
   // ── Socials ──
