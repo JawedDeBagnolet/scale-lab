@@ -1448,14 +1448,14 @@ class Component extends DCLogic {
     const on = l.active !== false; dt.powerTitle = on ? 'Lien actif' : 'Lien désactivé'; dt.powerSub = on ? 'Compté dans la limite du domaine · ' + (l.src === 'sl' ? 'POST /v3/links/{id}/disable' : 'redirection en ligne') : 'Les visiteurs tombent sur une page indisponible'; dt.powerTrack = this.track(on); dt.powerIcon = { fontSize: 16, color: on ? '#86efac' : '#6b7289' }; dt.togglePower = () => { l.active = !on; const SD = window.SCALE_DATA; if (SD && SD._live) SD.apiPatch('/liens/' + l.id, { active: l.active }); this.bump(); this.toast(this.url(l) + (l.active ? ' activé' : ' désactivé')); };
     dt.hasAsg = !!a; dt.asgIcon = a ? a.icon : ''; dt.asgUser = a ? a.user : ''; dt.perDot = this.dotSt(a ? a.perColor : '#5b6175', 6); dt.asgSub = a ? (a.perName + ' · ' + this.PL[a.plat][0]) : '';
     dt.isSl = l.src === 'sl'; dt.isGms = l.src === 'sl'; dt.asgHint = l.src === 'sl' ? 'Persona et compte de l\'app' : 'Plateforme et @username';
-    dt.unassign = () => { if (l.src === 'sl') { l.acc = null; } else { l.asg = null; l.persona = this.gmsPersona(l); } this.bump({ asg: l.src === 'sl' ? { persona: l.persona, acc: null } : { plat: 'ig', user: '' } }); this.toast('Lien désassigné'); };
+    dt.unassign = () => { if (l.src === 'sl') { l.acc = null; const _SD = window.SCALE_DATA; if (_SD && _SD._live) _SD.apiPatch('/liens/' + l.id, { compte_id: null }); } else { l.asg = null; l.persona = this.gmsPersona(l); } this.bump({ asg: l.src === 'sl' ? { persona: l.persona, acc: null } : { plat: 'ig', user: '' } }); this.toast('Lien désassigné'); };
     let can = false;
     if (l.src === 'sl') {
       dt.perPick = D.personas.map(q => ({ name: q.first, dot: this.dotSt(q.color), style: this.chip(A.persona === q.id, q.color), go: () => this.setState({ asg: { persona: q.id, acc: null } }) }));
       const accs = A.persona ? D.accounts.filter(c => c.persona === A.persona && (l.plat === 'none' || c.plat === l.plat)) : []; dt.noAcc = !A.persona || !accs.length; if (A.persona && !accs.length) dt.noAcc = true;
       dt.accPick = accs.map(c => ({ name: c.handle, icon: this.PL[c.plat][1], style: this.chip(A.acc === c.id), go: () => this.setState({ asg: { persona: A.persona, acc: c.id } }) }));
       can = !!A.acc && A.acc !== l.acc;
-      dt.assign = () => { if (!can) return; l.acc = A.acc; l.persona = D.accById[A.acc].persona; this.bump(); this.toast('Lien assigné à @' + D.accById[A.acc].handle); };
+      dt.assign = () => { if (!can) return; l.acc = A.acc; l.persona = D.accById[A.acc].persona; const _SD = window.SCALE_DATA; if (_SD && _SD._live) _SD.apiPatch('/liens/' + l.id, { compte_id: A.acc, persona_id: l.persona }); this.bump(); this.toast('Lien assigné à @' + D.accById[A.acc].handle); };
     } else {
       dt.platPick = ['ig', 'x', 'th', 'sc', 'tt'].map(k => ({ name: this.PL[k][0], icon: this.PL[k][1], style: Object.assign(this.segStyle(A.plat === k), { width: 36, justifyContent: 'center', padding: 0 }), go: () => this.setState({ asg: Object.assign({}, A, { plat: k }) }) }));
       dt.userDraft = A.user || ''; dt.setUser = e => this.setState({ asg: Object.assign({}, A, { user: e.target.value.replace(/^@/, '').replace(/\s/g, '') }) });
