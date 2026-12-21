@@ -715,6 +715,8 @@ if ('serviceWorker' in navigator) {
       host: d.host,
       max: d.max_active_links || 500,
       alertAt: d.alert_threshold || 450,
+      dns_status: d.dns_status || null,
+      dns_error: d.dns_error || '',
       created: d.created_at,
       updated: d.updated_at
     };

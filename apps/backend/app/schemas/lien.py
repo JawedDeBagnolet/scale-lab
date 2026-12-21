@@ -20,10 +20,14 @@ class DomainUpdate(BaseModel):
     host: str | None = None
     max_active_links: int | None = None
     alert_threshold: int | None = None
+    dns_status: str | None = None
+    dns_error: str | None = None
 
 
 class DomainOut(DomainBase):
     id: UUID
+    dns_status: str | None = None
+    dns_error: str | None = None
     created_at: datetime
     updated_at: datetime
     model_config = {"from_attributes": True}

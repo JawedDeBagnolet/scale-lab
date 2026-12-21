@@ -1316,6 +1316,7 @@ async function setupDomainDNS(hostname, env) {
       zone_id: zoneId,
       service: "scale-links",
       environment: "production",
+      override_existing_origin: true,
     }),
   });
   if (!customDomain.success) {

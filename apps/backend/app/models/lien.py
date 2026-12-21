@@ -18,6 +18,8 @@ class Domain(Base):
     host: Mapped[str] = mapped_column(String(100), unique=True)
     max_active_links: Mapped[int] = mapped_column(Integer, default=500)
     alert_threshold: Mapped[int] = mapped_column(Integer, default=450)
+    dns_status: Mapped[str | None] = mapped_column(String(20), nullable=True)  # pending, configured, error
+    dns_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )
