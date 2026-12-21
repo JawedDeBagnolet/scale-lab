@@ -784,7 +784,7 @@ function renderLP(template, link) {
   const name = link.display_name || "";
   const avatarUrl = link.avatar_url || (raw.pp && raw.pp.url ? raw.pp.url : "");
   const bgUrl = link.background_url || (raw.bg && raw.bg.url ? raw.bg.url : "");
-  const bio = link.bio || "";
+  const bio = raw.bio || link.bio || "";
   const bioSize = link.lp_bio_size || raw.bioSize || 13;
   const shape = link.lp_block_shape || raw.blockShape || "rounded";
   const isLg = shape === "liquidglass" || shape === "soft";
@@ -806,14 +806,16 @@ function renderLP(template, link) {
   const bdr = link.lp_block_border || raw.blockBorder || { on: false };
 
   // ── Fonts ──
-  const FONT_MAP = ["Inter:wght@400;500;600;700;800","Playfair+Display:wght@400;600;700","Source+Code+Pro:wght@400;500;600","Nunito:wght@400;600;700","Cormorant+Garamond:wght@400;600;700","Bebas+Neue"];
-  const FONT_FAM = ["'Inter',-apple-system,sans-serif","'Playfair Display',Georgia,serif","'Source Code Pro','Courier New',monospace","'Nunito','Trebuchet MS',sans-serif","'Cormorant Garamond','Palatino',serif","'Bebas Neue',Impact,sans-serif"];
+  const FONT_MAP = ["Manrope:wght@400;500;600;700;800","Playfair+Display:wght@400;600;700","Source+Code+Pro:wght@400;500;600","Nunito:wght@400;600;700","Cormorant+Garamond:wght@400;600;700","Bebas+Neue"];
+  const FONT_FAM = ["'Manrope',system-ui,sans-serif","'Playfair Display',Georgia,serif","'Source Code Pro','Courier New',monospace","'Nunito','Trebuchet MS',sans-serif","'Cormorant Garamond','Palatino Linotype',serif","'Bebas Neue',Impact,sans-serif"];
   const fontIdx = link.lp_font || 0;
   let fontFamily = FONT_FAM[fontIdx] || FONT_FAM[0];
-  if (link.lp_font_family) fontFamily = "'" + link.lp_font_family + "'," + fontFamily;
-  let fontsUrl = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800";
-  if (fontIdx > 0) fontsUrl += "&family=" + (FONT_MAP[fontIdx] || FONT_MAP[0]);
-  if (link.lp_font_family) fontsUrl += "&family=" + encodeURIComponent(link.lp_font_family) + ":wght@400;500;600;700";
+  if (link.lp_font_family || raw.fontFamily) {
+    const customFont = link.lp_font_family || raw.fontFamily;
+    fontFamily = "'" + customFont + "'," + fontFamily;
+  }
+  let fontsUrl = "https://fonts.googleapis.com/css2?family=" + (FONT_MAP[fontIdx] || FONT_MAP[0]);
+  if (link.lp_font_family || raw.fontFamily) fontsUrl += "&family=" + encodeURIComponent(link.lp_font_family || raw.fontFamily) + ":wght@400;500;600;700;800";
   fontsUrl += "&display=swap";
 
   // ── Socials ──
