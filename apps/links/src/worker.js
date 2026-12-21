@@ -1264,23 +1264,27 @@ async function setupDomainDNS(hostname, env) {
   }
   const zoneId = zones.result[0].id;
 
-  // Step 2: Check if DNS record already exists
-  const existing = await cfFetch(`/zones/${zoneId}/dns_records?type=CNAME&name=${hostname}`, env);
+  // Step 2: Check if DNS record already exists (any type, not just CNAME — Workers-managed records have a different type)
+  const existing = await cfFetch(`/zones/${zoneId}/dns_records?name=${hostname}`, env);
   let dnsRecordId = null;
 
   if (existing.success && existing.result && existing.result.length > 0) {
-    // Update existing record
+    // A record already exists for this hostname — use it as-is or update it
     dnsRecordId = existing.result[0].id;
-    await cfFetch(`/zones/${zoneId}/dns_records/${dnsRecordId}`, env, {
-      method: "PATCH",
-      body: JSON.stringify({
-        type: "CNAME",
-        name: hostname,
-        content: `scale-links.timothee-aubree3.workers.dev`,
-        proxied: true,
-        ttl: 1,  // Auto TTL when proxied
-      }),
-    });
+    // Only update if it's a standard CNAME (Workers-managed records can't be PATCHed normally)
+    if (existing.result[0].type === "CNAME") {
+      await cfFetch(`/zones/${zoneId}/dns_records/${dnsRecordId}`, env, {
+        method: "PATCH",
+        body: JSON.stringify({
+          type: "CNAME",
+          name: hostname,
+          content: `scale-links.timothee-aubree3.workers.dev`,
+          proxied: true,
+          ttl: 1,
+        }),
+      });
+    }
+    // If Workers-managed, skip — the Custom Domain step will handle routing
   } else {
     // Create new CNAME record pointing to the Worker subdomain
     const created = await cfFetch(`/zones/${zoneId}/dns_records`, env, {
@@ -1294,9 +1298,14 @@ async function setupDomainDNS(hostname, env) {
       }),
     });
     if (!created.success) {
-      return { ok: false, error: `DNS record creation failed: ${JSON.stringify(created.errors)}` };
+      // Error 81062 = Workers-managed record already exists → that's fine, skip
+      const errCode = (created.errors || []).map(e => e.code);
+      if (!errCode.includes(81062)) {
+        return { ok: false, error: `DNS record creation failed: ${JSON.stringify(created.errors)}` };
+      }
+    } else {
+      dnsRecordId = created.result.id;
     }
-    dnsRecordId = created.result.id;
   }
 
   // Step 3: Add Worker Custom Domain (routes traffic from this hostname to scale-links Worker)
