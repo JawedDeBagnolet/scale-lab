@@ -83,14 +83,17 @@ API_SECRET = os.getenv("API_SECRET", "")
 
 @router.post("/worker/sync-link")
 async def sync_link_to_worker(request: Request):
+    import asyncio
     body = await request.json()
-    try:
-        resp = httpx.post(
+    def _call():
+        return httpx.post(
             f"{WORKER_URL}/api/links",
             json=body,
             headers={"Authorization": f"Bearer {API_SECRET}"},
             timeout=10,
         )
+    try:
+        resp = await asyncio.to_thread(_call)
         return resp.json()
     except Exception as e:
         raise HTTPException(502, f"Worker unreachable: {e}")
