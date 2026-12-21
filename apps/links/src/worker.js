@@ -836,7 +836,7 @@ function renderLP(template, link) {
 
   // ── Location ──
   let locHTML = "";
-  if (locDisplay > 0 || locFallback) {
+  if (locDisplay > 0) {
     const locText = (locFallback || "{city}").replace(/\{city\}/g, "{city}").replace(/\{region\}/g, "{region}").replace(/\{country\}/g, "{country}");
     locHTML = `<div class="loc${lgCls}"><svg fill="currentColor" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="12" height="12"><path d="M128,16a88.1,88.1,0,0,0-88,88c0,75.3,80,132.17,83.41,134.55a8,8,0,0,0,9.18,0C136,236.17,216,179.3,216,104A88.1,88.1,0,0,0,128,16Zm0,56a32,32,0,1,1-32,32A32,32,0,0,1,128,72Z"/></svg>${esc(locText)}</div>`;
   }
@@ -864,7 +864,7 @@ function renderLP(template, link) {
     const sub = b.s || rb.desc || "";
     const effect = rb.effect || (b.ty === "btn" ? "2" : b.ty === "half" ? "5" : "0");
     const rbImgs = rb.imgs || {};
-    const imgUrl = (rbImgs.img && rbImgs.img.url) || b.img || "";
+    const imgUrl = (rbImgs.img && rbImgs.img.url) || (rbImgs.main && rbImgs.main.url) || b.img || "";
     const isHalf = (rb.grid === "1x1" || rb.grid === "1x2" || b.ty === "half");
     const span = isHalf ? 1 : 2;
     if (effect === "2" || b.ty === "btn") {
@@ -880,7 +880,8 @@ function renderLP(template, link) {
   const verifiedHTML = verified ? `<span class="vf" style="color:${esc(verifiedColor)}">${BLOCK_ICONS.check}</span>` : "";
 
   // ── Bio ──
-  let bioHTML = esc(bio).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/__([^_]+)__/g, "<u>$1</u>");
+  let bioHTML = bio.replace(/\*\*([^*]+)\*\*/g, "⟨b⟩$1⟨/b⟩").replace(/__([^_]+)__/g, "⟨u⟩$1⟨/u⟩").replace(/==(.*?)==/g, "⟨s⟩$1⟨/s⟩");
+  bioHTML = esc(bioHTML).replace(/⟨b⟩/g, "<b>").replace(/⟨\/b⟩/g, "</b>").replace(/⟨u⟩/g, "<u>").replace(/⟨\/u⟩/g, "</u>").replace(/⟨s⟩/g, "<s>").replace(/⟨\/s⟩/g, "</s>");
 
   // ── Audio ──
   let audioHTML = "";
@@ -912,7 +913,7 @@ body{font-family:${fontFamily};color:${textColor};background:${bgColor};-webkit-
 .bg{position:fixed;inset:${blurPx > 0 ? -Math.max(12, blurPx) + "px" : "0"};background:${bgUrl ? "url('" + esc(bgUrl) + "') center/cover no-repeat" : bgColor};${blurPx > 0 ? "filter:blur(" + blurPx + "px);" : ""}z-index:0}
 ${fadeVal > 0 ? `.fade{position:fixed;inset:0;z-index:0;pointer-events:none;background:linear-gradient(180deg,transparent 50%,rgba(${_hr},${(fadeVal/100).toFixed(2)}) 100%)}` : ""}
 .col{position:relative;z-index:1;max-width:420px;margin:0 auto;padding:32px 16px 24px;display:flex;flex-direction:column;align-items:center;gap:10px}
-.av{position:relative;width:86px;height:86px}.av img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;border:3px solid rgba(255,255,255,.25)}.av i{position:absolute;right:2px;bottom:4px;width:16px;height:16px;border-radius:50%;background:#34d399;border:3px solid ${bgColor};box-shadow:0 0 8px rgba(52,211,153,.5)}
+.av{position:relative;width:86px;height:86px;border-radius:50%;overflow:hidden}.av img{width:100%;height:100%;object-fit:cover;display:block;border:3px solid rgba(255,255,255,.25);border-radius:50%}.av i{position:absolute;right:2px;bottom:4px;width:16px;height:16px;border-radius:50%;background:#34d399;border:3px solid ${bgColor};box-shadow:0 0 8px rgba(52,211,153,.5)}
 h1{font-size:20px;font-weight:700;letter-spacing:-.02em;text-align:center;margin-top:10px}
 .vf{display:inline-flex;width:18px;height:18px;vertical-align:-2px;margin-left:3px}.vf svg{width:100%;height:100%}
 .bio{text-align:center;font-size:${bioSize}px;line-height:1.5;opacity:.92;margin-top:4px;white-space:pre-wrap}
@@ -924,7 +925,6 @@ h1{font-size:20px;font-weight:700;letter-spacing:-.02em;text-align:center;margin
 .lp-btn{grid-column:span 2;display:flex;align-items:center;justify-content:center;gap:9px;min-height:50px;padding:0 16px;font-size:15px;font-weight:600;${isLg ? "" : "background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);"}}
 .lp-tile{background-size:cover;background-position:center;aspect-ratio:16/9;grid-column:span 2}.lp-tile::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 35%,rgba(0,0,0,.65) 100%);border-radius:inherit}.lp-tile .t{position:absolute;left:12px;right:12px;bottom:12px;text-align:center;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.5)}.lp-tile .t b{display:block;font-size:15px;font-weight:700}.lp-tile .t small{display:block;margin-top:2px;font-size:12px;opacity:.85}
 .audio-cta{display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:99px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.15);cursor:pointer;width:max-content;margin:0 auto;transition:all .2s;font-size:13px;font-weight:600}.audio-cta:active{transform:scale(.97)}.play-icon{font-size:14px}
-.ft{text-align:center;font-size:11px;opacity:.35;margin-top:12px}
 ${isLg ? `.lp-lg{position:relative;isolation:isolate;overflow:hidden;transform:translateZ(0);background:rgba(255,255,255,.03)!important;-webkit-backdrop-filter:blur(1.5px) saturate(135%) brightness(1.08);backdrop-filter:blur(1.5px) saturate(135%) brightness(1.08);border:none!important;box-shadow:inset 0 .5px 0 rgba(255,255,255,.35),inset 0 -1px 2px rgba(0,0,0,.12),0 2px 8px rgba(0,0,0,.18),0 .5px 0 rgba(255,255,255,.08),inset 0 0 0 .5px rgba(255,255,255,.12),0 8px 24px rgba(0,0,0,.15);text-shadow:0 1px 2px rgba(0,0,0,.3)}.lp-lg::before{content:'';position:absolute;inset:0;border-radius:inherit;background:linear-gradient(135deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.04) 40%,rgba(255,255,255,0) 60%,rgba(255,255,255,.06) 100%);pointer-events:none;z-index:1;opacity:.6}.lp-lg::after{content:'';position:absolute;inset:0;border-radius:inherit;border:1.5px solid transparent;background:linear-gradient(135deg,rgba(255,255,255,.4),rgba(255,255,255,.08) 50%,rgba(255,255,255,.15)) border-box;-webkit-mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none;z-index:2}.lp-btn.lp-lg svg{filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))}#lp-lg-canvas{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:none;pointer-events:none}.lp-refr #lp-lg-canvas{display:block}.lp-refr .lp-lg{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important}.lp-refr .lp-lg::after{display:none}.lp-refr .lp-lg::before{opacity:.45}` : ""}
 ${borderCss}${btnCss}
 </style></head>
@@ -935,7 +935,6 @@ ${borderCss}${btnCss}
 ${bioHTML ? `<div class="bio">${bioHTML}</div>` : ""}${locHTML}${chipsHTML}
 ${socialsHTML ? `<nav class="soc">${socialsHTML}</nav>` : ""}${audioHTML}
 <section class="blocks">${blocks}</section>
-<div class="ft">&copy; ${esc(name)}</div>
 </main>
 ${_renderDecoderJS(link)}${_renderTrackingPixels(link)}${isLg && shape === "liquidglass" && bgUrl ? _renderWebGLScript(link, bgUrl, blurPx) : ""}
 </body></html>`;
