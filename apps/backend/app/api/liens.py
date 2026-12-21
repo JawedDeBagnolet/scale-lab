@@ -13,6 +13,7 @@ from app.schemas.lien import (
     DomainOut,
     DomainUpdate,
     LinkAnalytics,
+    LinkStats,
     TrackedLinkCreate,
     TrackedLinkOut,
     TrackedLinkUpdate,

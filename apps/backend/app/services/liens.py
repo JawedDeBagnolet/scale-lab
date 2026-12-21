@@ -11,6 +11,7 @@ from app.schemas.lien import (
     DayStats,
     DomainCreate,
     LinkAnalytics,
+    LinkStats,
     TrackedLinkCreate,
 )
 

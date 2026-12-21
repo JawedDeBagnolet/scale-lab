@@ -121,3 +121,12 @@ class LinkAnalytics(BaseModel):
     by_referrer: dict[str, int] = {}
     by_city: dict[str, int] = {}
     by_button: dict[str, int] = {}
+
+
+# --- LinkStats (legacy, used by /{link_id}/stats) ----------------------------
+
+class LinkStats(BaseModel):
+    clicks_total: int
+    clicks_7d: int
+    clicks_today: int
+    unique_countries: int
