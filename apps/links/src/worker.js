@@ -43,6 +43,7 @@ export default {
       // Analytics
       if (path === "/api/analytics" && method === "GET") return await getAnalytics(url, env);
       if (path === "/api/analytics/clicks" && method === "GET") return await getClicks(url, env);
+      if (path === "/api/migrate-stats" && method === "POST") return await migrateStats(request, env);
 
       // Templates
       if (path === "/api/templates" && method === "GET") return await listTemplates(env);
@@ -1493,25 +1494,15 @@ async function handleButtonEvent(request, env) {
 
     const day = new Date().toISOString().split("T")[0];
 
-    // Total CTA clicks for this link (all buttons combined)
-    const ctaKey = `cta:${linkId}:${day}`;
-    const ctaCur = parseInt(await getKV(env, ctaKey, "0"));
-    await setKV(env, ctaKey, String(ctaCur + 1));
-
-    // All-time CTA counter
-    const ctaTotalKey = `cta:${linkId}:total`;
-    const ctaTotal = parseInt(await getKV(env, ctaTotalKey, "0"));
-    await setKV(env, ctaTotalKey, String(ctaTotal + 1));
-
-    // Per-button click counter (by block index)
-    const btnKey = `btn:${linkId}:${blockIdx}:${day}`;
-    const btnCur = parseInt(await getKV(env, btnKey, "0"));
-    await setKV(env, btnKey, String(btnCur + 1));
-
-    // Per-button all-time
-    const btnTotalKey = `btn:${linkId}:${blockIdx}:total`;
-    const btnTotal = parseInt(await getKV(env, btnTotalKey, "0"));
-    await setKV(env, btnTotalKey, String(btnTotal + 1));
+    // Update single stats object (1 read + 1 write)
+    const sKey = `stats:${linkId}`;
+    const sRaw = await getKV(env, sKey);
+    const s = sRaw ? JSON.parse(sRaw) : { total: 0, unique: 0, bots: 0, cta: 0, by_day: {}, by_country: {}, by_device: {}, by_browser: {}, by_referrer: {}, by_city: {}, by_button: {} };
+    s.cta++;
+    if (!s.by_day[day]) s.by_day[day] = { c: 0, u: 0, b: 0, k: 0 };
+    s.by_day[day].k++;
+    s.by_button[blockIdx] = (s.by_button[blockIdx] || 0) + 1;
+    await setKV(env, sKey, JSON.stringify(s));
 
     // ── CAPI: send server-side event to Meta Conversions API ──
     // This bypasses ad blockers — same event ID as browser pixel, Meta deduplicates
@@ -1579,79 +1570,37 @@ async function sendPageViewCAPI(link, request) {
 
 async function storeClick(click, env) {
   const day = new Date(click.ts).toISOString().split("T")[0];
+  const lid = click.link_id;
 
-  // Total clicks
-  const counterKey = `count:${click.link_id}:${day}`;
-  const current = parseInt(await getKV(env, counterKey, "0"));
-  await setKV(env, counterKey, String(current + 1));
+  // ── Single-object analytics: 1 read + 1 write per click ──
+  const sKey = `stats:${lid}`;
+  const raw = await getKV(env, sKey);
+  const s = raw ? JSON.parse(raw) : { total: 0, unique: 0, bots: 0, cta: 0, by_day: {}, by_country: {}, by_device: {}, by_browser: {}, by_referrer: {}, by_city: {}, by_button: {} };
 
-  // Unique clicks
-  if (click.is_unique) {
-    const uKey = `unique:${click.link_id}:${day}`;
-    const uCur = parseInt(await getKV(env, uKey, "0"));
-    await setKV(env, uKey, String(uCur + 1));
-  }
+  s.total++;
+  if (!s.by_day[day]) s.by_day[day] = { c: 0, u: 0, b: 0, k: 0 };
+  s.by_day[day].c++;
 
-  // All-time counter
-  const totalKey = `count:${click.link_id}:total`;
-  const total = parseInt(await getKV(env, totalKey, "0"));
-  await setKV(env, totalKey, String(total + 1));
+  if (click.is_unique) { s.unique++; s.by_day[day].u++; }
+  if (click.bot_score > 0.7) { s.bots++; s.by_day[day].b++; }
 
-  // Domain counter
-  const domKey = `count:dom:${click.domain}:${day}`;
+  // Dimensions
+  if (click.country && click.country !== "XX") s.by_country[click.country] = (s.by_country[click.country] || 0) + 1;
+  if (click.device) s.by_device[click.device] = (s.by_device[click.device] || 0) + 1;
+  if (click.browser) s.by_browser[click.browser] = (s.by_browser[click.browser] || 0) + 1;
+  if (click.referer_label) s.by_referrer[click.referer_label] = (s.by_referrer[click.referer_label] || 0) + 1;
+  if (click.city) s.by_city[click.city] = (s.by_city[click.city] || 0) + 1;
+
+  // Prune by_day older than 90 days
+  const cutoff = new Date(Date.now() - 90 * 86400000).toISOString().split("T")[0];
+  for (const d of Object.keys(s.by_day)) { if (d < cutoff) delete s.by_day[d]; }
+
+  await setKV(env, sKey, JSON.stringify(s));
+
+  // Domain daily counter (1 read + 1 write, separate key for domain-level stats)
+  const domKey = `domstats:${click.domain}:${day}`;
   const domCur = parseInt(await getKV(env, domKey, "0"));
   await setKV(env, domKey, String(domCur + 1));
-
-  // Bot counter
-  if (click.bot_score > 0.7) {
-    const botKey = `bots:${click.link_id}:${day}`;
-    const botCur = parseInt(await getKV(env, botKey, "0"));
-    await setKV(env, botKey, String(botCur + 1));
-  }
-
-  // Country counter
-  if (click.country && click.country !== "XX") {
-    const cKey = `geo:${click.link_id}:${click.country}:${day}`;
-    const cCur = parseInt(await getKV(env, cKey, "0"));
-    await setKV(env, cKey, String(cCur + 1));
-  }
-
-  // Device counter
-  if (click.device) {
-    const dKey = `dev:${click.link_id}:${click.device}:${day}`;
-    const dCur = parseInt(await getKV(env, dKey, "0"));
-    await setKV(env, dKey, String(dCur + 1));
-    await addToDimKeys(env, `dev_keys:${click.link_id}`, click.device);
-  }
-
-  // Referrer counter
-  if (click.referer_label) {
-    const rKey = `ref:${click.link_id}:${click.referer_label}:${day}`;
-    const rCur = parseInt(await getKV(env, rKey, "0"));
-    await setKV(env, rKey, String(rCur + 1));
-    await addToDimKeys(env, `ref_keys:${click.link_id}`, click.referer_label);
-  }
-
-  // Browser counter
-  if (click.browser) {
-    const brKey = `browser:${click.link_id}:${click.browser}:${day}`;
-    const brCur = parseInt(await getKV(env, brKey, "0"));
-    await setKV(env, brKey, String(brCur + 1));
-    await addToDimKeys(env, `browser_keys:${click.link_id}`, click.browser);
-  }
-
-  // City counter
-  if (click.city) {
-    const ciKey = `city:${click.link_id}:${click.city}:${day}`;
-    const ciCur = parseInt(await getKV(env, ciKey, "0"));
-    await setKV(env, ciKey, String(ciCur + 1));
-    await addToDimKeys(env, `city_keys:${click.link_id}`, click.city);
-  }
-
-  // Country dimension keys
-  if (click.country && click.country !== "XX") {
-    await addToDimKeys(env, `geo_keys:${click.link_id}`, click.country);
-  }
 }
 
 async function getAnalytics(url, env) {
@@ -1659,112 +1608,57 @@ async function getAnalytics(url, env) {
   const domain = url.searchParams.get("domain") || "";
   const days = Math.min(parseInt(url.searchParams.get("days") || "7"), 90);
 
-  const result = {
-    total: 0, unique: 0, cta: 0, cvr: 0, by_day: {},
-    conversions: 0, revenue: 0, leads: 0, bots: 0,
-    by_button: {},
-  };
-
-  // Build date strings once
-  const dates = [];
-  for (let i = 0; i < days; i++) dates.push(new Date(Date.now() - i * 86400000).toISOString().split("T")[0]);
-
   if (link_id) {
-    // Get link data for button labels
+    // ── Single KV read for all analytics ──
+    const raw = await getKV(env, `stats:${link_id}`);
+    if (!raw) return json({ ok: true, analytics: { total: 0, unique: 0, bots: 0, cta: 0, cvr: 0, by_day: {}, by_button: {}, by_country: {}, by_device: {}, by_browser: {}, by_referrer: {}, by_city: {}, leads: 0 } });
+    const s = JSON.parse(raw);
+
+    // Filter by_day to requested range
+    const cutoff = new Date(Date.now() - days * 86400000).toISOString().split("T")[0];
+    const by_day = {};
+    let total = 0, unique = 0, bots = 0, cta = 0;
+    for (const [d, v] of Object.entries(s.by_day || {})) {
+      if (d >= cutoff) {
+        by_day[d] = { clicks: v.c, unique: v.u, bots: v.b, cta: v.k, cvr: v.c > 0 ? +(v.k / v.c * 100).toFixed(2) : 0 };
+        total += v.c; unique += v.u; bots += v.b; cta += v.k;
+      }
+    }
+
+    // Fill missing days with zeros
+    for (let i = 0; i < days; i++) {
+      const d = new Date(Date.now() - i * 86400000).toISOString().split("T")[0];
+      if (!by_day[d]) by_day[d] = { clicks: 0, unique: 0, bots: 0, cta: 0, cvr: 0 };
+    }
+
+    // Get button labels from link data
+    const by_button = s.by_button || {};
     const linkData = await getKV(env, `link:${link_id}`);
     const linkBlocks = linkData ? (JSON.parse(linkData).blocks || []) : [];
-    const nBtn = Math.max(linkBlocks.length, 2);
-
-    // ── Batch ALL KV reads in parallel ──
-    // Per day: count, unique, bots, cta + nBtn buttons = 4 + nBtn keys per day
-    const keysPerDay = 4 + nBtn;
-    const dayPromises = [];
-    for (const d of dates) {
-      dayPromises.push(getKV(env, `count:${link_id}:${d}`, "0"));
-      dayPromises.push(getKV(env, `unique:${link_id}:${d}`, "0"));
-      dayPromises.push(getKV(env, `bots:${link_id}:${d}`, "0"));
-      dayPromises.push(getKV(env, `cta:${link_id}:${d}`, "0"));
-      for (let bi = 0; bi < nBtn; bi++) dayPromises.push(getKV(env, `btn:${link_id}:${bi}:${d}`, "0"));
-    }
-    const dayResults = await Promise.all(dayPromises);
-
-    // Parse daily results
-    for (let i = 0; i < dates.length; i++) {
-      const off = i * keysPerDay;
-      const c = parseInt(dayResults[off]) || 0;
-      const u = parseInt(dayResults[off + 1]) || 0;
-      const b = parseInt(dayResults[off + 2]) || 0;
-      const ct = parseInt(dayResults[off + 3]) || 0;
-      result.by_day[dates[i]] = { clicks: c, unique: u, bots: b, cta: ct, cvr: c > 0 ? +(ct / c * 100).toFixed(2) : 0 };
-      result.total += c; result.unique += u; result.bots += b; result.cta += ct;
-      for (let bi = 0; bi < nBtn; bi++) {
-        const btnC = parseInt(dayResults[off + 4 + bi]) || 0;
-        if (btnC > 0) {
-          if (!result.by_button[bi]) result.by_button[bi] = { clicks: 0, label: linkBlocks[bi] ? (linkBlocks[bi].t || "") : "", type: linkBlocks[bi] ? (linkBlocks[bi].ty || "") : "" };
-          result.by_button[bi].clicks += btnC;
-        }
-      }
+    const by_button_out = {};
+    for (const [bi, clicks] of Object.entries(by_button)) {
+      by_button_out[bi] = { clicks, label: linkBlocks[bi] ? (linkBlocks[bi].t || "") : "", type: linkBlocks[bi] ? (linkBlocks[bi].ty || "") : "", cvr: total > 0 ? +(clicks / total * 100).toFixed(2) : 0 };
     }
 
-    // CVR
-    result.cvr = result.total > 0 ? +(result.cta / result.total * 100).toFixed(2) : 0;
-    for (const bi of Object.keys(result.by_button)) result.by_button[bi].cvr = result.total > 0 ? +(result.by_button[bi].clicks / result.total * 100).toFixed(2) : 0;
-
-    // ── Dimension breakdowns (parallel) ──
-    const dimDefs = [
-      { p: "geo",     k: `geo_keys:${link_id}`,     o: "by_country" },
-      { p: "dev",     k: `dev_keys:${link_id}`,     o: "by_device" },
-      { p: "ref",     k: `ref_keys:${link_id}`,     o: "by_referrer" },
-      { p: "browser", k: `browser_keys:${link_id}`, o: "by_browser" },
-      { p: "city",    k: `city_keys:${link_id}`,    o: "by_city" },
-    ];
-    // First: fetch all dim key lists in parallel
-    const dimKeyResults = await Promise.all(dimDefs.map(d => getKV(env, d.k, "[]")));
-    const dimValsByDef = dimDefs.map((_, i) => { try { return JSON.parse(dimKeyResults[i]); } catch { return []; } });
-
-    // Second: batch all dim value reads in parallel
-    const dimReads = [];
-    const dimMeta = []; // track which read belongs to which dim/val
-    for (let di = 0; di < dimDefs.length; di++) {
-      for (const val of dimValsByDef[di]) {
-        for (const d of dates) {
-          dimReads.push(getKV(env, `${dimDefs[di].p}:${link_id}:${val}:${d}`, "0"));
-          dimMeta.push({ di, val });
-        }
-      }
-    }
-    const dimResults = dimReads.length ? await Promise.all(dimReads) : [];
-
-    // Aggregate dimension results
-    const dimTotals = {};
-    for (let r = 0; r < dimResults.length; r++) {
-      const { di, val } = dimMeta[r];
-      const key = `${di}:${val}`;
-      dimTotals[key] = (dimTotals[key] || 0) + (parseInt(dimResults[r]) || 0);
-    }
-    for (let di = 0; di < dimDefs.length; di++) {
-      const breakdown = {};
-      for (const val of dimValsByDef[di]) {
-        const t = dimTotals[`${di}:${val}`] || 0;
-        if (t > 0) breakdown[val] = t;
-      }
-      result[dimDefs[di].o] = breakdown;
-    }
-
-    result.leads = parseInt(await getKV(env, `leads:link:${link_id}`, "0"));
+    return json({ ok: true, analytics: {
+      total, unique, bots, cta, cvr: total > 0 ? +(cta / total * 100).toFixed(2) : 0,
+      by_day, by_button: by_button_out,
+      by_country: s.by_country || {}, by_device: s.by_device || {},
+      by_browser: s.by_browser || {}, by_referrer: s.by_referrer || {},
+      by_city: s.by_city || {}, leads: 0,
+    }});
 
   } else if (domain) {
-    // Domain-only analytics (parallel)
-    const domPromises = dates.map(d => getKV(env, `count:dom:${domain}:${d}`, "0"));
-    const domResults = await Promise.all(domPromises);
-    for (let i = 0; i < dates.length; i++) {
-      const c = parseInt(domResults[i]) || 0;
-      result.by_day[dates[i]] = { clicks: c };
-      result.total += c;
-    }
+    // Domain stats: read daily counters (parallel)
+    const dates = [];
+    for (let i = 0; i < days; i++) dates.push(new Date(Date.now() - i * 86400000).toISOString().split("T")[0]);
+    const results = await Promise.all(dates.map(d => getKV(env, `domstats:${domain}:${d}`, "0")));
+    const by_day = {}; let total = 0;
+    for (let i = 0; i < dates.length; i++) { const c = parseInt(results[i]) || 0; by_day[dates[i]] = { clicks: c }; total += c; }
+    return json({ ok: true, analytics: { total, unique: 0, bots: 0, cta: 0, cvr: 0, by_day, by_button: {}, by_country: {}, by_device: {}, by_browser: {}, by_referrer: {}, by_city: {}, leads: 0 } });
   }
 
-  return json({ ok: true, analytics: result });
+  return json({ ok: true, analytics: { total: 0, unique: 0, bots: 0, cta: 0, cvr: 0, by_day: {}, by_button: {}, by_country: {}, by_device: {}, by_browser: {}, by_referrer: {}, by_city: {}, leads: 0 } });
 }
 
 async function getClicks(url, env) {
@@ -2087,16 +1981,63 @@ async function removeFromIndex(env, indexKey, id) {
 }
 
 // Add a unique value to a JSON array stored in KV (dimension tracking)
-async function addToDimKeys(env, key, value) {
-  if (!value) return;
-  const raw = await getKV(env, key, "[]");
-  try {
-    const arr = JSON.parse(raw);
-    if (!arr.includes(value)) {
-      arr.push(value);
-      await setKV(env, key, JSON.stringify(arr));
+// addToDimKeys removed — dimensions now stored in single stats:{link_id} object
+
+/** One-shot migration: read old per-key stats into single stats:{link_id} object */
+async function migrateStats(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const link_id = body.link_id;
+  if (!link_id) return json({ ok: false, error: "link_id required" }, 400);
+  const days = 90;
+  const s = { total: 0, unique: 0, bots: 0, cta: 0, by_day: {}, by_country: {}, by_device: {}, by_browser: {}, by_referrer: {}, by_city: {}, by_button: {} };
+
+  // Read old daily keys
+  for (let i = 0; i < days; i++) {
+    const d = new Date(Date.now() - i * 86400000).toISOString().split("T")[0];
+    const [c, u, b, k] = await Promise.all([
+      getKV(env, `count:${link_id}:${d}`, "0"),
+      getKV(env, `unique:${link_id}:${d}`, "0"),
+      getKV(env, `bots:${link_id}:${d}`, "0"),
+      getKV(env, `cta:${link_id}:${d}`, "0"),
+    ]);
+    const ci = parseInt(c), ui = parseInt(u), bi = parseInt(b), ki = parseInt(k);
+    if (ci || ui || bi || ki) {
+      s.by_day[d] = { c: ci, u: ui, b: bi, k: ki };
+      s.total += ci; s.unique += ui; s.bots += bi; s.cta += ki;
     }
-  } catch {
-    await setKV(env, key, JSON.stringify([value]));
   }
+
+  // Read old dimension keys
+  const dims = [
+    { prefix: "geo", listKey: `geo_keys:${link_id}`, out: "by_country" },
+    { prefix: "dev", listKey: `dev_keys:${link_id}`, out: "by_device" },
+    { prefix: "ref", listKey: `ref_keys:${link_id}`, out: "by_referrer" },
+    { prefix: "browser", listKey: `browser_keys:${link_id}`, out: "by_browser" },
+    { prefix: "city", listKey: `city_keys:${link_id}`, out: "by_city" },
+  ];
+  for (const dim of dims) {
+    const keysRaw = await getKV(env, dim.listKey, "[]");
+    let keys = []; try { keys = JSON.parse(keysRaw); } catch {}
+    for (const val of keys) {
+      let sum = 0;
+      for (let i = 0; i < days; i++) {
+        const d = new Date(Date.now() - i * 86400000).toISOString().split("T")[0];
+        sum += parseInt(await getKV(env, `${dim.prefix}:${link_id}:${val}:${d}`, "0"));
+      }
+      if (sum > 0) s[dim.out][val] = sum;
+    }
+  }
+
+  // Read old button keys
+  for (let bi = 0; bi < 10; bi++) {
+    let sum = 0;
+    for (let i = 0; i < days; i++) {
+      const d = new Date(Date.now() - i * 86400000).toISOString().split("T")[0];
+      sum += parseInt(await getKV(env, `btn:${link_id}:${bi}:${d}`, "0"));
+    }
+    if (sum > 0) s.by_button[bi] = sum;
+  }
+
+  await setKV(env, `stats:${link_id}`, JSON.stringify(s));
+  return json({ ok: true, stats: s });
 }
