@@ -970,7 +970,7 @@ class Component extends DCLogic {
   toast(m) { clearTimeout(this._tt); this.setState({ toast: m }); this._tt = setTimeout(() => this.setState({ toast: null }), 2200); }
   bump(extra) { this.setState(y => Object.assign({ rev: y.rev + 1 }, extra || {})); }
 
-  build() { const SD = window.SCALE_DATA; if (SD._live) {
+  build() { const SD = window.SCALE_DATA; if (!SD) return { ready: false, tabs: [], subtitle: 'Chargement…', showNew: false, newLabel: '' }; if (SD._live) {
       SD.loadModule('liens');
       const API = SD.api, N = this.N;
       const pById = {}; SD.personas.forEach(p => { pById[p.id] = p; });
@@ -1043,7 +1043,7 @@ class Component extends DCLogic {
       // Load click stats for all links (async batch)
       if (!this._statsLoaded) this._loadAllStats();
       // Load daily stats (profile visits, bio clicks) if not already loaded
-      if (!SD.dailyStats.length && !this._dailyStatsLoaded) { this._dailyStatsLoaded = true; var self2 = this; var tok2 = ''; try { tok2 = localStorage.getItem('sl_api_token') || ''; } catch(e) {} fetch('https://api.scalelab.win/api/stats', { headers: { 'Authorization': 'Bearer ' + tok2 } }).then(function(r) { return r.json(); }).then(function(arr) { if (Array.isArray(arr)) { arr.forEach(function(s) { SD.dailyStats.push(SD.dailyStat(s)); }); self2.bump(); } }).catch(function() {}); }
+      if (!SD.dailyStats.length && !this._dailyStatsLoaded) { this._dailyStatsLoaded = true; var self2 = this; var tok2 = ''; try { tok2 = localStorage.getItem('sl_api_token') || ''; } catch(e) {} fetch('https://api.scalelab.win/api/stats', { headers: { 'Authorization': 'Bearer ' + tok2 } }).then(function(r) { return r.json(); }).then(function(arr) { var _SD = window.SCALE_DATA; if (_SD && Array.isArray(arr)) { arr.forEach(function(s) { _SD.dailyStats.push(_SD.dailyStat(s)); }); self2.bump(); } }).catch(function() {}); }
       // Connect WebSocket + listen for real-time click events
       if (!this._wsClickBound) { this._wsClickBound = true; SD.connectLiveWs(); var self = this; SD.onWsMessage(function(msg) { if (msg && msg.type === 'click') self._onWsClick(msg); }); }
       return; }
