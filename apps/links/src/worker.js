@@ -135,6 +135,8 @@ async function handleClick(host, path, request, env) {
   const utm_campaign = url.searchParams.get("utm_campaign") || "";
 
   // ── Build click event ──
+  const rawReferer = (request.headers.get("Referer") || "").substring(0, 200);
+  const browser = parseBrowser(ua);
   const click = {
     link_id: link.id,
     slug,
@@ -142,8 +144,11 @@ async function handleClick(host, path, request, env) {
     ip: ipHash,
     ua: ua.substring(0, 200),
     country,
+    city,
     device,
-    referer: (request.headers.get("Referer") || "").substring(0, 200),
+    browser,
+    referer: rawReferer,
+    referer_label: parseReferer(rawReferer, ua),
     bot_score: botResult.score,
     bot_type: botResult.type,
     sub1, sub2, sub3,
@@ -1616,6 +1621,36 @@ async function storeClick(click, env) {
     const dKey = `dev:${click.link_id}:${click.device}:${day}`;
     const dCur = parseInt(await getKV(env, dKey, "0"));
     await setKV(env, dKey, String(dCur + 1));
+    await addToDimKeys(env, `dev_keys:${click.link_id}`, click.device);
+  }
+
+  // Referrer counter
+  if (click.referer_label) {
+    const rKey = `ref:${click.link_id}:${click.referer_label}:${day}`;
+    const rCur = parseInt(await getKV(env, rKey, "0"));
+    await setKV(env, rKey, String(rCur + 1));
+    await addToDimKeys(env, `ref_keys:${click.link_id}`, click.referer_label);
+  }
+
+  // Browser counter
+  if (click.browser) {
+    const brKey = `browser:${click.link_id}:${click.browser}:${day}`;
+    const brCur = parseInt(await getKV(env, brKey, "0"));
+    await setKV(env, brKey, String(brCur + 1));
+    await addToDimKeys(env, `browser_keys:${click.link_id}`, click.browser);
+  }
+
+  // City counter
+  if (click.city) {
+    const ciKey = `city:${click.link_id}:${click.city}:${day}`;
+    const ciCur = parseInt(await getKV(env, ciKey, "0"));
+    await setKV(env, ciKey, String(ciCur + 1));
+    await addToDimKeys(env, `city_keys:${click.link_id}`, click.city);
+  }
+
+  // Country dimension keys
+  if (click.country && click.country !== "XX") {
+    await addToDimKeys(env, `geo_keys:${click.link_id}`, click.country);
   }
 }
 
@@ -1687,6 +1722,30 @@ async function getAnalytics(url, env) {
 
   if (link_id) {
     result.leads = parseInt(await getKV(env, `leads:link:${link_id}`, "0"));
+
+    // ── Dimension breakdowns ──
+    const dimDefs = [
+      { keyPrefix: "geo",     dimKeysKey: `geo_keys:${link_id}`,     outKey: "by_country" },
+      { keyPrefix: "dev",     dimKeysKey: `dev_keys:${link_id}`,     outKey: "by_device" },
+      { keyPrefix: "ref",     dimKeysKey: `ref_keys:${link_id}`,     outKey: "by_referrer" },
+      { keyPrefix: "browser", dimKeysKey: `browser_keys:${link_id}`, outKey: "by_browser" },
+      { keyPrefix: "city",    dimKeysKey: `city_keys:${link_id}`,    outKey: "by_city" },
+    ];
+    for (const dim of dimDefs) {
+      const keysRaw = await getKV(env, dim.dimKeysKey, "[]");
+      let keys = [];
+      try { keys = JSON.parse(keysRaw); } catch {}
+      const breakdown = {};
+      for (const val of keys) {
+        let total = 0;
+        for (let i = 0; i < days; i++) {
+          const d = new Date(Date.now() - i * 86400000).toISOString().split("T")[0];
+          total += parseInt(await getKV(env, `${dim.keyPrefix}:${link_id}:${val}:${d}`, "0"));
+        }
+        if (total > 0) breakdown[val] = total;
+      }
+      result[dim.outKey] = breakdown;
+    }
   }
 
   return json({ ok: true, analytics: result });
@@ -1936,11 +1995,49 @@ function hashIP(ip) {
 }
 
 function parseDevice(ua) {
-  if (/iPhone|iPad/i.test(ua)) return "ios";
-  if (/Android/i.test(ua)) return "android";
-  if (/Windows/i.test(ua)) return "windows";
-  if (/Mac/i.test(ua)) return "mac";
-  return "other";
+  if (/iPhone|iPad/i.test(ua)) return "mobile";
+  if (/Android.*Mobile/i.test(ua)) return "mobile";
+  if (/Android/i.test(ua)) return "tablet";
+  if (/iPad/i.test(ua)) return "tablet";
+  return "desktop";
+}
+
+function parseBrowser(ua) {
+  if (/instagram/i.test(ua)) return "Instagram";
+  if (/FBAN|FBAV/i.test(ua)) return "Facebook";
+  if (/barcelona/i.test(ua)) return "Threads";
+  if (/musical_ly|bytedance|tiktok/i.test(ua)) return "TikTok";
+  if (/snapchat/i.test(ua)) return "Snapchat";
+  if (/twitter|x\.com/i.test(ua)) return "X";
+  if (/SamsungBrowser/i.test(ua)) return "Samsung";
+  if (/CriOS|Chrome/i.test(ua) && !/Edg/i.test(ua)) return "Chrome";
+  if (/Safari/i.test(ua) && !/Chrome/i.test(ua)) return "Safari";
+  if (/Firefox/i.test(ua)) return "Firefox";
+  if (/Edg/i.test(ua)) return "Edge";
+  return "Autre";
+}
+
+function parseReferer(ref, ua) {
+  if (!ref) {
+    if (/instagram/i.test(ua)) return "Instagram";
+    if (/FBAN|FBAV/i.test(ua)) return "Facebook";
+    if (/barcelona/i.test(ua)) return "Threads";
+    if (/musical_ly|bytedance|tiktok/i.test(ua)) return "TikTok";
+    if (/snapchat/i.test(ua)) return "Snapchat";
+    if (/twitter|x\.com/i.test(ua)) return "X";
+    return "Direct";
+  }
+  if (/instagram\.com/i.test(ref)) return "Instagram";
+  if (/facebook\.com|fb\.com/i.test(ref)) return "Facebook";
+  if (/threads\.net/i.test(ref)) return "Threads";
+  if (/tiktok\.com/i.test(ref)) return "TikTok";
+  if (/snapchat\.com/i.test(ref)) return "Snapchat";
+  if (/twitter\.com|x\.com/i.test(ref)) return "X";
+  if (/t\.me|telegram/i.test(ref)) return "Telegram";
+  if (/google\./i.test(ref)) return "Google";
+  if (/reddit\.com/i.test(ref)) return "Reddit";
+  if (/onlyfans\.com/i.test(ref)) return "OnlyFans";
+  return "Autre";
 }
 
 async function getKV(env, key, defaultVal) {
@@ -1971,4 +2068,19 @@ async function removeFromIndex(env, indexKey, id) {
   const raw = await getKV(env, indexKey, "[]");
   const arr = JSON.parse(raw).filter(x => x !== id);
   await setKV(env, indexKey, JSON.stringify(arr));
+}
+
+// Add a unique value to a JSON array stored in KV (dimension tracking)
+async function addToDimKeys(env, key, value) {
+  if (!value) return;
+  const raw = await getKV(env, key, "[]");
+  try {
+    const arr = JSON.parse(raw);
+    if (!arr.includes(value)) {
+      arr.push(value);
+      await setKV(env, key, JSON.stringify(arr));
+    }
+  } catch {
+    await setKV(env, key, JSON.stringify([value]));
+  }
 }
