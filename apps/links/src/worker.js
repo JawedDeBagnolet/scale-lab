@@ -60,7 +60,7 @@ export default {
     if (path === "/health") return json({ ok: true, worker: "scale-links", ts: Date.now() });
 
     // ── Button click tracking (called from LP JS, no auth) ──
-    if (path === "/e" && method === "POST") return await handleButtonEvent(request, env);
+    if (path === "/e" && method === "POST") return await handleButtonEvent(request, env, ctx);
 
     // ── Public link: detect → route → track ──
     return await handleClick(host, path, request, env, ctx);
@@ -1481,7 +1481,7 @@ async function unassignLink(request, env) {
 // Called from LP JS via sendBeacon (no auth, lightweight)
 // ═══════════════════════════════════════════════════════════════════════
 
-async function handleButtonEvent(request, env) {
+async function handleButtonEvent(request, env, ctx) {
   try {
     const body = await request.json();
     const linkId = body.l || "";
@@ -1493,11 +1493,12 @@ async function handleButtonEvent(request, env) {
 
     // POST CTA click to backend PostgreSQL
     const ctaPayload = { link_id: linkId, button_idx: parseInt(blockIdx) || 0 };
-    fetch("https://vps.scalelab.win/api/liens/clicks/event", {
+    const ctaPromise = fetch("https://vps.scalelab.win/api/liens/clicks/event", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Scale-Token": env.API_TOKEN },
       body: JSON.stringify(ctaPayload),
     }).catch(() => {});
+    if (ctx && ctx.waitUntil) ctx.waitUntil(ctaPromise);
 
     // ── CAPI: send server-side event to Meta Conversions API ──
     // This bypasses ad blockers — same event ID as browser pixel, Meta deduplicates
