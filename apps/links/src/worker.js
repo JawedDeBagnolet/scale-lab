@@ -1500,6 +1500,8 @@ async function upsertLink(request, env) {
     ab_weight: body.ab_weight != null ? body.ab_weight : 100,  // original weight
     ab_floor: body.ab_floor != null ? body.ab_floor : 5,       // smart mode floor %
     ab_variants: body.ab_variants || [],     // full variant data
+    // Full LP builder state for complete reload
+    _raw: body._raw || null,
   };
 
   // Store by domain:slug for fast lookup
