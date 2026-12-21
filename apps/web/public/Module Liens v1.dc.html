@@ -1042,6 +1042,8 @@ class Component extends DCLogic {
       if (!this._workerLpsLoaded) this._loadWorkerLps();
       // Load click stats for all links (async batch)
       if (!this._statsLoaded) this._loadAllStats();
+      // Load daily stats (profile visits, bio clicks) if not already loaded
+      if (!SD.dailyStats.length && !this._dailyStatsLoaded) { this._dailyStatsLoaded = true; var self2 = this; var tok2 = ''; try { tok2 = localStorage.getItem('sl_api_token') || ''; } catch(e) {} fetch('https://api.scalelab.win/api/stats', { headers: { 'Authorization': 'Bearer ' + tok2 } }).then(function(r) { return r.json(); }).then(function(arr) { if (Array.isArray(arr)) { arr.forEach(function(s) { SD.dailyStats.push(SD.dailyStat(s)); }); self2.bump(); } }).catch(function() {}); }
       // Connect WebSocket + listen for real-time click events
       if (!this._wsClickBound) { this._wsClickBound = true; SD.connectLiveWs(); var self = this; SD.onWsMessage(function(msg) { if (msg && msg.type === 'click') self._onWsClick(msg); }); }
       return; }
@@ -1304,8 +1306,12 @@ class Component extends DCLogic {
     out.an.fnHeads = [['Compte'], ['Visites profil', 1], ['Clics bio', 1], ['Clics lien', 1], ['Perte', 1], ['CTR landing', 1]].map(h => ({ label: h[0], style: Object.assign({}, FH, h[1] ? { textAlign: 'right' } : {}) }));
     const byAcc = {}; L.forEach(l => { const a = this.appAcc(l); if (!a) return; (byAcc[a.id] = byAcc[a.id] || { a, L: [] }).L.push(l); });
     const fc = { minHeight: 40, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', fontSize: 12.5, color: '#c5c9d8', fontVariantNumeric: 'tabular-nums', borderBottom: '1px solid rgba(255,255,255,.04)' };
-    out.an.fnRows = Object.values(byAcc).map(g => { let c = 0, k = 0, lc = 0; g.L.forEach(l => { const x = this.st(l, f, t); c += x.c; if (l.type === 'landing') { k += x.k; lc += x.c; } }); const h = this.hs(g.a.id); const bio = Math.round(c / (.62 + (h % 30) / 100)); const vis = Math.round(bio / (.035 + (h % 50) / 1000)); const loss = bio ? (1 - c / bio) * 100 : 0; const p = D.pById[g.a.persona];
-      return { c, user: g.a.handle, icon: this.PL[g.a.plat][1], dot: this.dotSt(p ? p.color : '#5b6175', 7), visits: this.fN(vis), bio: this.fN(bio), link: this.fN(c), loss: '−' + this.fP(loss, 0), lossStyle: { fontWeight: 600, color: loss > 30 ? '#fda4af' : loss > 20 ? '#f5c77e' : '#86efac' }, ctr: lc ? this.fP(k / lc * 100, 0) : '—', cellFirst: Object.assign({}, fc, { justifyContent: 'flex-start', gap: 7, minWidth: 0 }), cell: fc }; }).sort((a, b) => b.c - a.c).slice(0, 10);
+    // Sum profileVisits and bioClicks from real dailyStats per account over period
+    var ds = SD.dailyStats || []; var dStart = this.date(f), dEnd = this.date(t - 1);
+    var accVis = {}, accBio = {};
+    ds.forEach(function(d) { var dd = new Date(d.date); if (dd >= dStart && dd <= dEnd) { accVis[d.acc] = (accVis[d.acc] || 0) + (d.profileVisits || 0); accBio[d.acc] = (accBio[d.acc] || 0) + (d.bioClicks || 0); } });
+    out.an.fnRows = Object.values(byAcc).map(g => { let c = 0, k = 0, lc = 0; g.L.forEach(l => { const x = this.st(l, f, t); c += x.c; if (l.type === 'landing') { k += x.k; lc += x.c; } }); const vis = accVis[g.a.id] || 0; const bio = accBio[g.a.id] || 0; const loss = bio ? (1 - c / bio) * 100 : 0; const p = D.pById[g.a.persona];
+      return { c, user: g.a.handle, icon: this.PL[g.a.plat][1], dot: this.dotSt(p ? p.color : '#5b6175', 7), visits: this.fN(vis), bio: this.fN(bio), link: this.fN(c), loss: bio ? '−' + this.fP(loss, 0) : '—', lossStyle: { fontWeight: 600, color: loss > 30 ? '#fda4af' : loss > 20 ? '#f5c77e' : '#86efac' }, ctr: lc ? this.fP(k / lc * 100, 0) : '—', cellFirst: Object.assign({}, fc, { justifyContent: 'flex-start', gap: 7, minWidth: 0 }), cell: fc }; }).sort((a, b) => b.c - a.c).slice(0, 10);
     const PH = { fontSize: 11, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: '#6b7289', padding: '0 0 8px', borderBottom: '1px solid rgba(255,255,255,.06)', whiteSpace: 'nowrap' };
     out.an.perHeads = [['Persona'], ['Liens', 1], ['Clics', 1], ['Uniques', 1], ['CTR', 1], ['Part', 1], ['Meilleur lien']].map(h => ({ label: h[0], style: Object.assign({}, PH, h[1] ? { textAlign: 'right' } : {}) }));
     const groups = {}; L.forEach(l => { const k = l.persona || 'none'; (groups[k] = groups[k] || []).push(l); });
