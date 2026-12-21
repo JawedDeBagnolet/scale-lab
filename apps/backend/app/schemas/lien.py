@@ -43,7 +43,7 @@ class TrackedLinkBase(BaseModel):
     plateforme: str
     persona_id: UUID | None = None
     compte_id: UUID | None = None
-    landing_page_id: UUID | None = None
+    landing_page_id: str | None = None
     active: bool = True
     group_name: str | None = None
 
@@ -60,7 +60,7 @@ class TrackedLinkUpdate(BaseModel):
     plateforme: str | None = None
     persona_id: UUID | None = None
     compte_id: UUID | None = None
-    landing_page_id: UUID | None = None
+    landing_page_id: str | None = None
     active: bool | None = None
     group_name: str | None = None
 
