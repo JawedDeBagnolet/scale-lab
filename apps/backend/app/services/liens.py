@@ -157,28 +157,29 @@ async def get_link_analytics(
         ClickEvent.clicked_at >= cutoff,
     )
 
-    # Totals
+    # Base filters
+    pv_filter = [ClickEvent.link_id == link_id, ClickEvent.clicked_at >= cutoff, ClickEvent.button_idx.is_(None)]
+    all_filter = [ClickEvent.link_id == link_id, ClickEvent.clicked_at >= cutoff]
+
+    # Totals (page views only for clicks/unique/bots, CTA = button clicks)
     totals_q = select(
-        func.count().label("total"),
-        func.count().filter(ClickEvent.is_unique.is_(True)).label("unique"),
-        func.count().filter(ClickEvent.is_bot.is_(True)).label("bots"),
+        func.count().filter(ClickEvent.button_idx.is_(None)).label("total"),
+        func.count().filter(ClickEvent.is_unique.is_(True), ClickEvent.button_idx.is_(None)).label("unique"),
+        func.count().filter(ClickEvent.is_bot.is_(True), ClickEvent.button_idx.is_(None)).label("bots"),
         func.count().filter(ClickEvent.button_idx.isnot(None)).label("cta"),
-    ).where(
-        ClickEvent.link_id == link_id,
-        ClickEvent.clicked_at >= cutoff,
-    )
+    ).where(*all_filter)
     row = (await db.execute(totals_q)).one()
 
-    # By day
+    # By day (page views for clicks/unique/bots, button clicks for cta)
     day_q = (
         select(
             cast(ClickEvent.clicked_at, Date).label("day"),
-            func.count().label("clicks"),
-            func.count().filter(ClickEvent.is_unique.is_(True)).label("unique"),
-            func.count().filter(ClickEvent.is_bot.is_(True)).label("bots"),
+            func.count().filter(ClickEvent.button_idx.is_(None)).label("clicks"),
+            func.count().filter(ClickEvent.is_unique.is_(True), ClickEvent.button_idx.is_(None)).label("unique"),
+            func.count().filter(ClickEvent.is_bot.is_(True), ClickEvent.button_idx.is_(None)).label("bots"),
             func.count().filter(ClickEvent.button_idx.isnot(None)).label("cta"),
         )
-        .where(ClickEvent.link_id == link_id, ClickEvent.clicked_at >= cutoff)
+        .where(*all_filter)
         .group_by(text("1"))
         .order_by(text("1"))
     )
@@ -188,11 +189,11 @@ async def get_link_analytics(
         for r in day_rows
     ]
 
-    # Dimension breakdowns
+    # Dimension breakdowns (page views only — CTA clicks have no geo/device data)
     async def breakdown(col):
         q = (
             select(col, func.count().label("n"))
-            .where(ClickEvent.link_id == link_id, ClickEvent.clicked_at >= cutoff, col.isnot(None))
+            .where(*pv_filter, col.isnot(None))
             .group_by(col)
             .order_by(func.count().desc())
             .limit(50)
