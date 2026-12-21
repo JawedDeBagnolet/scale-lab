@@ -706,6 +706,7 @@ if ('serviceWorker' in navigator) {
       plat: l.plateforme || '',
       persona: l.persona_id || null,
       acc: l.compte_id || null,
+      lp: l.landing_page_id || null,
       active: l.active !== false,
       group: l.group_name || null,
       created: l.created_at,
