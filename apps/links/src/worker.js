@@ -848,6 +848,7 @@ function renderLP(template, link) {
   // ── Blocks ──
   const rawBlocks = raw.blocks || [];
   const workerBlocks = link.blocks || [];
+  const _dbg = `<!-- debug: workerBlocks=${workerBlocks.length} rawBlocks=${rawBlocks.length} type=${link.type} lp_ref=${link.lp_ref||''} _raw=${!!raw.blocks} -->`;
   const blocks = workerBlocks.map((b, idx) => {
     try {
     const rb = rawBlocks[idx] || {};
@@ -940,7 +941,7 @@ ${borderCss}${btnCss}
 <h1>${esc(name)} ${verifiedHTML}</h1>
 ${bioHTML ? `<div class="bio">${bioHTML}</div>` : ""}${locHTML}${chipsHTML}
 ${socialsHTML ? `<nav class="soc">${socialsHTML}</nav>` : ""}${audioHTML}
-<section class="blocks">${blocks}</section>
+${_dbg}<section class="blocks">${blocks}</section>
 </main>
 ${_renderDecoderJS(link)}${_renderTrackingPixels(link)}${isLg && shape === "liquidglass" && bgUrl ? _renderWebGLScript(link, bgUrl, blurPx) : ""}
 </body></html>`;
