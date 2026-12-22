@@ -481,7 +481,7 @@ class Component extends DCLogic {
       if (ms && ms.count > 0) {
         S.reach[d] = ms.reach; S.impr[d] = ms.impressions; S.views[d] = ms.views;
         S.likes[d] = ms.likes; S.comments[d] = ms.comments; S.shares[d] = ms.shares + ms.reshares; S.saves[d] = ms.saves;
-        S.visits[d] = ms.profileVisits || s.profileVisits;
+        S.visits[d] = s.profileVisits || ms.profileVisits;
       } else {
         S.reach[d] = s.reach; S.impr[d] = s.impressions; S.views[d] = s.impressions;
         S.likes[d] = s.engagements * .6; S.comments[d] = s.engagements * .15; S.shares[d] = s.engagements * .15; S.saves[d] = s.engagements * .1;
