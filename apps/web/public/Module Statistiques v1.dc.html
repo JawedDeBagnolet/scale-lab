@@ -299,7 +299,7 @@ a:hover { color: #b9d0ff; }
 <div style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:61;width:672px;border-radius:20px;padding:0;background:linear-gradient(155deg,rgba(48,52,84,.42),rgba(18,20,34,.34));backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.14);box-shadow:0 30px 80px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.14);display:grid;grid-template-columns:170px 1fr;overflow:hidden">
 <div style="padding:16px 14px;border-right:1px solid rgba(255,255,255,.06);display:flex;flex-direction:column;gap:4px">
 <div style="font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#6b7289;padding:6px 8px 8px">Raccourcis</div>
-<sc-for list="{{ calPresets }}" as="cp" hint-placeholder-count="5"><div onClick="{{ cp.go }}" style="padding:7px 10px;border-radius:8px;font-size:12.5px;color:#c5c9d8;cursor:pointer" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa">{{ cp.label }}</div></sc-for>
+<sc-for list="{{ calPresets }}" as="cp" hint-placeholder-count="8"><div onClick="{{ cp.go }}" style="padding:7px 10px;border-radius:8px;font-size:12.5px;cursor:pointer;display:flex;align-items:center;gap:6px;{{ cp.activeStyle }}" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa"><sc-if value="{{ cp.active }}"><i class="ph ph-check" style="font-size:12px"></i></sc-if><span style="flex:1">{{ cp.label }}</span><span style="font-size:11px;color:#6b7289">{{ cp.badge }}</span></div></sc-for>
 </div>
 <div style="padding:16px 18px;display:flex;flex-direction:column;gap:12px">
 <div style="display:flex;align-items:center;gap:10px">
@@ -311,7 +311,7 @@ a:hover { color: #b9d0ff; }
 </div>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px" ref="{{ calGridRef }}"></div>
 <div style="display:flex;align-items:center;gap:10px;padding-top:4px;border-top:1px solid rgba(255,255,255,.06)">
-<div style="display:flex;align-items:center;gap:6px;font-size:12px;color:#8a91a8"><i class="ph ph-calendar-blank" style="font-size:14px"></i>{{ calRangeTxt }}</div>
+<div style="display:flex;flex-direction:column;gap:2px"><div style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:#f2f3fa">{{ calRangeTxt }}</div><sc-if value="{{ calCompTxt }}"><div style="display:flex;align-items:center;gap:6px;font-size:11px;color:#6b7289"><span style="width:12px;height:2px;background:#555872;border-radius:1px"></span>{{ calCompTxt }}</div></sc-if></div>
 <span style="flex:1"></span>
 <div onClick="{{ closeCal }}" style="height:34px;padding:0 14px;border-radius:9px;display:flex;align-items:center;font-size:12.5px;color:#c5c9d8;cursor:pointer;border:1px solid rgba(255,255,255,.1)" style-hover="background:rgba(255,255,255,.05)">Annuler</div>
 <sc-if value="{{ calApplyOk }}"><div onClick="{{ applyCal }}" style="height:34px;padding:0 14px;border-radius:9px;display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:#ffffff;cursor:pointer;background:linear-gradient(135deg,#6d5ef0,#4b7bf5);box-shadow:0 4px 14px rgba(99,102,241,.35)"><i class="ph ph-check" style="font-size:13px"></i>Appliquer</div></sc-if>
@@ -576,7 +576,7 @@ class Component extends DCLogic {
     this.setState({ range: [from, to], period: days, cal: null, hover: null });
   }
   buildCal(out) {
-    const s = this.state; if (!s.cal) { out.calGrid = []; out.calPresets = []; out.calMonthLeft = ''; out.calMonthRight = ''; out.calApplyOk = false; out.calRangeTxt = ''; out.calPrevMonth = () => {}; out.calNextMonth = () => {}; out.applyCal = () => {}; return; }
+    const s = this.state; if (!s.cal) { out.calGrid = []; out.calPresets = []; out.calMonthLeft = ''; out.calMonthRight = ''; out.calApplyOk = false; out.calRangeTxt = ''; out.calCompTxt = ''; out.calPrevMonth = () => {}; out.calNextMonth = () => {}; out.applyCal = () => {}; return; }
     const cal = s.cal; const N = this.N; const today = new Date(); today.setHours(0,0,0,0);
     const v = cal.view; const m1 = this.monthStart(v); const m2 = this.addMonths(m1, 1);
     const mNames = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
@@ -586,8 +586,39 @@ class Component extends DCLogic {
     out.calNextMonth = () => { const nxt = this.addMonths(cal.view, 1); if (nxt <= today) this.setState(p => ({ cal: { ...p.cal, view: nxt } })); };
     out.applyCal = () => this.applyCal();
     out.calApplyOk = cal.start != null && cal.end != null;
-    out.calRangeTxt = cal.start != null && cal.end != null ? this.dd(cal.start) + ' → ' + this.dd(cal.end) : cal.start != null ? this.dd(cal.start) + ' → …' : 'Sélectionne deux dates';
-    out.calPresets = [{ label: 'Hier', go: () => { const y = this.N - 2; this.setState({ range: [y, y + 1], period: 1, cal: null, hover: null }); } }].concat([[7,'7 jours'],[14,'14 jours'],[30,'30 jours'],[60,'60 jours'],[90,'90 jours']].map(p => ({ label: p[1], go: () => this.calPreset(p[0]) })));
+    if (cal.start != null && cal.end != null) {
+      const dur = cal.end - cal.start + 1;
+      const compEnd = cal.start - 1;
+      const compStart = compEnd - dur + 1;
+      out.calRangeTxt = this.dd(cal.start) + ' → ' + this.dd(cal.end) + ' · ' + dur + ' jours';
+      out.calCompTxt = 'Comparé au ' + this.dd(compStart) + ' → ' + this.dd(compEnd);
+    } else if (cal.start != null) {
+      out.calRangeTxt = this.dd(cal.start) + ' → …';
+      out.calCompTxt = '';
+    } else {
+      out.calRangeTxt = 'Sélectionne deux dates';
+      out.calCompTxt = '';
+    }
+    const curP = s.range ? (s.range[1] - s.range[0]) : (s.period || 7);
+    const isCustomRange = !!s.range;
+    const todayMonth = new Date(); todayMonth.setHours(0,0,0,0);
+    const thisMoDays = todayMonth.getDate();
+    const lastMoEnd = new Date(todayMonth.getFullYear(), todayMonth.getMonth(), 0);
+    const lastMoDays = lastMoEnd.getDate();
+    const presetDefs = [
+      { label: 'Hier', days: 1, go: () => { const y = this.N - 2; this.setState({ range: [y, y + 1], period: 1, cal: null, hover: null }); } },
+      { label: '7 derniers jours', days: 7, go: () => this.calPreset(7) },
+      { label: '14 derniers jours', days: 14, go: () => this.calPreset(14) },
+      { label: '30 derniers jours', days: 30, go: () => this.calPreset(30) },
+      { label: 'Ce mois-ci', days: thisMoDays, go: () => this.calPreset(thisMoDays) },
+      { label: 'Mois dernier', days: lastMoDays, go: () => { const e = new Date(todayMonth.getFullYear(), todayMonth.getMonth(), 0); const st = new Date(e.getFullYear(), e.getMonth(), 1); this.setState({ range: [this.idxOf(st), this.idxOf(e) + 1], period: lastMoDays, cal: null, hover: null }); } },
+      { label: '90 derniers jours', days: 90, go: () => this.calPreset(90) },
+      { label: 'Tout l\'historique', days: N, go: () => this.calPreset(N) }
+    ];
+    out.calPresets = presetDefs.map(p => {
+      const act = !isCustomRange && curP === p.days;
+      return { label: p.label, badge: p.days + ' j', active: act, activeStyle: act ? 'background:rgba(109,94,240,.22);color:#cfd3ff' : 'color:#c5c9d8', go: p.go };
+    });
     // Build month grids
     const buildMonth = (mDate) => {
       const y = mDate.getFullYear(), m = mDate.getMonth();
@@ -658,7 +689,7 @@ class Component extends DCLogic {
     const s = this.state; if (!s.cal) { el.innerHTML = ''; return; }
     const cal = s.cal; const N = this.N; const today = new Date(); today.setHours(0,0,0,0);
     const v = cal.view; const m1 = this.monthStart(v); const m2 = this.addMonths(m1, 1);
-    const dayHeaders = ['Lu','Ma','Me','Je','Ve','Sa','Di'];
+    const dayHeaders = ['L','M','M','J','V','S','D'];
     const renderMonth = (mDate) => {
       const y = mDate.getFullYear(), m = mDate.getMonth();
       const first = new Date(y, m, 1); const dow = (first.getDay() + 6) % 7;
