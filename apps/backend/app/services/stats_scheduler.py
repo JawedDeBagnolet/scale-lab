@@ -304,11 +304,15 @@ async def _insights_tick():
                 account_data = await client.get_account_insights(ds_user_id)
                 if account_data:
                     ai = account_data.get("account_insights_unit", {})
+                    # IG returns rolling 7-day totals — divide by 7 for daily estimate
+                    raw_pv = ai.get("profile_visits_metric_count", 0) or 0
+                    raw_reach = ai.get("reach_metric_count", 0) or 0
+                    raw_impr = ai.get("impressions_metric_count", 0) or 0
                     await _upsert_daily_stat(
                         db, compte.id, today,
-                        profile_visits=ai.get("profile_visits_metric_count", 0) or 0,
-                        reach=ai.get("reach_metric_count", 0) or 0,
-                        impressions=ai.get("impressions_metric_count", 0) or 0,
+                        profile_visits=round(raw_pv / 7),
+                        reach=round(raw_reach / 7),
+                        impressions=round(raw_impr / 7),
                     )
                     total_account += 1
 

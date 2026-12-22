@@ -345,12 +345,13 @@ async def fetch_account_insights(db: AsyncSession) -> dict:
                 parsed["followers"] = user_info.get("follower_count", 0)
 
             # ── 2. Account insights (ads/graphql) → profile visits ──
+            # IG returns rolling 7-day totals — divide by 7 for daily estimate
             account_data = await client.get_account_insights(ds_user_id)
             if account_data:
                 ai = account_data.get("account_insights_unit", {})
-                parsed["profile_visits"] = ai.get("profile_visits_metric_count", 0) or 0
-                parsed["reach"] = ai.get("reach_metric_count", 0) or 0
-                parsed["impressions"] = ai.get("impressions_metric_count", 0) or 0
+                parsed["profile_visits"] = round((ai.get("profile_visits_metric_count", 0) or 0) / 7)
+                parsed["reach"] = round((ai.get("reach_metric_count", 0) or 0) / 7)
+                parsed["impressions"] = round((ai.get("impressions_metric_count", 0) or 0) / 7)
 
             # ── 3. Post grid (ads/graphql) → reach, impressions per post ──
             posts = await client.get_post_grid_insights(ds_user_id)
