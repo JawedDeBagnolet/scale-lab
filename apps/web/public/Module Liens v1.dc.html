@@ -1270,7 +1270,7 @@ class Component extends DCLogic {
     const isCustom = !!s.range;
     const P = s.period || 30;
     out.periodLabel = isCustom ? this.rangeTxt(s.range) : P + ' jours';
-    out.openCal = () => { const endDate = isCustom ? this.date(s.range[1] - 1) : new Date(); this._calKey = null; this.setState({ cal: { view: this.viewFor(endDate), start: isCustom ? s.range[0] : null, end: isCustom ? s.range[1] - 1 : null, hover: null } }); };
+    out.openCal = () => { const curFrom = isCustom ? s.range[0] : this.N - P; const curTo = isCustom ? s.range[1] - 1 : this.N - 1; const endDate = this.date(curTo); this._calKey = null; this.setState({ cal: { view: this.viewFor(endDate), start: curFrom, end: curTo, hover: null } }); };
     out.showPeriod = T !== 'domains';
     // Calendar popover
     out.calOpen = !!s.cal;

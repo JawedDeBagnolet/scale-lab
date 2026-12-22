@@ -72,7 +72,33 @@ a:hover { color: #b9d0ff; }
 <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap">
 <div style="min-width:0"><div style="font-size:12px;color:#5b6175;margin-bottom:6px">Workspace France</div><div style="font-size:26px;font-weight:600;letter-spacing:-.01em;color:#f2f3fa;line-height:1.15">Statistiques</div><div style="font-size:13px;color:#8a91a8;margin-top:5px">{{ subtitle }}</div></div>
 <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-<div onClick="{{ openCal }}" style="display:flex;align-items:center;gap:6px;height:34px;padding:0 14px;border-radius:10px;font-size:13px;font-weight:500;cursor:pointer;color:#f2f3fa;background:linear-gradient(135deg,#6d5ef0,#4b7bf5);box-shadow:0 4px 14px rgba(99,102,241,.25)" style-hover="box-shadow:0 4px 18px rgba(99,102,241,.4)"><i class="ph ph-calendar-blank" style="font-size:14px"></i>{{ periodLabel }}</div>
+<div style="position:relative"><div onClick="{{ openCal }}" style="display:flex;align-items:center;gap:6px;height:34px;padding:0 14px;border-radius:10px;font-size:13px;font-weight:500;cursor:pointer;color:#f2f3fa;background:linear-gradient(135deg,#6d5ef0,#4b7bf5);box-shadow:0 4px 14px rgba(99,102,241,.25)" style-hover="box-shadow:0 4px 18px rgba(99,102,241,.4)"><i class="ph ph-calendar-blank" style="font-size:14px"></i>{{ periodLabel }}</div>
+<sc-if value="{{ calOpen }}">
+<div onClick="{{ closeCal }}" style="position:fixed;inset:0;z-index:60"></div>
+<div style="position:absolute;top:calc(100% + 8px);right:0;z-index:61;width:672px;border-radius:20px;padding:0;background:linear-gradient(155deg,rgba(48,52,84,.92),rgba(18,20,34,.94));backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.14);box-shadow:0 30px 80px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.14);display:grid;grid-template-columns:170px 1fr;overflow:hidden">
+<div style="padding:16px 14px;border-right:1px solid rgba(255,255,255,.06);display:flex;flex-direction:column;gap:4px">
+<div style="font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#6b7289;padding:6px 8px 8px">Raccourcis</div>
+<sc-for list="{{ calPresets }}" as="cp" hint-placeholder-count="8"><div onClick="{{ cp.go }}" style="padding:7px 10px;border-radius:8px;font-size:12.5px;color:#c5c9d8;cursor:pointer;display:flex;align-items:center;gap:6px" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa"><span style="flex:1">{{ cp.label }}</span><span style="font-size:11px;color:#6b7289">{{ cp.badge }}</span></div></sc-for>
+</div>
+<div style="padding:16px 18px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:10px">
+<span onClick="{{ calPrevMonth }}" style="width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#c5c9d8;cursor:pointer;border:1px solid rgba(255,255,255,.08)" style-hover="background:rgba(255,255,255,.06)"><i class="ph ph-caret-left" style="font-size:14px"></i></span>
+<span style="flex:1;text-align:center;font-size:13px;font-weight:600;color:#f2f3fa">{{ calMonthLeft }}</span>
+<span style="width:20px"></span>
+<span style="flex:1;text-align:center;font-size:13px;font-weight:600;color:#f2f3fa">{{ calMonthRight }}</span>
+<span onClick="{{ calNextMonth }}" style="width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#c5c9d8;cursor:pointer;border:1px solid rgba(255,255,255,.08)" style-hover="background:rgba(255,255,255,.06)"><i class="ph ph-caret-right" style="font-size:14px"></i></span>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px" ref="{{ calGridRef }}"></div>
+<div style="display:flex;align-items:center;gap:10px;padding-top:4px;border-top:1px solid rgba(255,255,255,.06)">
+<div style="display:flex;flex-direction:column;gap:2px"><div style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:#f2f3fa">{{ calRangeTxt }}</div><sc-if value="{{ calCompTxt }}"><div style="display:flex;align-items:center;gap:6px;font-size:11px;color:#6b7289"><span style="width:12px;height:2px;background:#555872;border-radius:1px"></span>{{ calCompTxt }}</div></sc-if></div>
+<span style="flex:1"></span>
+<div onClick="{{ closeCal }}" style="height:34px;padding:0 14px;border-radius:9px;display:flex;align-items:center;font-size:12.5px;color:#c5c9d8;cursor:pointer;border:1px solid rgba(255,255,255,.1)" style-hover="background:rgba(255,255,255,.05)">Annuler</div>
+<sc-if value="{{ calApplyOk }}"><div onClick="{{ applyCal }}" style="height:34px;padding:0 14px;border-radius:9px;display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:#ffffff;cursor:pointer;background:linear-gradient(135deg,#6d5ef0,#4b7bf5);box-shadow:0 4px 14px rgba(99,102,241,.35)"><i class="ph ph-check" style="font-size:13px"></i>Appliquer</div></sc-if>
+</div>
+</div>
+</div>
+</sc-if>
+</div>
 <div onClick="{{ toggleCompare }}" style="{{ compareStyle }}" style-hover="border-color:rgba(255,255,255,.2)"><i class="{{ compareIcon }}" style="font-size:15px"></i>vs période précédente</div>
 </div>
 </div>
@@ -294,31 +320,6 @@ a:hover { color: #b9d0ff; }
 </div>
 </div>
 
-<sc-if value="{{ calOpen }}">
-<div onClick="{{ closeCal }}" style="position:fixed;inset:0;z-index:60;background:rgba(5,6,12,.45);backdrop-filter:blur(2px)"></div>
-<div style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:61;width:672px;border-radius:20px;padding:0;background:linear-gradient(155deg,rgba(48,52,84,.42),rgba(18,20,34,.34));backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.14);box-shadow:0 30px 80px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.14);display:grid;grid-template-columns:170px 1fr;overflow:hidden">
-<div style="padding:16px 14px;border-right:1px solid rgba(255,255,255,.06);display:flex;flex-direction:column;gap:4px">
-<div style="font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#6b7289;padding:6px 8px 8px">Raccourcis</div>
-<sc-for list="{{ calPresets }}" as="cp" hint-placeholder-count="8"><div onClick="{{ cp.go }}" style="padding:7px 10px;border-radius:8px;font-size:12.5px;cursor:pointer;display:flex;align-items:center;gap:6px;{{ cp.activeStyle }}" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa"><sc-if value="{{ cp.active }}"><i class="ph ph-check" style="font-size:12px"></i></sc-if><span style="flex:1">{{ cp.label }}</span><span style="font-size:11px;color:#6b7289">{{ cp.badge }}</span></div></sc-for>
-</div>
-<div style="padding:16px 18px;display:flex;flex-direction:column;gap:12px">
-<div style="display:flex;align-items:center;gap:10px">
-<span onClick="{{ calPrevMonth }}" style="width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#c5c9d8;cursor:pointer;border:1px solid rgba(255,255,255,.08)" style-hover="background:rgba(255,255,255,.06)"><i class="ph ph-caret-left" style="font-size:14px"></i></span>
-<span style="flex:1;text-align:center;font-size:13px;font-weight:600;color:#f2f3fa">{{ calMonthLeft }}</span>
-<span style="width:20px"></span>
-<span style="flex:1;text-align:center;font-size:13px;font-weight:600;color:#f2f3fa">{{ calMonthRight }}</span>
-<span onClick="{{ calNextMonth }}" style="width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#c5c9d8;cursor:pointer;border:1px solid rgba(255,255,255,.08)" style-hover="background:rgba(255,255,255,.06)"><i class="ph ph-caret-right" style="font-size:14px"></i></span>
-</div>
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px" ref="{{ calGridRef }}"></div>
-<div style="display:flex;align-items:center;gap:10px;padding-top:4px;border-top:1px solid rgba(255,255,255,.06)">
-<div style="display:flex;flex-direction:column;gap:2px"><div style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:#f2f3fa">{{ calRangeTxt }}</div><sc-if value="{{ calCompTxt }}"><div style="display:flex;align-items:center;gap:6px;font-size:11px;color:#6b7289"><span style="width:12px;height:2px;background:#555872;border-radius:1px"></span>{{ calCompTxt }}</div></sc-if></div>
-<span style="flex:1"></span>
-<div onClick="{{ closeCal }}" style="height:34px;padding:0 14px;border-radius:9px;display:flex;align-items:center;font-size:12.5px;color:#c5c9d8;cursor:pointer;border:1px solid rgba(255,255,255,.1)" style-hover="background:rgba(255,255,255,.05)">Annuler</div>
-<sc-if value="{{ calApplyOk }}"><div onClick="{{ applyCal }}" style="height:34px;padding:0 14px;border-radius:9px;display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:#ffffff;cursor:pointer;background:linear-gradient(135deg,#6d5ef0,#4b7bf5);box-shadow:0 4px 14px rgba(99,102,241,.35)"><i class="ph ph-check" style="font-size:13px"></i>Appliquer</div></sc-if>
-</div>
-</div>
-</div>
-</sc-if>
 
 <sc-if value="{{ detOpen }}">
 <div onClick="{{ closeDet }}" style="position:fixed;inset:0;z-index:60;background:rgba(5,6,12,.62);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:24px">
@@ -807,7 +808,7 @@ class Component extends DCLogic {
     const pf = from - P;
     const isCustom = !!s.range;
     out.periodLabel = isCustom ? this.rangeTxt(s.range) : P + ' jours';
-    out.openCal = () => { const endDate = isCustom ? this.date(s.range[1] - 1) : new Date(); this._calKey = null; this.setState({ cal: { view: this.viewFor(endDate), start: isCustom ? s.range[0] : null, end: isCustom ? s.range[1] - 1 : null, hover: null } }); };
+    out.openCal = () => { const curFrom = isCustom ? s.range[0] : N - P; const curTo = isCustom ? s.range[1] - 1 : N - 1; const endDate = this.date(curTo); this._calKey = null; this.setState({ cal: { view: this.viewFor(endDate), start: curFrom, end: curTo, hover: null } }); };
     out.calOpen = !!s.cal;
     out.closeCal = () => this.setState({ cal: null });
     this.buildCal(out);
