@@ -294,6 +294,32 @@ a:hover { color: #b9d0ff; }
 </div>
 </div>
 
+<sc-if value="{{ calOpen }}">
+<div onClick="{{ closeCal }}" style="position:fixed;inset:0;z-index:60;background:rgba(5,6,12,.45);backdrop-filter:blur(2px)"></div>
+<div style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:61;width:672px;border-radius:20px;padding:0;background:linear-gradient(155deg,rgba(48,52,84,.42),rgba(18,20,34,.34));backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.14);box-shadow:0 30px 80px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.14);display:grid;grid-template-columns:170px 1fr;overflow:hidden">
+<div style="padding:16px 14px;border-right:1px solid rgba(255,255,255,.06);display:flex;flex-direction:column;gap:4px">
+<div style="font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#6b7289;padding:6px 8px 8px">Raccourcis</div>
+<sc-for list="{{ calPresets }}" as="cp" hint-placeholder-count="5"><div onClick="{{ cp.go }}" style="padding:7px 10px;border-radius:8px;font-size:12.5px;color:#c5c9d8;cursor:pointer" style-hover="background:rgba(255,255,255,.06);color:#f2f3fa">{{ cp.label }}</div></sc-for>
+</div>
+<div style="padding:16px 18px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:10px">
+<span onClick="{{ calPrevMonth }}" style="width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#c5c9d8;cursor:pointer;border:1px solid rgba(255,255,255,.08)" style-hover="background:rgba(255,255,255,.06)"><i class="ph ph-caret-left" style="font-size:14px"></i></span>
+<span style="flex:1;text-align:center;font-size:13px;font-weight:600;color:#f2f3fa">{{ calMonthLeft }}</span>
+<span style="width:20px"></span>
+<span style="flex:1;text-align:center;font-size:13px;font-weight:600;color:#f2f3fa">{{ calMonthRight }}</span>
+<span onClick="{{ calNextMonth }}" style="width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#c5c9d8;cursor:pointer;border:1px solid rgba(255,255,255,.08)" style-hover="background:rgba(255,255,255,.06)"><i class="ph ph-caret-right" style="font-size:14px"></i></span>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px" ref="{{ calGridRef }}"></div>
+<div style="display:flex;align-items:center;gap:10px;padding-top:4px;border-top:1px solid rgba(255,255,255,.06)">
+<div style="display:flex;align-items:center;gap:6px;font-size:12px;color:#8a91a8"><i class="ph ph-calendar-blank" style="font-size:14px"></i>{{ calRangeTxt }}</div>
+<span style="flex:1"></span>
+<div onClick="{{ closeCal }}" style="height:34px;padding:0 14px;border-radius:9px;display:flex;align-items:center;font-size:12.5px;color:#c5c9d8;cursor:pointer;border:1px solid rgba(255,255,255,.1)" style-hover="background:rgba(255,255,255,.05)">Annuler</div>
+<sc-if value="{{ calApplyOk }}"><div onClick="{{ applyCal }}" style="height:34px;padding:0 14px;border-radius:9px;display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:#ffffff;cursor:pointer;background:linear-gradient(135deg,#6d5ef0,#4b7bf5);box-shadow:0 4px 14px rgba(99,102,241,.35)"><i class="ph ph-check" style="font-size:13px"></i>Appliquer</div></sc-if>
+</div>
+</div>
+</div>
+</sc-if>
+
 <sc-if value="{{ detOpen }}">
 <div onClick="{{ closeDet }}" style="position:fixed;inset:0;z-index:60;background:rgba(5,6,12,.62);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:24px">
 <div onClick="{{ stopProp }}" style="width:min(1000px,100%);max-height:calc(100vh - 48px);overflow-y:auto;border-radius:22px;padding:22px 24px;display:flex;flex-direction:column;gap:16px;background:linear-gradient(155deg,rgba(48,52,84,.42),rgba(18,20,34,.34));backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.14);box-shadow:0 30px 80px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.14)">
@@ -382,7 +408,7 @@ class Component extends DCLogic {
   GM = { net: ['Abonnés nets', a => a.net, 0, 'ph ph-trend-up'], reach: ['Portée', a => a.reach, 0, 'ph ph-broadcast'], impr: ['Impressions', a => a.impr, 0, 'ph ph-eye'], ipp: ['Impressions / post', a => a.pub ? a.impr / a.pub : 0, 2, 'ph ph-chart-bar'], eng: ['Engagements', a => a.eng, 0, 'ph ph-heart'], er: ['Taux d\'engagement', a => a.er, 1, 'ph ph-percent'], visits: ['Visites de profil', a => a.visits, 0, 'ph ph-user-focus'], bio: ['Clics en bio', a => a.bio, 0, 'ph ph-link'], tg: ['Nouveau Sub', a => a.tg, 0, 'ph ph-telegram-logo'], conv: ['Taux de conversion', a => a.bio ? a.tg / a.bio * 100 : 0, 1, 'ph ph-arrows-merge'], pub: ['Publications', a => a.pub, 0, 'ph ph-paper-plane-tilt'] };
   goalSuggest(k, pid, f) { const a = this.agg(this.accs.filter(x => x.persona === pid), this.N - 30, this.N); const m = this.GM[k]; const v = m[1](a); if (m[2] === 1) return Math.max(.5, Math.round(v * 1.1 * 10) / 10); const t = v * 1.15 * (m[2] ? 1 : (f || 30) / 30); const mag = t >= 1e5 ? 1000 : t >= 1e4 ? 500 : t >= 1000 ? 100 : t >= 100 ? 10 : 1; return Math.max(mag, Math.round(t / mag) * mag); }
   METRICS = [['followers', 'Abonnés'], ['net', 'Gain net'], ['reach', 'Portée'], ['eng', 'Engagements'], ['er', 'Taux d\'eng.'], ['visits', 'Visites'], ['bio', 'Clics en bio'], ['tg', 'Nouveau Sub'], ['conv', 'Taux de conversion']];
-  state = { ready: false, period: 7, compare: true, mkt: 'all', plat: 'all', pers: [], acc: null, accOpen: false, accQ: '', metric: 'followers', split: 'total', hover: null, pSort: ['net', -1], tSort: ['net', -1], tQ: '', rank: 'growth', goals: [], goalsEd: null, rules: { drop: 2, reach: 40, er: 2, tg: true }, rulesEd: null, ignored: {}, toast: null, showTop: false, navCollapsed: false, mapReady: false };
+  state = { ready: false, period: 7, compare: true, mkt: 'all', plat: 'all', pers: [], acc: null, accOpen: false, accQ: '', metric: 'followers', split: 'total', hover: null, pSort: ['net', -1], tSort: ['net', -1], tQ: '', rank: 'growth', goals: [], goalsEd: null, rules: { drop: 2, reach: 40, er: 2, tg: true }, rulesEd: null, ignored: {}, toast: null, showTop: false, navCollapsed: false, mapReady: false, range: null, cal: null };
 
   startDrift(box) {
     const cols = [[124, 108, 246], [75, 123, 245], [150, 122, 250], [96, 150, 240]];
@@ -400,9 +426,9 @@ class Component extends DCLogic {
     if (window.SCALE_DATA) boot(); else this._sd = setInterval(() => { if (window.SCALE_DATA) { clearInterval(this._sd); boot(); } }, 80);
     this._mp = setInterval(() => { if (window.d3 && window.topojson) { clearInterval(this._mp); fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json').then(r => r.json()).then(t => { this._countries = window.topojson.feature(t, t.objects.countries).features; this.setState({ mapReady: true }); }).catch(() => {}); } }, 120);
     this._rs = () => { this._mapKey = null; this.drawMap(); }; window.addEventListener('resize', this._rs);
-    this._key = e => { if (e.key !== 'Escape') return; if (this.state.det) this.setState({ det: null }); else if (this.state.goalsEd) this.setState({ goalsEd: null }); else if (this.state.rulesEd) this.setState({ rulesEd: null }); else if (this.state.accOpen) this.setState({ accOpen: false }); }; window.addEventListener('keydown', this._key);
+    this._key = e => { if (e.key === 'Escape') { if (this.state.cal) this.setState({ cal: null }); else if (this.state.det) this.setState({ det: null }); else if (this.state.goalsEd) this.setState({ goalsEd: null }); else if (this.state.rulesEd) this.setState({ rulesEd: null }); else if (this.state.accOpen) this.setState({ accOpen: false }); } if (e.key === 'Enter' && this.state.cal && this.state.cal.start != null && this.state.cal.end != null) { this.applyCal(); } }; window.addEventListener('keydown', this._key);
   }
-  componentDidUpdate() { this.drawMap(); }
+  componentDidUpdate() { this.drawMap(); this.drawCalGrid(); }
   componentWillUnmount() { clearTimeout(this._tt); clearInterval(this._sd); clearInterval(this._mp); window.removeEventListener('resize', this._rs); window.removeEventListener('keydown', this._key); if (this._drift) { cancelAnimationFrame(this._drift.raf); this._drift.blobs.forEach(b => b.el.remove()); this._drift.dots.remove(); this._drift = null; } }
 
   build() {
@@ -525,6 +551,86 @@ class Component extends DCLogic {
   inF(a, skip) { const s = this.state; return (skip === 'mkt' || s.mkt === 'all' || a.mk === s.mkt) && (skip === 'plat' || s.plat === 'all' || a.plat === s.plat) && (skip === 'pers' || !s.pers.length || s.pers.indexOf(a.persona) >= 0) && (skip === 'acc' || !s.acc || a.handle === s.acc); }
   pickMkt(m) { this.setState(y => ({ mkt: y.mkt === m ? 'all' : m, acc: null, hover: null })); }
 
+  /* ---- Calendar helpers ---- */
+  idxOf(dt) { const today = new Date(); today.setHours(0,0,0,0); const t = new Date(dt); t.setHours(0,0,0,0); return this.N - 1 - Math.round((today - t) / 864e5); }
+  dl(idx) { const d = this.date(idx); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  monthStart(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
+  addMonths(d, n) { return new Date(d.getFullYear(), d.getMonth() + n, 1); }
+  viewFor(d) { return new Date(d.getFullYear(), d.getMonth() - 1, 1); }
+  rangeTxt(r) { if (!r) return 'Personnalisé'; return this.dd(r[0]) + ' → ' + this.dd(r[1] - 1); }
+  pickDay(dayIdx) {
+    this.setState(prev => {
+      const cal = { ...prev.cal };
+      if (!cal.start || cal.end) { cal.start = dayIdx; cal.end = null; cal.hover = null; }
+      else { const a = Math.min(cal.start, dayIdx), b = Math.max(cal.start, dayIdx); cal.start = a; cal.end = b; }
+      return { cal };
+    });
+  }
+  applyCal() {
+    const cal = this.state.cal; if (!cal || cal.start == null || cal.end == null) return;
+    const from = cal.start, to = cal.end + 1;
+    this.setState({ range: [from, to], period: to - from, cal: null, hover: null });
+  }
+  calPreset(days) {
+    const to = this.N, from = to - days;
+    this.setState({ range: [from, to], period: days, cal: null, hover: null });
+  }
+  buildCal(out) {
+    const s = this.state; if (!s.cal) { out.calGrid = []; out.calPresets = []; out.calMonthLeft = ''; out.calMonthRight = ''; out.calApplyOk = false; out.calRangeTxt = ''; out.calPrevMonth = () => {}; out.calNextMonth = () => {}; out.applyCal = () => {}; return; }
+    const cal = s.cal; const N = this.N; const today = new Date(); today.setHours(0,0,0,0);
+    const v = cal.view; const m1 = this.monthStart(v); const m2 = this.addMonths(m1, 1);
+    const mNames = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+    out.calMonthLeft = mNames[m1.getMonth()] + ' ' + m1.getFullYear();
+    out.calMonthRight = mNames[m2.getMonth()] + ' ' + m2.getFullYear();
+    out.calPrevMonth = () => this.setState(p => ({ cal: { ...p.cal, view: this.addMonths(p.cal.view, -1) } }));
+    out.calNextMonth = () => { const nxt = this.addMonths(cal.view, 1); if (nxt <= today) this.setState(p => ({ cal: { ...p.cal, view: nxt } })); };
+    out.applyCal = () => this.applyCal();
+    out.calApplyOk = cal.start != null && cal.end != null;
+    out.calRangeTxt = cal.start != null && cal.end != null ? this.dd(cal.start) + ' → ' + this.dd(cal.end) : cal.start != null ? this.dd(cal.start) + ' → …' : 'Sélectionne deux dates';
+    out.calPresets = [[7,'7 jours'],[14,'14 jours'],[30,'30 jours'],[60,'60 jours'],[90,'90 jours']].map(p => ({ label: p[1], go: () => this.calPreset(p[0]) }));
+    // Build month grids
+    const buildMonth = (mDate) => {
+      const y = mDate.getFullYear(), m = mDate.getMonth();
+      const first = new Date(y, m, 1); const dow = (first.getDay() + 6) % 7; // monday=0
+      const daysInMonth = new Date(y, m + 1, 0).getDate();
+      const cells = [];
+      for (let i = 0; i < dow; i++) cells.push({ empty: true, style: {} });
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dt = new Date(y, m, d); dt.setHours(0,0,0,0);
+        const idx = this.idxOf(dt);
+        const inRange = idx >= 0 && idx < N;
+        const isFuture = dt > today;
+        const disabled = !inRange || isFuture;
+        const isStart = cal.start === idx;
+        const isEnd = cal.end === idx;
+        const lo = cal.start != null ? cal.start : -1;
+        const hi = cal.end != null ? cal.end : (cal.hover != null ? cal.hover : -1);
+        const rLo = Math.min(lo, hi), rHi = Math.max(lo, hi);
+        const inSel = lo >= 0 && hi >= 0 && idx >= rLo && idx <= rHi;
+        const isToday = dt.getTime() === today.getTime();
+        let bg = 'transparent', color = disabled ? '#555872' : '#e8eaf3', border = 'transparent', fontWeight = 400, borderRadius = '8px';
+        if (isStart || isEnd) { bg = 'linear-gradient(135deg,#6d5ef0,#4b7bf5)'; color = '#ffffff'; fontWeight = 600; borderRadius = '8px'; border = 'transparent'; }
+        else if (inSel && !disabled) { bg = 'rgba(124,108,246,.18)'; color = '#cfd3ff'; borderRadius = '4px'; }
+        if (isToday && !isStart && !isEnd) { border = 'rgba(124,108,246,.6)'; }
+        // Comparison period markers
+        const P2 = cal.end != null ? cal.end - cal.start + 1 : 0;
+        const compLo = cal.start != null && cal.end != null ? cal.start - P2 : -1;
+        const compHi = cal.start != null && cal.end != null ? cal.start - 1 : -1;
+        const inComp = compLo >= 0 && idx >= compLo && idx <= compHi;
+        if (inComp && !inSel && !isStart && !isEnd && !disabled) { bg = 'rgba(255,255,255,.04)'; }
+        cells.push({
+          empty: false, label: String(d), disabled,
+          style: { display: 'flex', alignItems: 'center', justifyContent: 'center', width: 36, height: 32, borderRadius, fontSize: 12.5, fontWeight, cursor: disabled ? 'default' : 'pointer', color, background: bg, border: '1px solid ' + border, transition: 'background .12s, color .12s' },
+          go: disabled ? undefined : () => this.pickDay(idx),
+          hover: disabled ? undefined : () => { if (cal.start != null && cal.end == null) this.setState(p => ({ cal: { ...p.cal, hover: idx } })); },
+          inComp
+        });
+      }
+      return cells;
+    };
+    out.calGrid = [buildMonth(m1), buildMonth(m2)];
+  }
+
   drawMap() {
     const el = this._mapRef && this._mapRef.current; const d3 = window.d3; if (!el || !d3 || !this._countries || !this._mapData) return;
     const W = el.clientWidth, H = el.clientHeight; const key = JSON.stringify(this._mapData) + W + 'x' + H; if (key === this._mapKey) return; this._mapKey = key;
@@ -545,6 +651,61 @@ class Component extends DCLogic {
       const L = { US: [p[0] + r + 8, p[1] - 2, 'start'], FR: [p[0] - r - 8, p[1] - r - 16, 'end'], ES: [p[0] - r - 8, p[1] + r + 6, 'end'] }[c]; const lx = L[0]; const anchor = L[2]; const ly = L[1];
       g.append('text').attr('x', lx).attr('y', ly).attr('text-anchor', anchor).attr('fill', '#f2f3fa').attr('font-family', 'Manrope, sans-serif').attr('font-size', 12.5).attr('font-weight', 600).text(c + ' · ' + m.fTxt);
       g.append('text').attr('x', lx).attr('y', ly + 15).attr('text-anchor', anchor).attr('fill', '#aab0c5').attr('font-family', 'Manrope, sans-serif').attr('font-size', 11).text(m.netTxt + ' sur la période'); });
+  }
+
+  drawCalGrid() {
+    const el = this._calGridRef && this._calGridRef.current; if (!el) return;
+    const s = this.state; if (!s.cal) { el.innerHTML = ''; return; }
+    const cal = s.cal; const N = this.N; const today = new Date(); today.setHours(0,0,0,0);
+    const v = cal.view; const m1 = this.monthStart(v); const m2 = this.addMonths(m1, 1);
+    const dayHeaders = ['Lu','Ma','Me','Je','Ve','Sa','Di'];
+    const renderMonth = (mDate) => {
+      const y = mDate.getFullYear(), m = mDate.getMonth();
+      const first = new Date(y, m, 1); const dow = (first.getDay() + 6) % 7;
+      const daysInMonth = new Date(y, m + 1, 0).getDate();
+      let html = '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px">';
+      dayHeaders.forEach(h => { html += '<div style="text-align:center;font-size:11px;color:#6b7289;padding:4px 0;font-weight:500">' + h + '</div>'; });
+      for (let i = 0; i < dow; i++) html += '<div></div>';
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dt = new Date(y, m, d); dt.setHours(0,0,0,0);
+        const idx = this.idxOf(dt);
+        const inRange = idx >= 0 && idx < N;
+        const isFuture = dt > today;
+        const disabled = !inRange || isFuture;
+        const isStart = cal.start === idx;
+        const isEnd = cal.end === idx;
+        const lo = cal.start != null ? cal.start : -1;
+        const hi = cal.end != null ? cal.end : (cal.hover != null ? cal.hover : -1);
+        const rLo = Math.min(lo, hi), rHi = Math.max(lo, hi);
+        const inSel = lo >= 0 && hi >= 0 && idx >= rLo && idx <= rHi;
+        const isToday = dt.getTime() === today.getTime();
+        const P2 = cal.end != null ? cal.end - cal.start + 1 : 0;
+        const compLo = cal.start != null && cal.end != null ? cal.start - P2 : -1;
+        const compHi = cal.start != null && cal.end != null ? cal.start - 1 : -1;
+        const inComp = compLo >= 0 && idx >= compLo && idx <= compHi && !disabled;
+        let bg = 'transparent', color = disabled ? '#555872' : '#e8eaf3', border = 'transparent', fw = 400, br = '8px';
+        if (isStart || isEnd) { bg = 'linear-gradient(135deg,#6d5ef0,#4b7bf5)'; color = '#fff'; fw = 600; }
+        else if (inSel && !disabled) { bg = 'rgba(124,108,246,.18)'; color = '#cfd3ff'; br = '4px'; }
+        else if (inComp) { bg = 'rgba(255,255,255,.04)'; }
+        if (isToday && !isStart && !isEnd) { border = 'rgba(124,108,246,.6)'; }
+        const cls = disabled ? '' : 'cal-day';
+        html += '<div class="' + cls + '" data-idx="' + idx + '" style="display:flex;align-items:center;justify-content:center;width:100%;height:32px;border-radius:' + br + ';font-size:12.5px;font-weight:' + fw + ';cursor:' + (disabled ? 'default' : 'pointer') + ';color:' + color + ';background:' + bg + ';border:1px solid ' + border + ';transition:background .12s">' + d + '</div>';
+      }
+      html += '</div>';
+      return html;
+    };
+    const key = JSON.stringify(cal);
+    if (key === this._calKey) return;
+    this._calKey = key;
+    el.innerHTML = renderMonth(m1) + renderMonth(m2);
+    // Attach click handlers
+    el.querySelectorAll('.cal-day').forEach(cell => {
+      const idx = parseInt(cell.dataset.idx);
+      cell.addEventListener('click', () => this.pickDay(idx));
+      cell.addEventListener('mouseenter', () => {
+        if (cal.start != null && cal.end == null) this.setState(p => ({ cal: { ...p.cal, hover: idx } }));
+      });
+    });
   }
 
   smoothD(P2) { if (P2.length < 3) return 'M' + P2.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join('L'); let d = 'M' + P2[0][0].toFixed(1) + ',' + P2[0][1].toFixed(1); for (let i = 0; i < P2.length - 1; i++) { const p0 = P2[i - 1] || P2[i], p1 = P2[i], p2 = P2[i + 1], p3 = P2[i + 2] || p2; d += 'C' + (p1[0] + (p2[0] - p0[0]) / 6).toFixed(1) + ',' + (p1[1] + (p2[1] - p0[1]) / 6).toFixed(1) + ' ' + (p2[0] - (p3[0] - p1[0]) / 6).toFixed(1) + ',' + (p2[1] - (p3[1] - p1[1]) / 6).toFixed(1) + ' ' + p2[0].toFixed(1) + ',' + p2[1].toFixed(1); } return d; }
@@ -596,7 +757,7 @@ class Component extends DCLogic {
     const navBottom = [['flow-arrow', 'Scénarios', 'Module%20Scenarios%20v1.dc.html'], ['sliders-horizontal', 'Comportements', 'Module%20Comportements%20v1.dc.html'], ['globe-simple', 'Proxies', 'Module%20Proxies%20v1.dc.html'], ['devices', 'Parc d\'iPhone', 'Module%20Parc%20iPhone%20v1.dc.html'], ['gear', 'Paramètres', 'Module%20Parametres%20v1.dc.html']].map(n => ({ icon: 'ph ph-' + n[0], label: n[1], href: n[2] || '#' }));
     const NI = { display: 'flex', alignItems: 'center', justifyContent: s.navCollapsed ? 'center' : 'flex-start', gap: 10, height: 34, padding: s.navCollapsed ? 0 : '0 10px', borderRadius: 10, cursor: 'pointer' };
     return {
-      stopProp: e => e.stopPropagation(), fxRef: this._fxRef || (this._fxRef = React.createRef()), mainRef: this._mainRef || (this._mainRef = React.createRef()), mapRef: this._mapRef || (this._mapRef = React.createRef()),
+      stopProp: e => e.stopPropagation(), fxRef: this._fxRef || (this._fxRef = React.createRef()), mainRef: this._mainRef || (this._mainRef = React.createRef()), mapRef: this._mapRef || (this._mapRef = React.createRef()), calGridRef: this._calGridRef || (this._calGridRef = React.createRef()),
       onMainScroll: e => { const u = e.currentTarget.scrollTop > 280; if (u !== s.showTop) this.setState({ showTop: u }); }, scrollTop: () => { const el = this._mainRef && this._mainRef.current; if (el) el.scrollTo({ top: 0, behavior: 'smooth' }); },
       topBtnStyle: { position: 'fixed', right: 28, bottom: 28, zIndex: 30, width: 42, height: 42, borderRadius: 99, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#cfd3ff', background: 'rgba(20,23,38,.72)', border: '1px solid rgba(255,255,255,.1)', opacity: s.showTop ? 1 : 0, pointerEvents: s.showTop ? 'auto' : 'none' },
       navStyle: { position: 'relative', width: s.navCollapsed ? 64 : 210, flex: 'none', display: 'flex', flexDirection: 'column', padding: '18px 12px 12px', background: 'rgba(255,255,255,.015)', borderRight: '1px solid rgba(255,255,255,.06)', transition: 'width .2s ease', overflow: 'hidden' },
@@ -612,8 +773,16 @@ class Component extends DCLogic {
     if (!Array.isArray(s.goals)) { const old = s.goals || {}; const ids = Object.keys(old); s.goals = ids.length ? ['net', 'er'].map(k => { const per = {}; ids.forEach(id => { per[id] = { on: true, v: old[id][k] || (k === 'er' ? 4 : 0) }; }); return { metric: k, freq: 30, per }; }) : []; if (!this._fixG) { this._fixG = true; setTimeout(() => { this._fixG = false; this.setState({ goals: s.goals }); }, 0); } }
     if (s.goalsEd && !Array.isArray(s.goalsEd.list)) { s.goalsEd = null; if (!this._fixE) { this._fixE = true; setTimeout(() => { this._fixE = false; this.setState({ goalsEd: null }); }, 0); } }
     const out = this.shellVals(); const D = window.SCALE_DATA;
-    const P = s.period; const N = this.N; const from = N - P, to = N, pf = from - P;
-    out.periodSeg = [[7, '7 jours'], [30, '30 jours'], [90, '90 jours']].map(t => ({ label: t[1], style: this.segStyle(P === t[0]), go: () => this.setState({ period: t[0], hover: null }) }));
+    const N = this.N; let from, to, P;
+    if (s.range) { from = Math.max(0, s.range[0]); to = Math.min(N, s.range[1]); P = to - from; }
+    else { P = s.period; from = N - P; to = N; }
+    const pf = from - P;
+    const isCustom = !!s.range;
+    out.periodSeg = [[7, '7 jours'], [30, '30 jours'], [90, '90 jours']].map(t => ({ label: t[1], style: this.segStyle(!isCustom && P === t[0]), go: () => this.setState({ period: t[0], range: null, cal: null, hover: null }) }));
+    out.periodSeg.push({ label: isCustom ? this.rangeTxt(s.range) : 'Personnalisé', style: this.segStyle(isCustom), go: () => { this.setState({ cal: { view: this.viewFor(new Date()), start: isCustom ? s.range[0] : null, end: isCustom ? s.range[1] - 1 : null, hover: null } }); } });
+    out.calOpen = !!s.cal;
+    out.closeCal = () => this.setState({ cal: null });
+    this.buildCal(out);
     out.compareStyle = { display: 'flex', alignItems: 'center', gap: 7, height: 36, padding: '0 13px', borderRadius: 10, fontSize: 12.5, fontWeight: 500, cursor: 'pointer', whiteSpace: 'nowrap', color: s.compare ? '#f2f3fa' : '#8a91a8', border: '1px solid ' + (s.compare ? 'rgba(124,108,246,.55)' : 'rgba(255,255,255,.08)'), background: s.compare ? 'rgba(124,108,246,.12)' : 'transparent' };
     out.compareIcon = s.compare ? 'ph-fill ph-check-square' : 'ph ph-square'; out.toggleCompare = () => this.setState({ compare: !s.compare });
     out.subtitle = 'Du ' + this.dd(from) + ' au ' + this.dd(to - 1, true) + (s.compare ? ' · comparé au ' + this.dd(pf) + ' – ' + this.dd(from - 1) : '');
