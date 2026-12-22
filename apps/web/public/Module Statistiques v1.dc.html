@@ -587,7 +587,7 @@ class Component extends DCLogic {
     out.applyCal = () => this.applyCal();
     out.calApplyOk = cal.start != null && cal.end != null;
     out.calRangeTxt = cal.start != null && cal.end != null ? this.dd(cal.start) + ' → ' + this.dd(cal.end) : cal.start != null ? this.dd(cal.start) + ' → …' : 'Sélectionne deux dates';
-    out.calPresets = [[7,'7 jours'],[14,'14 jours'],[30,'30 jours'],[60,'60 jours'],[90,'90 jours']].map(p => ({ label: p[1], go: () => this.calPreset(p[0]) }));
+    out.calPresets = [{ label: 'Hier', go: () => { const y = this.N - 2; this.setState({ range: [y, y + 1], period: 1, cal: null, hover: null }); } }].concat([[7,'7 jours'],[14,'14 jours'],[30,'30 jours'],[60,'60 jours'],[90,'90 jours']].map(p => ({ label: p[1], go: () => this.calPreset(p[0]) })));
     // Build month grids
     const buildMonth = (mDate) => {
       const y = mDate.getFullYear(), m = mDate.getMonth();
@@ -694,7 +694,7 @@ class Component extends DCLogic {
       html += '</div>';
       return html;
     };
-    const key = JSON.stringify(cal);
+    const key = JSON.stringify(cal) + el.children.length;
     if (key === this._calKey) return;
     this._calKey = key;
     el.innerHTML = renderMonth(m1) + renderMonth(m2);
@@ -779,7 +779,7 @@ class Component extends DCLogic {
     const pf = from - P;
     const isCustom = !!s.range;
     out.periodSeg = [[7, '7 jours'], [30, '30 jours'], [90, '90 jours']].map(t => ({ label: t[1], style: this.segStyle(!isCustom && P === t[0]), go: () => this.setState({ period: t[0], range: null, cal: null, hover: null }) }));
-    out.periodSeg.push({ label: isCustom ? this.rangeTxt(s.range) : 'Personnalisé', style: this.segStyle(isCustom), go: () => { this.setState({ cal: { view: this.viewFor(new Date()), start: isCustom ? s.range[0] : null, end: isCustom ? s.range[1] - 1 : null, hover: null } }); } });
+    out.periodSeg.push({ label: isCustom ? this.rangeTxt(s.range) : 'Personnalisé', style: this.segStyle(isCustom), go: () => { const endDate = isCustom ? this.date(s.range[1] - 1) : new Date(); this._calKey = null; this.setState({ cal: { view: this.viewFor(endDate), start: isCustom ? s.range[0] : null, end: isCustom ? s.range[1] - 1 : null, hover: null } }); } });
     out.calOpen = !!s.cal;
     out.closeCal = () => this.setState({ cal: null });
     this.buildCal(out);
