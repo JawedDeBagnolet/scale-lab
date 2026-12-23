@@ -146,6 +146,15 @@ async def get_all_clicks_summary(
     return await service.get_all_links_stats(db, days)
 
 
+@router.get("/clicks/breakdowns")
+async def get_global_breakdowns(
+    days: int = Query(30, ge=1, le=365),
+    db: AsyncSession = Depends(get_db),
+):
+    """Global aggregated breakdowns across all links."""
+    return await service.get_global_breakdowns(db, days)
+
+
 # --- Links (par ID) -----------------------------------------------------------
 # APRÈS les routes /domains/* pour éviter que FastAPI
 # ne parse "domains" comme un UUID

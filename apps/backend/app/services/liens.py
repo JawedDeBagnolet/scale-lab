@@ -272,6 +272,31 @@ async def get_all_links_stats(db: AsyncSession, days: int = 30) -> dict:
     return result
 
 
+async def get_global_breakdowns(db: AsyncSession, days: int = 30) -> dict:
+    """Return aggregated breakdowns (country, device, browser, city, referrer) across all links."""
+    cutoff = datetime.now(UTC) - timedelta(days=days)
+    pv_filter = [ClickEvent.clicked_at >= cutoff, ClickEvent.button_idx.is_(None)]
+
+    async def breakdown(col):
+        q = (
+            select(col, func.count().label("n"))
+            .where(*pv_filter, col.isnot(None))
+            .group_by(col)
+            .order_by(func.count().desc())
+            .limit(50)
+        )
+        rows = (await db.execute(q)).all()
+        return {r[0]: r[1] for r in rows if r[0]}
+
+    return {
+        "by_country": await breakdown(ClickEvent.country),
+        "by_device": await breakdown(ClickEvent.device),
+        "by_browser": await breakdown(ClickEvent.browser),
+        "by_city": await breakdown(ClickEvent.city),
+        "by_referrer": await breakdown(ClickEvent.referrer),
+    }
+
+
 async def list_clicks(
     db: AsyncSession, link_id: UUID, limit: int = 100
 ) -> Sequence[ClickEvent]:
