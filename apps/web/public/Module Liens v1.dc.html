@@ -1437,9 +1437,10 @@ class Component extends DCLogic {
     const fc = { minHeight: 40, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', fontSize: 12.5, color: '#c5c9d8', fontVariantNumeric: 'tabular-nums', borderBottom: '1px solid rgba(255,255,255,.04)' };
     // Sum profileVisits and bioClicks from real dailyStats per account over period
     var _SD = window.SCALE_DATA; var ds = (_SD && _SD.dailyStats) || [];
-    var dStartStr = this.date(f).toISOString().slice(0, 10), dEndStr = this.date(t - 1).toISOString().slice(0, 10);
+    var localISO = function(dt) { var y = dt.getFullYear(), m = dt.getMonth() + 1, d = dt.getDate(); return y + '-' + (m < 10 ? '0' : '') + m + '-' + (d < 10 ? '0' : '') + d; };
+    var dStartStr = localISO(this.date(f)), dEndStr = localISO(this.date(t - 1));
     var accVis = {}, accBio = {};
-    ds.forEach(function(d) { var dStr = typeof d.date === 'string' ? d.date.slice(0, 10) : new Date(d.date).toISOString().slice(0, 10); if (dStr >= dStartStr && dStr <= dEndStr) { accVis[d.acc] = (accVis[d.acc] || 0) + (d.profileVisits || 0); accBio[d.acc] = (accBio[d.acc] || 0) + (d.bioClicks || 0); } });
+    ds.forEach(function(d) { var dStr = typeof d.date === 'string' ? d.date.slice(0, 10) : localISO(new Date(d.date)); if (dStr >= dStartStr && dStr <= dEndStr) { accVis[d.acc] = (accVis[d.acc] || 0) + (d.profileVisits || 0); accBio[d.acc] = (accBio[d.acc] || 0) + (d.bioClicks || 0); } });
     out.an.fnRows = Object.values(byAcc).map(g => { let c = 0, k = 0, lc = 0; g.L.forEach(l => { const x = this.st(l, f, t); c += x.c; if (l.type === 'landing') { k += x.k; lc += x.c; } }); const vis = accVis[g.a.id] || 0; const bio = accBio[g.a.id] || 0; const loss = bio ? (1 - c / bio) * 100 : 0; const p = D.pById[g.a.persona];
       return { c, user: g.a.handle, icon: this.PL[g.a.plat][1], dot: this.dotSt(p ? p.color : '#5b6175', 7), visits: this.fN(vis), bio: this.fN(bio), link: this.fN(c), loss: bio ? '−' + this.fP(loss, 0) : '—', lossStyle: { fontWeight: 600, color: loss > 30 ? '#fda4af' : loss > 20 ? '#f5c77e' : '#86efac' }, ctr: lc ? this.fP(k / lc * 100, 0) : '—', cellFirst: Object.assign({}, fc, { justifyContent: 'flex-start', gap: 7, minWidth: 0 }), cell: fc }; }).sort((a, b) => b.c - a.c).slice(0, 10);
     const PH = { fontSize: 11, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: '#6b7289', padding: '0 0 8px', borderBottom: '1px solid rgba(255,255,255,.06)', whiteSpace: 'nowrap' };
