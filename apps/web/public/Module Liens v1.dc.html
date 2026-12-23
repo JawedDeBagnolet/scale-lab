@@ -518,7 +518,7 @@ a:hover { color: #b9d0ff; }
 </div></sc-if>
 <sc-if value="{{ le.noIssues }}"><div style="margin-top:auto;border-radius:14px;padding:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);display:flex;flex-direction:column;gap:7px">
 <div style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#6ee7b7"><i class="ph ph-check-circle" style="font-size:14px"></i>{{ le.issueTitle }}</div>
-<div style="font-size:11.5px;color:#8a91a8;line-height:1.45">Slug disponible, destinations renseignées, pixels valides.</div>
+<div style="font-size:11.5px;color:#8a91a8;line-height:1.45">Destinations renseignées, pixels valides.</div>
 </div></sc-if>
 </div>
 <div style="overflow-y:auto;display:flex;flex-direction:column;gap:14px;min-height:0;padding-right:4px">
@@ -1762,7 +1762,7 @@ class Component extends DCLogic {
     const _ctMap = { bg: 'lp_bg', pp: 'lp_avatar', slide: 'lp_avatar', audio: 'lp_audio', seo: null };
     const pick = (target, accept, title) => () => this.setState({ lpPick: { target, accept, title, ct: _ctMap[target] || null } });
     const _nameEditing = s._lpNameEdit != null; const _commitName = () => { const v = (this.state._lpNameEdit || '').trim(); if (this.state._lpNameEdit == null) return; if (v) set({ name: v }); this.setState({ _lpNameEdit: null }); };
-    const le = { name: E.name || 'Sans nom', setName: e => set({ name: e.target.value }), url: E.dom + '/' + (E.slug || '…'), personaFirst: p ? p.first : '', nameEditing: _nameEditing, nameNotEditing: !_nameEditing, startNameEdit: () => this.setState({ _lpNameEdit: E.name || '' }), nameDraft: s._lpNameEdit || '', setNameDraft: e => this.setState({ _lpNameEdit: e.target.value }), commitName: _commitName, nameKey: e => { if (e.key === 'Enter') _commitName(); else if (e.key === 'Escape') { e.stopPropagation(); this.setState({ _lpNameEdit: null }); } } };
+    const le = { name: E.name || 'Sans nom', setName: e => set({ name: e.target.value }), url: E.dom, personaFirst: p ? p.first : '', nameEditing: _nameEditing, nameNotEditing: !_nameEditing, startNameEdit: () => this.setState({ _lpNameEdit: E.name || '' }), nameDraft: s._lpNameEdit || '', setNameDraft: e => this.setState({ _lpNameEdit: e.target.value }), commitName: _commitName, nameKey: e => { if (e.key === 'Enter') _commitName(); else if (e.key === 'Escape') { e.stopPropagation(); this.setState({ _lpNameEdit: null }); } } };
     // === Validation: issues ===
     const _NEEDS_URL = { '2': 1, '0': 1, '1': 1, '5': 1, '8': 1 }; const _SLUG_RE = /^[a-z0-9-]{3,24}$/; const _URL_RE = /^https?:\/\/.+\..+/;
     const _PX_RE = { ga: /^G-[A-Z0-9]{6,12}$/, fb: /^\d{15,16}$/, tt: /^C[A-Z0-9]{19}$/, sc: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, x: /^[a-z0-9]{5}$/, xev: /^tw-[a-z0-9]{5}-[a-z0-9]{5}$/, hj: /^\d{6,8}$/ };
