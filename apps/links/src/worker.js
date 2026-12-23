@@ -254,10 +254,10 @@ async function handleClick(host, path, request, env, ctx) {
     }
   }
 
-  // 2. IN-APP BROWSER → per-button escape or global escape page
+  // 2. IN-APP BROWSER → escape page (LP only, direct links skip this)
   const inAppInfo = detectInApp(ua);
-  if (inAppInfo.isInApp) {
-    if (link.type === "lp" && link.blocks && link.blocks.some((b) => b.escape === "on_load" || b.escape === "on_tap")) {
+  if (inAppInfo.isInApp && link.type === "lp") {
+    if (link.blocks && link.blocks.some((b) => b.escape === "on_load" || b.escape === "on_tap")) {
       const r = await serveLP(renderLP);
       if (r) return r;
     }
