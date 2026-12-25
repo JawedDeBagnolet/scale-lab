@@ -2231,8 +2231,8 @@ class Component extends DCLogic {
     if (E.recovery.on && !okU(E.recovery.url)) errs.push(['page', 'Traffic recovery : URL requise']);
     if (E.agency.ga && !/^G-[A-Z0-9]{6,}$/.test(E.agency.ga)) errs.push(['tracking', 'Google Analytics : format G-XXXXXXXXXX']);
     le.err = s.lpTried && errs.length ? errs[0][1] : '';
-    le.apiHint = (E.id ? 'PATCH' : 'POST') + ' /v3/links' + (E.bg || E.pp || E.slides.length || E.audio.on ? ' · multipart (médias)' : '');
-    le.saveLabel = E.id ? 'Enregistrer' : 'Créer la landing';
+    le.apiHint = (_baseLP.id ? 'PATCH' : 'POST') + ' /v3/links' + (E.bg || E.pp || E.slides.length || E.audio.on ? ' · multipart (médias)' : '');
+    le.saveLabel = _baseLP.id ? 'Enregistrer' : 'Créer la landing';
     le.save = () => {
       if (errs.length) { const e0 = errs[0]; return this.setState({ lpTried: true, lpSec: e0[0], lpBlk: e0[2] != null ? e0[2] : s.lpBlk }); }
       const o = JSON.parse(JSON.stringify(_baseLP)); o.name = o.name.trim();
@@ -2346,14 +2346,14 @@ class Component extends DCLogic {
       // Call the backend Worker sync endpoint
       var SD = window.SCALE_DATA;
       // Save locally first, sync to worker is best-effort
-      if (E.id) { var i = D.landings.findIndex(function(x) { return x.id === E.id; }); D.landings[i] = o; }
+      if (_baseLP.id) { var i = D.landings.findIndex(function(x) { return x.id === _baseLP.id; }); if (i >= 0) D.landings[i] = o; }
       else { o.id = payload.id; D.landings.push(o); }
-      self.bump({ lp: null, lpTried: false });
+      self.bump({ lp: null, lpTried: false, lpVariant: null });
       // Attach full LP object for complete persistence on reload
       payload._raw = o;
       // Sync to worker directly (non-blocking)
       self._syncWorker(payload);
-      self.toast(E.id ? 'Landing mise à jour' : 'Landing créée');
+      self.toast(_baseLP.id ? 'Landing mise à jour' : 'Landing créée');
     };
     out.le = le;
   }
