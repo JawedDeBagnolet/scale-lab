@@ -966,7 +966,7 @@ function _renderDecoderJS(link) {
 (function(){
 var ua=navigator.userAgent||"";var isIG=/instagram/i.test(ua);var isFB=/FBAN|FBAV/i.test(ua);var isTH=/barcelona/i.test(ua);var isMeta=isIG||isFB||isTH;var isAndroid=/android/i.test(ua);var isIOS=/iphone|ipad/i.test(ua);var scheme=isTH?"barcelona":"instagram";
 function escapeAndGo(d){if(isMeta){location.href=scheme+"://extbrowser/?url="+encodeURIComponent(d)}else if(isAndroid){location.href="intent://"+d.replace(/^https?:\\/\\//,"")+"#Intent;scheme=https;package=com.android.chrome;end"}else if(isIOS){location.href="x-safari-"+d}else{window.open(d,"_blank")}}
-function trackBtn(i){try{var d=JSON.stringify({l:"${link.id}",i:i,h:location.hostname,s:"${link.slug}"});if(navigator.sendBeacon)navigator.sendBeacon("/e",d);else{var x=new XMLHttpRequest();x.open("POST","/e",true);x.setRequestHeader("Content-Type","application/json");x.send(d)}}catch(e){}}
+function trackBtn(i){try{var d=JSON.stringify({l:"${link.id}",i:i,h:location.hostname,s:"${link.slug}",lp:"${link.lp_ref||link.id}"});if(navigator.sendBeacon)navigator.sendBeacon("/e",d);else{var x=new XMLHttpRequest();x.open("POST","/e",true);x.setRequestHeader("Content-Type","application/json");x.send(d)}}catch(e){}}
 function resolveDest(el){var d=decodeURIComponent(atob(el.dataset.d));var geo=el.dataset.geo;if(geo){try{var m=JSON.parse(decodeURIComponent(atob(geo)));var c=document.body.dataset.country||"";if(c&&m[c])d=m[c]}catch(e){}}var sm=el.dataset.sm;if(sm){var sma=parseInt(el.dataset.sma)||3;var key="sl_sm_"+el.dataset.idx;var cnt=parseInt(localStorage.getItem(key)||"0")+1;try{localStorage.setItem(key,String(cnt))}catch(e){}if(cnt>=sma)d=decodeURIComponent(atob(sm))}return d}
 function showAgeGate(cb){if(document.getElementById("sl-age"))return;var ov=document.createElement("div");ov.id="sl-age";ov.style.cssText="position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)";var card=document.createElement("div");card.style.cssText="background:rgba(22,24,38,.95);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:28px 24px;max-width:320px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.5)";card.innerHTML='<div style="font-size:28px;margin-bottom:12px">\\ud83d\\udd1e</div><div style="font-size:16px;font-weight:700;color:#f2f3fa;margin-bottom:6px">Contenu r\\u00e9serv\\u00e9 aux adultes</div><div style="font-size:13px;color:rgba(255,255,255,.55);margin-bottom:20px;line-height:1.5">Ce lien est r\\u00e9serv\\u00e9 aux personnes majeures.</div><button id="sl-age-yes" style="width:100%;padding:13px;border-radius:12px;border:none;font-size:14px;font-weight:600;color:#fff;background:linear-gradient(135deg,#8B5CF6,#6D28D9);cursor:pointer">J\\u0027ai plus de 18 ans</button><button id="sl-age-no" style="width:100%;padding:11px;margin-top:8px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:transparent;font-size:13px;color:rgba(255,255,255,.5);cursor:pointer;font-family:inherit">Annuler</button>';ov.appendChild(card);document.body.appendChild(ov);document.getElementById("sl-age-yes").onclick=function(){ov.remove();cb()};document.getElementById("sl-age-no").onclick=function(){ov.remove()};ov.onclick=function(e){if(e.target===ov)ov.remove()}}
 window.go=function(el){var d=resolveDest(el);var mode=el.dataset.esc||"none";var idx=el.dataset.idx||"0";if(el.dataset.adult==="1"){showAgeGate(function(){trackBtn(idx);if(mode==="on_tap")escapeAndGo(d);else window.open(d,"_blank")});return}trackBtn(idx);if(mode==="on_tap")escapeAndGo(d);else window.open(d,"_blank")};
@@ -1492,10 +1492,12 @@ async function handleButtonEvent(request, env, ctx) {
 
     if (!linkId) return json({ ok: false }, 400);
 
-    // Look up link to get landing_page_id
+    // Get landing_page_id from body (sent by trackBtn in LP HTML)
+    const lpIdFromBody = body.lp || "";
+    // Fallback: look up link in KV
     const linkFullData = await getKV(env, `link:${linkId}`);
     const linkObj = linkFullData ? JSON.parse(linkFullData) : null;
-    const lpId = linkObj ? (linkObj.type === "lp" ? (linkObj.lp_ref || linkObj.id) : null) : null;
+    const lpId = lpIdFromBody || (linkObj ? (linkObj.type === "lp" ? (linkObj.lp_ref || linkObj.id) : null) : null);
 
     // POST CTA click to backend PostgreSQL
     const ctaPayload = { link_id: linkId, button_idx: parseInt(blockIdx) || 0, landing_page_id: lpId };
