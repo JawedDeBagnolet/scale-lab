@@ -297,6 +297,26 @@ async def get_global_breakdowns(db: AsyncSession, days: int = 30) -> dict:
     }
 
 
+async def get_lp_stats(db: AsyncSession, days: int = 30) -> dict:
+    """Return per-landing-page totals (views, cta clicks) for LPs with activity."""
+    cutoff = datetime.now(UTC) - timedelta(days=days)
+    q = (
+        select(
+            ClickEvent.landing_page_id,
+            func.count().filter(ClickEvent.button_idx.is_(None)).label("views"),
+            func.count().filter(ClickEvent.button_idx.isnot(None)).label("cta"),
+        )
+        .where(
+            ClickEvent.clicked_at >= cutoff,
+            ClickEvent.landing_page_id.isnot(None),
+            ClickEvent.landing_page_id != "",
+        )
+        .group_by(ClickEvent.landing_page_id)
+    )
+    rows = (await db.execute(q)).all()
+    return {r.landing_page_id: {"views": r.views, "cta": r.cta} for r in rows}
+
+
 async def list_clicks(
     db: AsyncSession, link_id: UUID, limit: int = 100
 ) -> Sequence[ClickEvent]:

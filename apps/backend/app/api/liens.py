@@ -155,6 +155,15 @@ async def get_global_breakdowns(
     return await service.get_global_breakdowns(db, days)
 
 
+@router.get("/clicks/lp-stats")
+async def get_lp_stats(
+    days: int = Query(30, ge=1, le=365),
+    db: AsyncSession = Depends(get_db),
+):
+    """Per-landing-page click stats (views + CTA)."""
+    return await service.get_lp_stats(db, days)
+
+
 # --- Links (par ID) -----------------------------------------------------------
 # APRÈS les routes /domains/* pour éviter que FastAPI
 # ne parse "domains" comme un UUID

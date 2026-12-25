@@ -84,6 +84,7 @@ class ClickEventCreate(BaseModel):
     is_unique: bool = False
     is_bot: bool = False
     button_idx: int | None = None  # None = page view, 0+ = CTA button click
+    landing_page_id: str | None = None
 
 
 class ClickEventOut(BaseModel):

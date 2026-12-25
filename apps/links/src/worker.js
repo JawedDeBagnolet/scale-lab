@@ -156,6 +156,7 @@ async function handleClick(host, path, request, env, ctx) {
     account_id: link.account_id || sub1 || "",
     platform: link.platform || utm_source || "",
     persona_id: link.persona_id || "",
+    landing_page_id: link.type === "lp" ? (link.lp_ref || link.id) : "",
     ts: Date.now(),
     is_unique: false,
   };
@@ -1491,20 +1492,20 @@ async function handleButtonEvent(request, env, ctx) {
 
     if (!linkId) return json({ ok: false }, 400);
 
+    // Look up link to get landing_page_id
+    const linkFullData = await getKV(env, `link:${linkId}`);
+    const linkObj = linkFullData ? JSON.parse(linkFullData) : null;
+    const lpId = linkObj ? (linkObj.type === "lp" ? (linkObj.lp_ref || linkObj.id) : null) : null;
+
     // POST CTA click to backend PostgreSQL
-    const ctaPayload = { link_id: linkId, button_idx: parseInt(blockIdx) || 0 };
+    const ctaPayload = { link_id: linkId, button_idx: parseInt(blockIdx) || 0, landing_page_id: lpId };
     const ctaPromise = fetch("https://vps.scalelab.win/api/liens/clicks/event", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Scale-Token": env.API_TOKEN },
       body: JSON.stringify(ctaPayload),
     }).catch(() => {});
     if (ctx && ctx.waitUntil) ctx.waitUntil(ctaPromise);
-
-    // ── CAPI: send server-side event to Meta Conversions API ──
-    // This bypasses ad blockers — same event ID as browser pixel, Meta deduplicates
-    const linkFullData = await getKV(env, `link:${linkId}`);
-    if (linkFullData) {
-      const linkObj = JSON.parse(linkFullData);
+    if (linkObj) {
       const tracking = linkObj.lp_tracking || {};
       if (tracking.fb && tracking.fb_capi_token) {
         const eventId = `btn_${linkId}_${blockIdx}_${Date.now()}`;
@@ -1576,6 +1577,7 @@ function storeClick(click, env, ctx) {
     is_unique: click.is_unique || false,
     is_bot: click.bot_score > 0.7,
     button_idx: null,  // page view — CTA clicks use storeCta
+    landing_page_id: click.landing_page_id || null,
   };
 
   const promise = fetch("https://vps.scalelab.win/api/liens/clicks/event", {

@@ -83,3 +83,4 @@ class ClickEvent(Base):
     is_unique: Mapped[bool] = mapped_column(Boolean, default=False)
     is_bot: Mapped[bool] = mapped_column(Boolean, default=False)
     button_idx: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    landing_page_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
