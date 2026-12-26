@@ -106,6 +106,7 @@ input::placeholder { color: #5b6175; }
 </div>
 </sc-for>
 <sc-if value="{{ empty }}"><div style="padding:48px 20px;display:flex;flex-direction:column;align-items:center;gap:10px"><div style="font-size:14px;font-weight:500;color:#e8eaf3">{{ emptyText }}</div><span onClick="{{ resetF }}" style="font-size:12.5px;font-weight:500;color:#8db4fd;cursor:pointer">Réinitialiser les filtres</span></div></sc-if>
+<sc-if value="{{ hasPaging }}"><div style="display:flex;align-items:center;justify-content:center;gap:14px;padding:14px 0"><div onClick="{{ prevPage }}" style="{{ pgBtnPrev }}"><i class="ph ph-caret-left"></i></div><span style="font-size:12.5px;color:#8a91a8;font-variant-numeric:tabular-nums">{{ pageInfo }}</span><div onClick="{{ nextPage }}" style="{{ pgBtnNext }}"><i class="ph ph-caret-right"></i></div></div></sc-if>
 </div>
 
 <div onClick="{{ scrollTop }}" title="Revenir en haut" style="{{ topBtnStyle }}" style-hover="background:rgba(124,108,246,.28);color:#ffffff;border-color:rgba(124,108,246,.6)"><i class="ph ph-arrow-up" style="font-size:17px"></i></div>
@@ -186,15 +187,35 @@ class Component extends DCLogic {
   primary(ok) { return { display: 'flex', alignItems: 'center', gap: 8, height: 40, padding: '0 18px', borderRadius: 10, background: 'linear-gradient(135deg,#6d5ef0,#4b7bf5)', color: '#ffffff', fontSize: 13, fontWeight: 600, cursor: ok ? 'pointer' : 'not-allowed', opacity: ok ? 1 : .45 }; }
   toastMsg(m) { clearTimeout(this._tt); this.setState({ toast: m }); this._tt = setTimeout(() => this.setState({ toast: null }), 2400); }
   has(u, pl) { return this.state.targets.some(t => t.u === u && t.plat === pl); }
-  HS = { ok: ['Actif', '#4ade80', 'Compte public, accessible'], private: ['Privé', '#f5c77e', 'Le compte est passé en privé : ses posts ne sont plus visibles'], renamed: ['Renommé', '#8db4fd', 'Le username a changé'], gone: ['Banni ou supprimé', '#f4728c', 'Le profil n\'existe plus ou a été suspendu'] };
+  HS = { ok: ['Actif', '#4ade80', 'Publie encore — contenu détecté par la veille'], inactive: ['Inactif', '#f5c77e', 'Aucun contenu récent détecté par la veille'], gone: ['Banni ou supprimé', '#f4728c', 'Le profil n\'existe plus ou a été suspendu'], unknown: ['Inconnu', '#8a91a8', 'Pas suivi par la veille — statut inconnu'] };
   runCheck() {
-    const s = this.state; if (s.checking) return; const ids = s.targets.map(t => t.id); let k = 0; const found = { private: 0, renamed: 0, gone: 0 };
-    this.setState({ checking: { done: 0, total: ids.length } });
+    const s = this.state; if (s.checking) return;
+    const SD = window.SCALE_DATA; const vSources = SD ? SD.veilleSources || [] : [];
+    const _vMap = {}; vSources.forEach(v => { _vMap[v.u + '|' + v.plat] = v; });
+    const INACTIVE_DAYS = 30; const now = Date.now();
+    this.setState({ checking: { done: 0, total: s.targets.length } });
+    let k = 0; const results = { ok: 0, inactive: 0, gone: 0, unknown: 0 };
     clearInterval(this._chk); this._chk = setInterval(() => {
-      const batch = ids.slice(k, k + 3); k += 3;
-      this.setState(x => ({ checking: { done: Math.min(k, ids.length), total: ids.length }, targets: x.targets.map(t => { if (batch.indexOf(t.id) < 0) return t; let h = t.health; const r = Math.random(); if (r < .06) h = r < .02 ? 'gone' : r < .04 ? 'private' : 'renamed'; if (h !== 'ok') found[h] = (found[h] || 0) + 1; return { ...t, health: h, checked: 0 }; }) }));
-      if (k >= ids.length) { clearInterval(this._chk); const bad = this.state.targets.filter(t => t.health !== 'ok'); const SD = window.SCALE_DATA; if (SD && SD._live) bad.forEach(t => SD.apiDelete('/targets/' + t.id)); this.setState(x => ({ checking: null, lastCheck: Date.now(), lastRemoved: bad.map(t => ({ u: t.u, why: t.health })), targets: x.targets.filter(t => t.health === 'ok') })); this.toastMsg('Health check terminé · ' + ids.length + ' vérifiés · ' + (bad.length ? bad.length + ' retiré' + (bad.length > 1 ? 's' : '') + ' (privé, renommé ou banni)' : 'tous accessibles')); }
-    }, 90);
+      const batch = s.targets.slice(k, k + 5); k += 5;
+      this.setState(x => ({ checking: { done: Math.min(k, x.targets.length), total: x.targets.length }, targets: x.targets.map(t => {
+        if (batch.indexOf(t) < 0) return t;
+        const vs = _vMap[t.u + '|' + t.plat];
+        let h = 'unknown';
+        if (vs) {
+          const lastSeen = vs.lastChecked ? new Date(vs.lastChecked).getTime() : 0;
+          const daysSince = lastSeen ? Math.floor((now - lastSeen) / 864e5) : 999;
+          h = daysSince <= INACTIVE_DAYS ? 'ok' : 'inactive';
+        }
+        results[h]++;
+        return { ...t, health: h, checked: new Date().toISOString() };
+      }) }));
+      if (k >= s.targets.length) {
+        clearInterval(this._chk);
+        const inactive = this.state.targets.filter(t => t.health === 'inactive');
+        this.setState({ checking: null, lastCheck: Date.now(), lastRemoved: inactive.map(t => ({ u: t.u, why: t.health })) });
+        this.toastMsg('Health check terminé · ' + s.targets.length + ' vérifiés · ' + results.ok + ' actifs · ' + results.inactive + ' inactifs · ' + results.unknown + ' non suivis');
+      }
+    }, 50);
   }
   exportCsv(list) { const lines = ['username,plateforme,marché,niche'].concat(list.map(t => [t.u, t.plat, t.market, t.niches[0] || ''].join(','))); try { const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })); const a = document.createElement('a'); a.href = url; a.download = 'targets-' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); } catch (e) {} this.toastMsg(list.length + ' targets exportés en CSV'); }
   addMany(list) { const s = this.state; const fresh = list.filter(t => !s.targets.some(x => x.u === t.u && x.plat === t.plat)); const SD = window.SCALE_DATA; fresh.forEach(t => { if (SD && SD._live) { const res = SD.apiPost('/targets', { handle: t.u, plateforme: t.plat, market: t.market || 'FR', source: t.src || 'manual' }); if (res && res.id) t._rid = res.id; } }); this.setState(x => ({ targets: fresh.map((t, i) => ({ ...t, id: t._rid || ('n' + Date.now() + i), added: 0 })).concat(x.targets) })); return fresh.length; }
@@ -207,7 +228,8 @@ class Component extends DCLogic {
     const nav = [['squares-four', 'Dashboard', 0, 'Module%20Dashboard%20v1.dc.html'], ['device-mobile', 'Comptes', 0, 'Module%20Comptes%20v1.dc.html'], ['user-circle', 'Personas', 0, 'Module%20Personas%20v1.dc.html'], ['target', 'Targets', 1], ['chart-line-up', 'Statistiques', 0, 'Module%20Statistiques%20v1.dc.html'], ['address-book', 'CRM', 0, 'Module%20CRM%20v1.dc.html'], ['link-simple', 'Liens', 0, 'Module%20Liens%20v1.dc.html'], ['images', 'Médias', 0, 'Module%20M%C3%A9dias%20v1.dc.html'], ['paper-plane-tilt', 'Posting', 0, 'Module%20Posting%20v1.dc.html'], ['warning-circle', 'Logs', 0, 'Module%20Logs%20v1.dc.html'], ['magnifying-glass', 'Veille', 0, 'Module%20Veille%20v1.dc.html']].map(n => ({ icon: 'ph ph-' + n[0], label: n[1], active: !!n[2], idle: !n[2], href: n[3] || '#' }));
     const navBottom = [['flow-arrow', 'Scénarios', 0, 'Module%20Scenarios%20v1.dc.html'], ['sliders-horizontal', 'Comportements', 0, 'Module%20Comportements%20v1.dc.html'], ['globe-simple', 'Proxies', 0, 'Module%20Proxies%20v1.dc.html'], ['devices', 'Parc d\'iPhone', 0, 'Module%20Parc%20iPhone%20v1.dc.html'], ['gear', 'Paramètres', 0, 'Module%20Parametres%20v1.dc.html']].map(n => ({ icon: 'ph ph-' + n[0], label: n[1], active: !!n[2], idle: !n[2], href: n[3] || '#' }));
     const qq = s.q.replace('@', '').trim().toLowerCase();
-    const list = s.targets.filter(t => (s.plat === 'all' || t.plat === s.plat) && (s.mkt === 'all' || t.market === s.mkt) && (s.niche === 'all' || t.niches.indexOf(s.niche) >= 0) && (s.src === 'all' || t.src === s.src) && (!qq || t.u.indexOf(qq) >= 0)).sort((a, b) => a.added - b.added);
+    const _allFiltered = s.targets.filter(t => (s.plat === 'all' || t.plat === s.plat) && (s.mkt === 'all' || t.market === s.mkt) && (s.niche === 'all' || t.niches.indexOf(s.niche) >= 0) && (s.src === 'all' || t.src === s.src) && (!qq || t.u.indexOf(qq) >= 0)).sort((a, b) => a.added - b.added);
+    const _PG = 100; const _page = s.page || 0; const _totalPages = Math.max(1, Math.ceil(_allFiltered.length / _PG)); const list = _allFiltered.slice(_page * _PG, (_page + 1) * _PG);
     const cols = (s.kill ? '18px ' : '') + 'minmax(0,1.5fr) 120px 70px minmax(0,1.4fr) 90px 100px 90px';
     const selIds = Object.keys(s.sel).filter(k => s.sel[k]); const allOn = list.length > 0 && list.every(t => s.sel[t.id]);
     const dd = (key, label, value, opts, cur, set) => { const open = s.menu === key; return { label, value, open, toggle: () => this.setState({ menu: open ? null : key }), btn: { display: 'flex', alignItems: 'center', gap: 8, height: 38, padding: '0 12px', borderRadius: 10, background: 'rgba(255,255,255,.035)', border: '1px solid ' + (open ? 'rgba(148,163,184,.45)' : 'rgba(255,255,255,.08)'), fontSize: 12.5, cursor: 'pointer', whiteSpace: 'nowrap' }, options: opts.map(o => ({ label: o[1], hasDot: !!o[2], dot: o[2] ? { width: 8, height: 8, borderRadius: 99, background: o[2] } : {}, on: cur === o[0], pick: () => { set(o[0]); this.setState({ menu: null }); } })) }; };
@@ -222,14 +244,19 @@ class Component extends DCLogic {
       navItemActive: { display: 'flex', alignItems: 'center', justifyContent: s.navCollapsed ? 'center' : 'flex-start', gap: 10, height: 34, padding: s.navCollapsed ? 0 : '0 10px', borderRadius: 10, cursor: 'pointer', background: 'linear-gradient(135deg,#6d5ef0,#4b7bf5)', color: '#ffffff', boxShadow: '0 4px 18px rgba(99,102,241,.35)' },
       navMain: nav, navBottom: [['flow-arrow', 'Scénarios'], ['sliders-horizontal', 'Comportements'], ['globe-simple', 'Proxies'], ['devices', 'Parc d\'iPhone'], ['gear', 'Paramètres', 'Module%20Parametres%20v1.dc.html']].map(n => ({ icon: 'ph ph-' + n[0], label: n[1], href: ({ 'Scénarios': 'Module%20Scenarios%20v1.dc.html', Comportements: 'Module%20Comportements%20v1.dc.html', Proxies: 'Module%20Proxies%20v1.dc.html', 'Parc d\'iPhone': 'Module%20Parc%20iPhone%20v1.dc.html', 'Paramètres': 'Module%20Parametres%20v1.dc.html' })[n[1]] || '#' })), navFull: !s.navCollapsed, toggleCollapse: () => this.setState({ navCollapsed: !s.navCollapsed }),
       subtitle: s.targets.length + ' targets · ' + ['ig', 'th', 'x'].map(k => s.targets.filter(t => t.plat === k).length + ' ' + this.PL[k][0]).join(' · '),
+      hasPaging: _totalPages > 1, pageInfo: 'Page ' + (_page + 1) + '/' + _totalPages + ' · ' + _allFiltered.length + ' résultats',
+      prevPage: () => this.setState({ page: Math.max(0, _page - 1) }), nextPage: () => this.setState({ page: Math.min(_totalPages - 1, _page + 1) }),
+      prevDisabled: _page === 0, nextDisabled: _page >= _totalPages - 1,
+      pgBtnPrev: { display: 'flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, borderRadius: 8, border: '1px solid rgba(255,255,255,.1)', cursor: _page === 0 ? 'default' : 'pointer', opacity: _page === 0 ? .35 : 1, color: '#c5c9d8', fontSize: 14 },
+      pgBtnNext: { display: 'flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, borderRadius: 8, border: '1px solid rgba(255,255,255,.1)', cursor: _page >= _totalPages - 1 ? 'default' : 'pointer', opacity: _page >= _totalPages - 1 ? .35 : 1, color: '#c5c9d8', fontSize: 14 },
       kill: s.kill, killLabel: s.kill ? (selIds.length ? 'Kill (' + selIds.length + ')' : 'Quitter le kill mode') : 'Kill mode',
       killClick: () => { if (!s.kill) this.setState({ kill: true, sel: {} }); else if (selIds.length) this.setState({ confirm: true }); else this.setState({ kill: false }); },
       killBtn: (() => { const armed = s.kill && selIds.length; const b = { display: 'flex', alignItems: 'center', gap: 7, height: 38, padding: '0 15px', borderRadius: 10, fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }; return armed ? { ...b, fontWeight: 700, color: '#0b0d16', background: 'linear-gradient(135deg,#ffffff,#dde8ff 55%,#c9d8ff)', border: '1px solid rgba(255,255,255,.9)', boxShadow: '0 0 22px rgba(205,222,255,.55)' } : { ...b, color: '#eef4ff', background: s.kill ? 'rgba(226,236,255,.12)' : 'rgba(236,243,255,.06)', border: '1px solid rgba(226,236,255,' + (s.kill ? '.6' : '.38') + ')', boxShadow: '0 0 16px rgba(205,222,255,.16)' }; })(),
       openAdd: () => this.setState({ add: { tab: 'manual', u: '', plat: 'ig', mkt: 'FR', niches: [], text: '', iplat: 'ig', imkt: 'FR', vplat: 'all', vmkt: 'all', vsel: {}, vq: '' } }),
       menuOpen: !!s.menu, closeMenu: () => this.setState({ menu: null }),
-      platSeg: this.seg(PLS, s.plat, x => this.setState({ plat: x })), mktSeg: this.seg([['all', 'Tous marchés']].concat(this.MKTS.map(m => [m, m])), s.mkt, x => this.setState({ mkt: x })),
+      platSeg: this.seg(PLS, s.plat, x => this.setState({ plat: x, page: 0 })), mktSeg: this.seg([['all', 'Tous marchés']].concat(this.MKTS.map(m => [m, m])), s.mkt, x => this.setState({ mkt: x, page: 0 })),
       dds: [dd('niche', 'Niche', s.niche === 'all' ? 'Toutes' : (this.NICHE_IDX()[s.niche] || [0, s.niche])[1], [['all', 'Toutes']].concat(usedN.map(n => [n[0], n[1], n[2] || '#a78bfa'])), s.niche, x => this.setState({ niche: x })), dd('src', 'Source', s.src === 'all' ? 'Toutes' : this.SRC[s.src][0], [['all', 'Toutes']].concat(Object.keys(this.SRC).map(k => [k, this.SRC[k][0]])), s.src, x => this.setState({ src: x }))],
-      q: s.q, setQ: e => this.setState({ q: e.target.value }),
+      q: s.q, setQ: e => this.setState({ q: e.target.value, page: 0 }),
       head: { display: 'grid', gridTemplateColumns: cols, gap: 14, alignItems: 'center', padding: '11px 18px', fontSize: 10.5, fontWeight: 500, letterSpacing: '.08em', textTransform: 'uppercase', color: '#5b6175' },
       allOn, allCb: this.cb(allOn), selAll: () => this.setState(x => { const o = { ...x.sel }; list.forEach(t => { o[t.id] = !allOn; }); return { sel: o }; }),
       rows: list.map(t => { const on = !!s.sel[t.id]; const sr = this.SRC[t.src]; const H = this.HS[t.health || 'ok']; const _vp = t.pic || (s.veillePool.find(v => v.u === t.u && v.plat === t.plat) || {}).pic || ''; const _ckAgo = t.checked ? Math.max(0, Math.floor((Date.now() - new Date(t.checked).getTime()) / 36e5)) : null; const _ckTxt = _ckAgo == null ? '' : _ckAgo < 1 ? ' · vérifié à l\'instant' : _ckAgo < 24 ? ' · vérifié il y a ' + _ckAgo + ' h' : ' · vérifié il y a ' + Math.floor(_ckAgo / 24) + ' j';
