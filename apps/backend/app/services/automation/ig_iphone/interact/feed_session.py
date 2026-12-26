@@ -161,6 +161,27 @@ async def run_feed_session(driver, navigator, config=None, task=None, log=print,
     # The config dict already contains merged preset overrides.
     cfg = {**DEFAULT_CONFIG, **(config or {})}
 
+    # ── Target boost: load targets for this account's market ──
+    _target_handles = set()
+    _target_boost = cfg.get("target_boost", {})
+    try:
+        from app.db import AsyncSessionLocal
+        from sqlalchemy import select as _sel
+        from app.models.target import Target
+        _acct_market = cfg.get("market", "FR")
+        async with AsyncSessionLocal() as _tdb:
+            _tq = _sel(Target.handle).where(
+                Target.status == "ok",
+                Target.market == _acct_market,
+                Target.plateforme == "ig",
+            )
+            _tres = await _tdb.execute(_tq)
+            _target_handles = {h.lower() for h in _tres.scalars().all() if h}
+        if _target_handles:
+            log("   targets chargees: %d comptes %s" % (len(_target_handles), _acct_market))
+    except Exception as _te:
+        log("   !! targets load failed: %s" % str(_te)[:80])
+
     duration_s = random.uniform(cfg["duration_min"] * 60, cfg["duration_max"] * 60)
 
     stats = {
@@ -177,6 +198,7 @@ async def run_feed_session(driver, navigator, config=None, task=None, log=print,
         "follows": 0,
         "sponsored_skipped": 0,
         "market_skipped": 0,
+        "target_interactions": 0,
         "scroll_backs": 0,
         "behavior": cfg.get("_preset_name", "default"),
         "behavior_id": cfg.get("_preset_id", ""),
@@ -269,13 +291,34 @@ async def run_feed_session(driver, navigator, config=None, task=None, log=print,
         username = post.get('username', '?')
         is_video = post.get('is_video', False)
         is_sponsored = post.get('is_sponsored', False)
+        is_target = username.lower().replace('@', '') in _target_handles if username != '?' else False
 
-        log("   @%s %s%s likes=%d comments=%d" % (
+        log("   @%s %s%s%s likes=%d comments=%d" % (
             username,
             "video" if is_video else "photo",
             " [SPONSO]" if is_sponsored else "",
+            " [TARGET]" if is_target else "",
             post.get('likes', 0),
             post.get('comments', 0)))
+
+        # ── Target boost: override probabilities when post is from a target ──
+        if is_target:
+            stats["target_interactions"] += 1
+            _p = cfg.copy()
+            _tb = _target_boost
+            _p["like_pct"] = _tb.get("like_pct", 0.35)
+            _p["comment_read_pct"] = _tb.get("comment_read_pct", 0.20)
+            _p["comment_write_pct"] = _tb.get("comment_write_pct", 0.08)
+            _p["save_pct"] = _tb.get("save_pct", 0.10)
+            _p["follow_pct"] = _tb.get("follow_pct", 0.05)
+            _p["visit_profile_pct"] = _tb.get("visit_profile_pct", 0.15)
+            _p["read_pause_min"] = _tb.get("pause_min", 6.0)
+            _p["read_pause_max"] = _tb.get("pause_max", 15.0)
+            _p["video_watch_pct"] = _tb.get("video_watch_pct", 0.9)
+            _p["video_watch_min"] = _tb.get("video_watch_min", 8.0)
+            _p["video_watch_max"] = _tb.get("video_watch_max", 25.0)
+        else:
+            _p = cfg
 
         if is_sponsored and cfg["skip_sponsored"]:
             log("   -> skip sponsorise")
@@ -311,26 +354,26 @@ async def run_feed_session(driver, navigator, config=None, task=None, log=print,
                         await driver.wait('micro')
                         continue
 
-        # Pause lecture
-        if is_video and random.random() < cfg["video_watch_pct"]:
-            watch = random.uniform(cfg["video_watch_min"], cfg["video_watch_max"])
-            log("   regarder video %.1fs" % watch)
+        # Pause lecture (boosted for targets)
+        if is_video and random.random() < _p["video_watch_pct"]:
+            watch = random.uniform(_p["video_watch_min"], _p["video_watch_max"])
+            log("   regarder video %.1fs%s" % (watch, " [boost]" if is_target else ""))
             await asyncio.sleep(watch)
         else:
-            pause = random.uniform(cfg["read_pause_min"], cfg["read_pause_max"])
+            pause = random.uniform(_p["read_pause_min"], _p["read_pause_max"])
             await asyncio.sleep(pause)
 
-        # Like
+        # Like (boosted for targets)
         safe_y_min = driver.ht.screen_h * 0.12
         safe_y_max = driver.ht.screen_h * 0.88
 
-        if random.random() < cfg["like_pct"]:
-            if random.random() < cfg["hesitate_like_pct"]:
+        if random.random() < _p["like_pct"]:
+            if random.random() < _p.get("hesitate_like_pct", 0.3):
                 hesitate = random.uniform(0.5, 2.0)
                 log("   [anti] hesitation %.1fs" % hesitate)
                 await asyncio.sleep(hesitate)
 
-            if random.random() < cfg["double_tap_like_pct"] and post.get('media_pos'):
+            if random.random() < _p.get("double_tap_like_pct", 0.4) and post.get('media_pos'):
                 mx = post['media_pos']['x']
                 my = post['media_pos']['y']
                 if safe_y_min < my < safe_y_max:
@@ -375,8 +418,8 @@ async def run_feed_session(driver, navigator, config=None, task=None, log=print,
                 else:
                     log("   ! pas de bouton like valide")
 
-        # Lire commentaires
-        if random.random() < cfg["comment_read_pct"] and post.get('comments', 0) > 0:
+        # Lire commentaires (boosted for targets)
+        if random.random() < _p["comment_read_pct"] and post.get('comments', 0) > 0:
             log("   ouvre commentaires @%s" % username)
             await driver.tap_element(contains='commentaire')
             await driver.wait('transition')
@@ -385,7 +428,7 @@ async def run_feed_session(driver, navigator, config=None, task=None, log=print,
             await _scroll(driver, 'read')
             await asyncio.sleep(read_time / 2)
             # Ecrire un commentaire IA ?
-            if random.random() < cfg.get("comment_write_pct", 0.03):
+            if random.random() < _p.get("comment_write_pct", 0.03):
                 try:
                     from app.services.automation.ig_iphone.interact.comments import generate_comment, post_comment as _pc
                     _cap = ""
@@ -419,8 +462,8 @@ async def run_feed_session(driver, navigator, config=None, task=None, log=print,
                     break
             stats["comments_read"] += 1
 
-        # Enregistrer
-        if random.random() < cfg["save_pct"]:
+        # Enregistrer (boosted for targets)
+        if random.random() < _p["save_pct"]:
             log("   save @%s" % username)
             _tapped = await driver.tap_element(contains='Enregistrer')
             await driver.wait('tap')
@@ -438,14 +481,14 @@ async def run_feed_session(driver, navigator, config=None, task=None, log=print,
             else:
                 stats["saves"] += 1
 
-        # Visiter le profil depuis le feed (tap sur username)
-        if random.random() < cfg.get("visit_profile_pct", 0):
-            log("   visite profil @%s depuis feed" % username)
+        # Visiter le profil depuis le feed (boosted for targets)
+        if random.random() < _p.get("visit_profile_pct", 0):
+            log("   visite profil @%s depuis feed%s" % (username, " [target]" if is_target else ""))
             visited = await navigator.visit_from_post(username, post_y=(post.get('media_pos') or {}).get('y'))
             if visited:
                 await asyncio.sleep(random.uniform(3.0, 8.0))
-                # Maybe follow
-                if random.random() < cfg["follow_pct"]:
+                # Maybe follow (boosted for targets)
+                if random.random() < _p["follow_pct"]:
                     follow_el = await driver.find_element(text="Suivre", clickable=True, refresh=True)
                     if follow_el:
                         rect = follow_el.get('rect', {})
@@ -472,6 +515,7 @@ async def run_feed_session(driver, navigator, config=None, task=None, log=print,
     log("  Commentaires lus: %d" % stats["comments_read"])
     log("  Sponsorises passes: %d" % stats["sponsored_skipped"])
     log("  Marche passes: %d" % stats.get("market_skipped", 0))
+    log("  Targets rencontrees: %d" % stats.get("target_interactions", 0))
     log("  Commentaires ecrits: %d" % stats.get("comments_written", 0))
     log("  Scroll-backs: %d" % stats["scroll_backs"])
     log("=" * 50)
