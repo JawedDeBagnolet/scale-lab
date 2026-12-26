@@ -121,6 +121,7 @@ async def receive_click_event(data: ClickEventCreate, db: AsyncSession = Depends
             "is_unique": data.is_unique,
             "is_bot": data.is_bot,
             "button_idx": data.button_idx,
+            "landing_page_id": data.landing_page_id,
         })
     except Exception:
         pass  # WS broadcast is best-effort
