@@ -242,6 +242,68 @@ async def _run_qualify(plat: str, period: int, batch_size: int = 25):
             pass
 
 
+async def _run_targets_health_check():
+    """Remove targets inactive for longer than the configured threshold."""
+    config = await _get_auto_config()
+    if not config.get("targets_auto_remove"):
+        return
+
+    threshold = config.get("targets_threshold", 30)
+    now = datetime.now(timezone.utc)
+
+    async with AsyncSessionLocal() as db:
+        from app.models.target import Target
+
+        # Get all targets
+        q = select(Target).where(Target.status == "ok")
+        result = await db.execute(q)
+        targets = result.scalars().all()
+
+        # Get all veille sources indexed by handle+plat
+        q2 = select(VeilleSource).where(VeilleSource.active == True)
+        result2 = await db.execute(q2)
+        sources = result2.scalars().all()
+        src_map = {}
+        for s in sources:
+            src_map[f"{s.handle}|{s.plateforme}"] = s
+
+        removed = []
+        for t in targets:
+            vs = src_map.get(f"{t.handle}|{t.plateforme}")
+            if not vs:
+                continue  # Not tracked by veille — skip (unknown)
+            last_seen = vs.last_checked
+            if not last_seen:
+                continue
+            days_since = (now - last_seen).days
+            if days_since > threshold:
+                removed.append(t.handle)
+                await db.delete(t)
+
+        if removed:
+            await db.commit()
+            logger.info(
+                "targets health check: removed %d inactive (>%dd): %s",
+                len(removed), threshold, ", ".join(removed[:10]),
+            )
+
+            # Log event
+            try:
+                from app.models.log import Event
+                db.add(Event(
+                    module="targets",
+                    event_type="targets.health_check",
+                    level="info",
+                    message=f"Auto-removed {len(removed)} inactive targets (>{threshold}d)",
+                    meta={"removed": removed[:20], "threshold": threshold},
+                ))
+                await db.commit()
+            except Exception:
+                pass
+        else:
+            logger.info("targets health check: all targets active (threshold=%dd)", threshold)
+
+
 async def check_and_run():
     """Check today's day of week against config and run appropriate scans."""
     now = datetime.now(timezone.utc)
@@ -283,6 +345,12 @@ async def check_and_run():
                 await _run_qualify(plat, period, batch_size=qualify_batch)
             except Exception as e:
                 logger.error("auto qualify %s failed: %s", plat, str(e)[:200])
+
+    # After all scans, run targets health check
+    try:
+        await _run_targets_health_check()
+    except Exception as e:
+        logger.error("targets health check failed: %s", str(e)[:200])
 
 
 async def scheduler_loop():

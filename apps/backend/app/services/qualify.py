@@ -175,6 +175,32 @@ async def qualify_account(db: AsyncSession, source_id) -> dict:
 
     await db.commit()
 
+    # Auto-add as target if setting is on
+    if is_model:
+        try:
+            from app.models.settings import WorkspaceSettings
+            ws = await db.get(WorkspaceSettings, 1)
+            cfg = (ws.veille_auto if ws and ws.veille_auto else {})
+            if cfg.get("targets_auto_add"):
+                from app.models.target import Target
+                from sqlalchemy import select as sel
+                exists = await db.execute(
+                    sel(Target).where(Target.handle == handle, Target.plateforme == source.plateforme).limit(1)
+                )
+                if not exists.scalar_one_or_none():
+                    t = Target(
+                        handle=handle,
+                        plateforme=source.plateforme,
+                        market=source.market or (market.upper() if market else "FR"),
+                        source="veille",
+                        status="ok",
+                    )
+                    db.add(t)
+                    await db.commit()
+                    logger.info("auto-added target @%s (%s)", handle, source.plateforme)
+        except Exception as e:
+            logger.warning("auto-add target @%s failed: %s", handle, str(e)[:100])
+
     logger.info(
         "qualified @%s: sexe=%s, is_model=%s, niches=%s, note=%s",
         handle, sexe, is_model, niche_ids, note[:60],
