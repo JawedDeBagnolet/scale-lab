@@ -967,7 +967,13 @@ if ('serviceWorker' in navigator) {
       likeComment: ['Liker un commentaire', "Dans un post ouvert, probabilite de liker un commentaire"],
       commentAuthor: ['Profil auteur commentaire', "Apres avoir like un commentaire, probabilite de visiter le profil de l'auteur"],
       story: ['Regarder les stories', "Probabilite d'ouvrir les stories en haut du feed"],
-      save: ['Enregistrer un post', "Probabilite d'enregistrer un post vu"]
+      save: ['Enregistrer un post', "Probabilite d'enregistrer un post vu"],
+      target_like: ['Like (target)', "Probabilite de liker un post d'une target"],
+      target_comments: ['Lire commentaires (target)', "Probabilite d'ouvrir les commentaires d'un post target"],
+      target_follow: ['Follow (target)', "Probabilite de suivre une target apres visite profil"],
+      target_save: ['Enregistrer (target)', "Probabilite d'enregistrer un post target"],
+      target_visit: ['Ouvrir le profil (target)', "Probabilite de visiter le profil d'une target depuis le feed"],
+      target_comment_write: ['Commenter (target)', "Probabilite d'ecrire un commentaire sur un post target"]
     },
     lot1: ['like', 'comments', 'follow'],
     lot2: {
@@ -975,6 +981,7 @@ if ('serviceWorker' in navigator) {
       ig: ['target', 'lambda', 'scrollback', 'likeComment', 'commentAuthor', 'story', 'save'],
       th: ['target', 'lambda', 'scrollback', 'openPost', 'likeComment', 'commentAuthor']
     },
+    lot3: ['target_like', 'target_comments', 'target_follow', 'target_save', 'target_visit', 'target_comment_write'],
     types: {
       x: [['feed', 'Feed Home'], ['hybrid', 'Hybrid'], ['profile', 'Profil']],
       ig: [['feed', 'Feed'], ['reels', 'Reels'], ['profile', 'Profil']],

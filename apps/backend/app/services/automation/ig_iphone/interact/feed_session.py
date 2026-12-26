@@ -163,7 +163,6 @@ async def run_feed_session(driver, navigator, config=None, task=None, log=print,
 
     # ── Target boost: load targets for this account's market ──
     _target_handles = set()
-    _target_boost = cfg.get("target_boost", {})
     try:
         from app.db import AsyncSessionLocal
         from sqlalchemy import select as _sel
@@ -305,20 +304,36 @@ async def run_feed_session(driver, navigator, config=None, task=None, log=print,
         if is_target:
             stats["target_interactions"] += 1
             _p = cfg.copy()
-            _tb = _target_boost
-            _p["like_pct"] = _tb.get("like_pct", 0.35)
-            _p["comment_read_pct"] = _tb.get("comment_read_pct", 0.20)
-            _p["comment_write_pct"] = _tb.get("comment_write_pct", 0.08)
-            _p["save_pct"] = _tb.get("save_pct", 0.10)
-            _p["follow_pct"] = _tb.get("follow_pct", 0.05)
-            _p["visit_profile_pct"] = _tb.get("visit_profile_pct", 0.15)
-            _p["read_pause_min"] = _tb.get("pause_min", 6.0)
-            _p["read_pause_max"] = _tb.get("pause_max", 15.0)
-            _p["video_watch_pct"] = _tb.get("video_watch_pct", 0.9)
-            _p["video_watch_min"] = _tb.get("video_watch_min", 8.0)
-            _p["video_watch_max"] = _tb.get("video_watch_max", 25.0)
+            # Read target boost from preset config (lot3 keys from behaviorParams)
+            # Keys: target_like, target_comments, target_follow, target_save, target_visit, target_comment_write
+            # Already divided by 100 by apply_behavior in presets.py
+            _p["like_pct"] = cfg.get("target_like", cfg["like_pct"] * 2)
+            _p["comment_read_pct"] = cfg.get("target_comments", cfg["comment_read_pct"] * 2)
+            _p["comment_write_pct"] = cfg.get("target_comment_write", cfg.get("comment_write_pct", 0.03) * 2)
+            _p["save_pct"] = cfg.get("target_save", cfg["save_pct"] * 2)
+            _p["follow_pct"] = cfg.get("target_follow", cfg["follow_pct"])
+            _p["visit_profile_pct"] = cfg.get("target_visit", cfg.get("visit_profile_pct", 0.03) * 3)
+            # Longer pauses on target content — select target-scoped pause if available
+            _tp = [p for p in cfg.get("_pauses", []) if p.get("scope") in ("target", "both")]
+            if _tp:
+                _pick = random.choices(_tp, weights=[p.get("prob", 1) for p in _tp])[0]
+                _p["read_pause_min"] = _pick.get("min", 6)
+                _p["read_pause_max"] = _pick.get("max", 15)
+            else:
+                _p["read_pause_min"] = max(cfg["read_pause_min"] * 2, 6.0)
+                _p["read_pause_max"] = max(cfg["read_pause_max"] * 2, 15.0)
+            _p["video_watch_pct"] = min(1.0, cfg.get("video_watch_pct", 0.6) * 1.5)
+            _p["video_watch_min"] = max(cfg.get("video_watch_min", 3.0), 8.0)
+            _p["video_watch_max"] = max(cfg.get("video_watch_max", 12.0), 20.0)
         else:
             _p = cfg
+            # Select lambda/both-scoped pause for non-target posts
+            _lp = [p for p in cfg.get("_pauses", []) if p.get("scope") in ("lambda", "both")]
+            if _lp:
+                _pick = random.choices(_lp, weights=[p.get("prob", 1) for p in _lp])[0]
+                _p = cfg.copy()
+                _p["read_pause_min"] = _pick.get("min", cfg["read_pause_min"])
+                _p["read_pause_max"] = _pick.get("max", cfg["read_pause_max"])
 
         if is_sponsored and cfg["skip_sponsored"]:
             log("   -> skip sponsorise")
