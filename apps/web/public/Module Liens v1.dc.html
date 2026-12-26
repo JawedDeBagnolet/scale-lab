@@ -1619,7 +1619,8 @@ class Component extends DCLogic {
     let can = false;
     if (l.src === 'sl') {
       dt.perPick = D.personas.map(q => ({ name: q.first, dot: this.dotSt(q.color), style: this.chip(A.persona === q.id, q.color), go: () => this.setState({ asg: { persona: q.id, acc: null } }) }));
-      const accs = A.persona ? D.accounts.filter(c => c.persona === A.persona && (l.plat === 'none' || c.plat === l.plat)) : []; dt.noAcc = !A.persona || !accs.length; if (A.persona && !accs.length) dt.noAcc = true;
+      const _dtUsed = new Set(D.links.filter(ll => ll.acc && ll.active !== false && ll.id !== l.id).map(ll => ll.acc));
+      const accs = A.persona ? D.accounts.filter(c => c.persona === A.persona && (l.plat === 'none' || c.plat === l.plat) && !_dtUsed.has(c.id)) : []; dt.noAcc = !A.persona || !accs.length; if (A.persona && !accs.length) dt.noAcc = true;
       dt.accPick = accs.map(c => ({ name: c.handle, icon: this.PL[c.plat][1], style: this.chip(A.acc === c.id), go: () => this.setState({ asg: { persona: A.persona, acc: c.id } }) }));
       can = !!A.acc && A.acc !== l.acc;
       dt.assign = () => { if (!can) return; l.acc = A.acc; l.persona = D.accById[A.acc].persona; const _SD = window.SCALE_DATA; if (_SD && _SD._live) _SD.apiPatch('/liens/' + l.id, { compte_id: A.acc, persona_id: l.persona }); this.bump(); this.toast('Lien assigné à @' + D.accById[A.acc].handle); };
@@ -1674,9 +1675,10 @@ class Component extends DCLogic {
     ed.showSlug = isSl || isNew; ed.slugHint = isSl ? '' : '· optionnel, généré par Scale Lab si vide'; ed.prefix = (isSl ? E.dom : '') + '/'; ed.slug = E.slug; ed.setSlug = e => set({ slug: e.target.value.toLowerCase().replace(/[^a-z0-9-_]/g, '') });
     ed.platSeg = ['ig', 'x', 'th', 'sc', 'tt', 'none'].map(k => ({ label: this.PL[k][0], icon: this.PL[k][1], style: this.segStyle(E.plat === k), go: () => set({ plat: k, acc: null }) }));
     ed.perPick = D.personas.map(q => ({ name: q.first, dot: this.dotSt(q.color), style: this.chip(E.persona === q.id, q.color), go: () => set({ persona: E.persona === q.id ? null : q.id, acc: null }) }));
-    const accs = E.persona ? D.accounts.filter(c => c.persona === E.persona && (E.plat === 'none' || c.plat === E.plat)) : [];
+    const _usedAccs = new Set(D.links.filter(ll => ll.acc && ll.active !== false && ll.id !== E.id).map(ll => ll.acc));
+    const accs = E.persona ? D.accounts.filter(c => c.persona === E.persona && (E.plat === 'none' || c.plat === E.plat) && !_usedAccs.has(c.id)) : [];
     ed.accPick = accs.map(c => ({ name: c.handle, icon: this.PL[c.plat][1], style: this.chip(E.acc === c.id), go: () => set({ acc: E.acc === c.id ? null : c.id }) }));
-    ed.noAcc = !accs.length; ed.noAccTxt = !E.persona ? 'Choisis une persona pour voir ses comptes.' : 'Aucun compte ' + this.PL[E.plat][0] + ' pour cette persona.';
+    ed.noAcc = !accs.length; ed.noAccTxt = !E.persona ? 'Choisis une persona pour voir ses comptes.' : 'Aucun compte ' + this.PL[E.plat][0] + ' disponible pour cette persona.';
     ed.preview = 'https://' + (isSl ? E.dom : '') + '/' + (E.slug || (isSl ? '…' : 'auto'));
     const errs = [];
     if (!isSl && !E.title.trim()) errs.push('Ajoute un titre');
