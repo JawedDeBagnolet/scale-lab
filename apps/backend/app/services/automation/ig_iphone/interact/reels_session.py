@@ -51,6 +51,27 @@ async def run_reels_session(driver, navigator, config=None, task=None, log=print
     Returns: dict de stats
     """
     cfg = {**DEFAULT_CONFIG, **(config or {})}
+
+    # ── Target boost: load targets for this account's market ──
+    _target_handles = set()
+    try:
+        from app.db import AsyncSessionLocal
+        from sqlalchemy import select as _sel
+        from app.models.target import Target
+        _acct_market = cfg.get("market", "FR")
+        async with AsyncSessionLocal() as _tdb:
+            _tq = _sel(Target.handle).where(
+                Target.status == "ok",
+                Target.market == _acct_market,
+                Target.plateforme == "ig",
+            )
+            _tres = await _tdb.execute(_tq)
+            _target_handles = {h.lower() for h in _tres.scalars().all() if h}
+        if _target_handles:
+            log("   targets chargees: %d comptes %s" % (len(_target_handles), _acct_market))
+    except Exception as _te:
+        log("   !! targets load failed: %s" % str(_te)[:80])
+
     duration_s = random.uniform(cfg["duration_min"] * 60, cfg["duration_max"] * 60)
 
     stats = {
@@ -64,6 +85,7 @@ async def run_reels_session(driver, navigator, config=None, task=None, log=print
         "interested": 0,
         "sponsored_skipped": 0,
         "fast_skipped": 0,
+        "target_interactions": 0,
         "started_at": datetime.now().isoformat(),
         "duration_s": 0,
     }
@@ -130,8 +152,9 @@ async def run_reels_session(driver, navigator, config=None, task=None, log=print
             await asyncio.sleep(0.5)
             continue
         seen.add(username)
+        is_target = username.lower().replace('@', '') in _target_handles
 
-        log("   reel @%s%s" % (username, " [SPONSO]" if is_sponsored else ""))
+        log("   reel @%s%s%s" % (username, " [SPONSO]" if is_sponsored else "", " [TARGET]" if is_target else ""))
 
         # Skip sponsorise
         if is_sponsored and cfg["skip_sponsored"]:
@@ -141,8 +164,25 @@ async def run_reels_session(driver, navigator, config=None, task=None, log=print
             await driver.wait('micro')
             continue
 
-        # Skip rapide
-        if random.random() < cfg["skip_fast_pct"]:
+        # Target boost: override probabilities
+        if is_target:
+            stats["target_interactions"] += 1
+            _p = cfg.copy()
+            _p["like_pct"] = cfg.get("target_like", cfg["like_pct"] * 2)
+            _p["comment_read_pct"] = cfg.get("target_comments", cfg["comment_read_pct"] * 2)
+            _p["save_pct"] = cfg.get("target_save", cfg["save_pct"] * 2)
+            _p["follow_pct"] = cfg.get("target_follow", cfg["follow_pct"])
+            _p["visit_profile_pct"] = cfg.get("target_visit", cfg.get("visit_profile_pct", 0.03) * 3)
+            _p["skip_fast_pct"] = 0  # never skip a target
+            _p["not_interested_pct"] = 0
+            _p["watch_full_pct"] = min(1.0, cfg.get("watch_full_pct", 0.3) * 2)
+            _p["watch_min"] = max(cfg.get("watch_min", 3.0), 8.0)
+            _p["watch_max"] = max(cfg.get("watch_max", 15.0), 20.0)
+        else:
+            _p = cfg
+
+        # Skip rapide (never for targets)
+        if random.random() < _p["skip_fast_pct"]:
             log("   -> skip rapide")
             stats["fast_skipped"] += 1
             await asyncio.sleep(random.uniform(0.3, 0.8))
@@ -150,15 +190,15 @@ async def run_reels_session(driver, navigator, config=None, task=None, log=print
             await driver.wait('micro')
             continue
 
-        # Pause (sélection pondérée depuis le comportement)
+        # Pause (sélection pondérée depuis le comportement, scope-aware)
         from app.services.automation.ig_iphone.behavior.presets import pick_pause
-        pause_s = pick_pause(cfg)
+        pause_s = pick_pause(_p, scope='target' if is_target else 'lambda')
         log("   pause %.1fs" % pause_s)
         await asyncio.sleep(pause_s)
         stats["reels_watched"] += 1
 
-        # Like
-        if random.random() < cfg["like_pct"]:
+        # Like (boosted for targets)
+        if random.random() < _p["like_pct"]:
             like_els = await driver.find_elements(text="J'aime", clickable=True, refresh=True)
             for el in (like_els or []):
                 rect = el.get('rect', {})
@@ -170,8 +210,8 @@ async def run_reels_session(driver, navigator, config=None, task=None, log=print
                     stats["likes"] += 1
                     break
 
-        # Lire commentaires
-        if random.random() < cfg["comment_read_pct"]:
+        # Lire commentaires (boosted for targets)
+        if random.random() < _p["comment_read_pct"]:
             comment_el = await driver.find_element(text="Commenter", clickable=True, refresh=True)
             if comment_el:
                 log("   ouvre commentaires reel @%s" % username)
@@ -209,8 +249,8 @@ async def run_reels_session(driver, navigator, config=None, task=None, log=print
                         await asyncio.sleep(2)
                 stats["comments_read"] += 1
 
-        # Follow
-        if random.random() < cfg["follow_pct"]:
+        # Follow (boosted for targets)
+        if random.random() < _p["follow_pct"]:
             follow_el = await driver.find_element(contains="Suivre " + username, refresh=True)
             if follow_el:
                 log("   follow @%s" % username)
@@ -236,13 +276,13 @@ async def run_reels_session(driver, navigator, config=None, task=None, log=print
                 await _dismiss_popup(driver)
                 stats["reposts"] += 1
 
-        # Actions menu (3 points) : save, interested, not interested
+        # Actions menu (3 points) : save, interested, not interested (boosted for targets)
         _menu_action = None
-        if random.random() < cfg["save_pct"]:
+        if random.random() < _p["save_pct"]:
             _menu_action = "save"
-        elif random.random() < cfg["not_interested_pct"]:
+        elif random.random() < _p.get("not_interested_pct", 0):
             _menu_action = "not_interested"
-        elif random.random() < cfg["interested_pct"]:
+        elif random.random() < _p.get("interested_pct", 0):
             _menu_action = "interested"
 
         if _menu_action:
@@ -280,14 +320,14 @@ async def run_reels_session(driver, navigator, config=None, task=None, log=print
                 await driver.wait('tap')
                 await asyncio.sleep(0.5)
 
-        # Visiter le profil depuis le reel
-        if random.random() < cfg.get("visit_profile_pct", 0):
-            log("   visite profil @%s depuis reel" % username)
+        # Visiter le profil depuis le reel (boosted for targets)
+        if random.random() < _p.get("visit_profile_pct", 0):
+            log("   visite profil @%s depuis reel%s" % (username, " [target]" if is_target else ""))
             visited = await navigator.visit_from_reel(username)
             if visited:
                 await asyncio.sleep(random.uniform(3.0, 8.0))
                 # Maybe follow sur le profil
-                if random.random() < cfg["follow_pct"]:
+                if random.random() < _p["follow_pct"]:
                     follow_el = await driver.find_element(text="Suivre", clickable=True, refresh=True)
                     if follow_el:
                         rect = follow_el.get('rect', {})

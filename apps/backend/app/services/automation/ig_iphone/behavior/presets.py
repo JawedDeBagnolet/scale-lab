@@ -166,15 +166,20 @@ def apply_behavior(cfg: dict, behavior: dict | None, log=print) -> dict:
     return cfg
 
 
-def pick_pause(cfg: dict) -> float:
+def pick_pause(cfg: dict, scope: str | None = None) -> float:
     """Sélectionne une pause pondérée depuis le preset, retourne la durée en secondes.
 
     Utilise cfg["_pauses"] si disponible, sinon retourne un fallback.
+    scope: 'target' | 'lambda' | None — filtre les pauses par scope (both toujours inclus).
     """
     pauses = cfg.get("_pauses")
     if not pauses:
-        # Fallback : pause aléatoire simple
         return random.uniform(2.0, 8.0)
+
+    if scope:
+        filtered = [p for p in pauses if p.get("scope", "both") in (scope, "both")]
+        if filtered:
+            pauses = filtered
 
     chosen = _weighted_pick(pauses, key="prob")
     if not chosen:
