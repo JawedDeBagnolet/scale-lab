@@ -1415,22 +1415,24 @@ class Component extends DCLogic {
     out.an.pl = this.plot('an', [{ name: 'Clics', vals: cl, color: '#8b7cf6', area: true }, { name: 'Uniques', vals: un, color: '#38bdf8' }], f, n);
     out.an.legend = [['Clics', '#8b7cf6'], ['Uniques', '#38bdf8']].map(x => ({ name: x[0], sw: { width: 14, height: 3, borderRadius: 99, background: x[1] } }));
     out.an.chartSub = this.dd(f) + ' → ' + this.dd(t - 1) + ' · bots exclus';
-    const cty = {}, dev = { mobile: 0, desktop: 0, tablet: 0 }, ref = {};
-    L.forEach(l => { const c = this.sum(l.clicks, f, t); Object.keys(l.ctry || {}).forEach(k => { cty[k] = (cty[k] || 0) + c * (l.ctry[k] || 0); }); Object.keys(dev).forEach(k => { dev[k] += c * ((l.dev || {})[k] || 0); }); Object.keys(l.ref || {}).forEach(k => { ref[k] = (ref[k] || 0) + c * (l.ref[k] || 0); }); });
+    const gb = this._globalBreakdowns || {};
     const tot = Math.max(1, C.c);
-    const ck = Object.keys(cty).sort((a, b) => cty[b] - cty[a]); const cmx = Math.max(1, cty[ck[0]] || 1);
-    out.an.countries = ck.slice(0, 8).map(k => ({ code: k, name: this.CT[k][0], v: this.fN(cty[k]), share: this.fP(cty[k] / tot * 100, 1), bar: { height: '100%', width: cty[k] / cmx * 100 + '%', borderRadius: 99, background: 'linear-gradient(90deg,#6d5ef0,#8b7cf6)' } }));
+    // Countries from global breakdowns
+    const cty = gb.by_country || {}; const ck = Object.keys(cty).sort((a, b) => cty[b] - cty[a]); const cmx = Math.max(1, cty[ck[0]] || 1);
+    out.an.countries = ck.slice(0, 8).map(k => ({ code: k, name: (this.CT[k] || [k])[0], v: this.fN(cty[k]), share: this.fP(cty[k] / tot * 100, 1), bar: { height: '100%', width: cty[k] / cmx * 100 + '%', borderRadius: 99, background: 'linear-gradient(90deg,#6d5ef0,#8b7cf6)' } }));
     this._mapData = { v: cty, max: cmx, key: ck.map(k => k + Math.round(cty[k])).join('|') };
-    const DC = { mobile: ['Mobile', 'ph ph-device-mobile', '#8b7cf6'], desktop: ['Desktop', 'ph ph-desktop', '#38bdf8'], tablet: ['Tablette', 'ph ph-device-tablet', '#f5b04c'] };
-    out.an.devices = ['mobile', 'desktop', 'tablet'].map(k => ({ name: DC[k][0], icon: DC[k][1], v: this.fN(dev[k]), share: this.fP(dev[k] / tot * 100, 1), dot: this.dotSt(DC[k][2]), seg: { flex: Math.max(.001, dev[k]), background: DC[k][2], borderRadius: 3 } }));
-    const rk = Object.keys(ref).sort((a, b) => ref[b] - ref[a]); const rmx = Math.max(1, ref[rk[0]] || 1);
+    // Devices from global breakdowns
+    const DC = { mobile: ['Mobile', 'ph ph-device-mobile', '#8b7cf6'], Mobile: ['Mobile', 'ph ph-device-mobile', '#8b7cf6'], desktop: ['Desktop', 'ph ph-desktop', '#38bdf8'], Desktop: ['Desktop', 'ph ph-desktop', '#38bdf8'], tablet: ['Tablette', 'ph ph-device-tablet', '#f5b04c'], Tablet: ['Tablette', 'ph ph-device-tablet', '#f5b04c'] };
+    const devRaw = gb.by_device || {}; const devKeys = Object.keys(devRaw).sort((a, b) => devRaw[b] - devRaw[a]);
+    out.an.devices = (devKeys.length ? devKeys : ['mobile', 'desktop', 'tablet']).map(k => { const dc = DC[k] || [k, 'ph ph-device-mobile', '#8b7cf6']; const v = devRaw[k] || 0; return { name: dc[0], icon: dc[1], v: this.fN(v), share: this.fP(v / tot * 100, 1), dot: this.dotSt(dc[2]), seg: { flex: Math.max(.001, v), background: dc[2], borderRadius: 3 } }; });
+    // Referrers from global breakdowns
+    const ref = gb.by_referrer || {}; const rk = Object.keys(ref).sort((a, b) => ref[b] - ref[a]); const rmx = Math.max(1, ref[rk[0]] || 1);
     out.an.refs = rk.map(k => ({ name: k, icon: this.REFI[k] || 'ph ph-globe', v: this.fN(ref[k]), share: this.fP(ref[k] / tot * 100, 1), bar: { height: '100%', width: ref[k] / rmx * 100 + '%', borderRadius: 99, background: 'linear-gradient(90deg,#4b7bf5,#38bdf8)' } }));
     const mkT = {}, mkP = {}; L.forEach(l => { const p = l.persona && D.pById[l.persona]; const m = p ? p.market : null; if (!m) return; mkT[m] = (mkT[m] || 0) + this.sum(l.clicks, f, t); mkP[m] = (mkP[m] || 0) + this.sum(l.clicks, pf, f); });
     const mmx = Math.max(1, ...Object.values(mkT)); const MKC = { FR: '#8b7cf6', US: '#38bdf8', ES: '#f5b04c' };
     out.an.markets = ['FR', 'US', 'ES'].map(m => { const v = mkT[m] || 0; const d = this.dly(this.pct(v, mkP[m] || 0)); const nP = D.personas.filter(p => p.market === m).length; return Object.assign({ code: m, sub: nP + ' persona' + (nP > 1 ? 's' : ''), v: this.fN(v), share: this.fP(v / tot * 100, 0), bar: { height: '100%', width: v / mmx * 100 + '%', borderRadius: 99, background: MKC[m] }, go: () => this.setState({ mk: s.mk === m ? 'all' : m }), box: { padding: '10px 12px', borderRadius: 11, cursor: 'pointer', border: '1px solid ' + (s.mk === m ? MKC[m] : 'rgba(255,255,255,.06)'), background: 'rgba(255,255,255,.02)' } }, d); });
-    const gb = this._globalBreakdowns || {};
-    const brkGlobal = (bdKey, names, sub) => { const o = gb[bdKey] || {}; const total = Object.values(o).reduce((s, v) => s + v, 0) || 1; const ks = Object.keys(o).sort((a, b) => o[b] - o[a]).slice(0, 7); const mx = Math.max(1, o[ks[0]] || 1); return ks.map(k => ({ name: names ? names[k] || k : k, sub: sub ? sub(k) : '', v: this.fN(o[k]), share: this.fP(o[k] / total * 100, 1), bar: { height: '100%', width: o[k] / mx * 100 + '%', borderRadius: 99, background: 'linear-gradient(90deg,#6d5ef0,#8b7cf6)' } })); };
-    out.an.cities = brkGlobal('by_city'); out.an.refs = brkGlobal('by_referrer'); out.an.brows = brkGlobal('by_browser');
+    const brkGlobal = (bdKey) => { const o = gb[bdKey] || {}; const total = Object.values(o).reduce((s, v) => s + v, 0) || 1; const ks = Object.keys(o).sort((a, b) => o[b] - o[a]).slice(0, 7); const mx = Math.max(1, o[ks[0]] || 1); return ks.map(k => ({ name: k, sub: '', v: this.fN(o[k]), share: this.fP(o[k] / total * 100, 1), bar: { height: '100%', width: o[k] / mx * 100 + '%', borderRadius: 99, background: 'linear-gradient(90deg,#6d5ef0,#8b7cf6)' } })); };
+    out.an.cities = brkGlobal('by_city'); out.an.brows = brkGlobal('by_browser');
     const bots = []; for (let d = f; d < t; d++) { let v = 0; L.forEach(l => { v += l.bots[d]; }); bots.push(v); } const bmx = Math.max(1, ...bots); const bi = bots.indexOf(Math.max(...bots));
     out.an.botTotal = this.fN(C.bo); out.an.botRate = (C.c ? this.fP(C.bo / (C.c + C.bo) * 100) : '—') + ' du trafic brut'; out.an.botFrom = this.dd(f) + ' → ' + this.dd(t - 1); out.an.botPeak = 'Pic : ' + this.fN(bots[bi] || 0) + ' le ' + this.dd(f + bi);
     out.an.botBars = bots.map((v, i) => ({ title: this.dd(f + i) + ' · ' + this.fN(v) + ' bots', style: { flex: 1, minWidth: 1, height: Math.max(3, v / bmx * 100) + '%', borderRadius: '3px 3px 1px 1px', background: i === bi ? '#f472b6' : 'rgba(244,114,182,.35)' } }));
