@@ -165,6 +165,7 @@ async def qualify_account(db: AsyncSession, source_id) -> dict:
     # Update source
     source.is_model = is_model
     source.niche_labels = niche_ids if is_model else []
+    source.market = market.upper() if market and market.upper() in ("FR", "US", "ES") else (market or None)
     source.qualification_status = "qualified" if is_model else "rejected"
     source.reject_reason = note if not is_model else None
 

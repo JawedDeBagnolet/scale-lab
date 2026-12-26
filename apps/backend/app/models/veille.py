@@ -26,6 +26,7 @@ class VeilleSource(Base):
     is_verified: Mapped[bool | None] = mapped_column(Boolean)
     biography: Mapped[str | None] = mapped_column(Text)
     # Qualification LLM
+    market: Mapped[str | None] = mapped_column(String(10))  # FR, US, ES, autre
     qualification_status: Mapped[str | None] = mapped_column(String(20), default="pending")  # pending, qualified, rejected
     is_model: Mapped[bool | None] = mapped_column(Boolean)  # True = model account, False = brand/media/other
     niche_labels: Mapped[list | None] = mapped_column(JSONB)  # ["GFE", "Fitness", ...]

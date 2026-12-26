@@ -801,6 +801,7 @@ if ('serviceWorker' in navigator) {
       following: s.following_count || 0,
       verified: s.is_verified || false,
       bio: s.biography || '',
+      market: s.market || null,
       qualificationStatus: s.qualification_status || 'pending',
       isModel: s.is_model,
       nicheLabels: s.niche_labels || [],
