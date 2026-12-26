@@ -1061,7 +1061,7 @@ class Component extends DCLogic {
       this._mkFinish = function(l, mk) { l.active = l.active !== false; if (!l.bw || !l.bw.length) l.bw = [1, .5, .3, .2, .15]; };
       this._blk = function(effect, o) { return Object.assign({ id: 'b' + Math.floor(Math.random() * 1e9).toString(36), effect: effect, label: '', url: '', desc: '', imgs: {}, slides: [], cols: 2, cstyle: 'theme-aware', ccolor: '#6d5ef0', tcolor: '#ffffff', anim: 'static', grid: '2x1', age: false, newTab: false, escape: 'none', protection: 'none', redirect_url: '', geo: [], smart: { on: false, url: '', after: '3', days: '7' }, pay: { on: false, type: 'fixed', price: '10' }, cd: { mode: 'duration', h: '24', m: '0', start: '', end: '', digits: '#1f2233' } }, o || {}); };
       this.data = { links: linksL, landings: landingsL, domains: domains, pById: pById, accById: accById, accounts: SD.accounts, personas: SD.personas };
-      linksL.forEach(function(l) { if (l.src === 'sl') l.persona = this.gmsPersona(l); }.bind(this));
+      linksL.forEach(function(l) { if (l.src === 'sl') { var gp = this.gmsPersona(l); if (gp) l.persona = gp; } }.bind(this));
       // Load LPs from worker (async)
       if (!this._workerLpsLoaded) this._loadWorkerLps();
       // Load click stats for all links (async batch)
@@ -1121,7 +1121,7 @@ class Component extends DCLogic {
     domains.forEach(d => { const n = links.filter(l => l.dom === d.host).length; d.max = n + (d.host === 'tap.lnkhub.io' ? 1 : d.host === 'go.velvetlinks.co' ? 8 : 0); });
     const accById = {}; SD.accounts.forEach(a => { accById[a.id] = a; });
     this.data = { links, landings, domains, pById, accById, accounts: SD.accounts, personas: SD.personas };
-    links.forEach(l => { if (l.src === 'sl') l.persona = this.gmsPersona(l); });
+    links.forEach(l => { if (l.src === 'sl') { const gp = this.gmsPersona(l); if (gp) l.persona = gp; } });
   }
   gmsPersona(l) { const D = this.data; if (l.lp) { const lp = D.landings.find(x => x.id === l.lp); if (lp) return lp.persona; } if (l.asg) { const a = D.accounts.find(x => x.handle.toLowerCase() === l.asg.user.toLowerCase().replace(/^@/, '')); if (a) return a.persona; } return null; }
 
