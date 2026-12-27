@@ -178,7 +178,9 @@ async def qualify_account(db: AsyncSession, source_id) -> dict:
     captions = [r for r in result.scalars().all() if r and r.strip()]
 
     # Fetch profile + recent posts if missing data (bio/followers/pic)
-    needs_enrich = (not bio and followers == 0) or not source.profile_pic_url
+    _pic = source.profile_pic_url or ""
+    _pic_is_cdn = "cdninstagram.com" in _pic or "fbcdn.net" in _pic
+    needs_enrich = (not bio and followers == 0) or not _pic or _pic_is_cdn
     if needs_enrich and source.user_pk and source.plateforme == "ig":
         try:
             from app.services.veille import _build_scraper_pool, _fetch_feed_items
