@@ -350,16 +350,22 @@ async def enrich_missing_pics(
     limit: int = 50,
     db: AsyncSession = Depends(get_db),
 ):
-    """One-shot: fetch profile pics for sources that don't have one."""
+    """Migrate profile pics from expired IG CDN URLs to permanent R2 storage."""
     import asyncio as _aio
-    from app.services.veille import _build_scraper_pool
+    from app.services.veille import _build_scraper_pool, _download_thumb
+    from sqlalchemy import or_
 
+    # Find sources with IG CDN URLs (not yet on R2) or NULL pics
     q = (
         select(VeilleSource)
         .where(
-            VeilleSource.profile_pic_url.is_(None),
             VeilleSource.user_pk.isnot(None),
             VeilleSource.plateforme == "ig",
+            or_(
+                VeilleSource.profile_pic_url.is_(None),
+                VeilleSource.profile_pic_url.like("%cdninstagram.com%"),
+                VeilleSource.profile_pic_url.like("%fbcdn.net%"),
+            ),
         )
         .order_by(VeilleSource.created_at.desc())
         .limit(limit)
@@ -367,7 +373,7 @@ async def enrich_missing_pics(
     result = await db.execute(q)
     sources = result.scalars().all()
     if not sources:
-        return {"enriched": 0, "message": "no sources without pic"}
+        return {"enriched": 0, "message": "all pics already on R2"}
 
     pool = await _build_scraper_pool(db)
     if not pool:
@@ -381,8 +387,10 @@ async def enrich_missing_pics(
             if info:
                 pic = info.get("hd_profile_pic_url") or info.get("profile_pic_url")
                 if pic:
-                    src.profile_pic_url = pic
-                    enriched += 1
+                    perm = await _download_thumb(pic, f"pp_ig_{src.user_pk}.jpg")
+                    if perm:
+                        src.profile_pic_url = perm
+                        enriched += 1
                 if not src.biography and info.get("biography"):
                     src.biography = info["biography"]
                 if not src.follower_count and info.get("follower_count"):

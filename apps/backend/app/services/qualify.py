@@ -201,7 +201,10 @@ async def qualify_account(db: AsyncSession, source_id) -> dict:
                         source.following_count = info.get("following_count", 0)
                     pic = info.get("hd_profile_pic_url") or info.get("profile_pic_url")
                     if pic:
-                        source.profile_pic_url = pic
+                        # Download to R2 for permanent storage (IG CDN URLs expire)
+                        from app.services.veille import _download_thumb
+                        perm_pic = await _download_thumb(pic, f"pp_ig_{source.user_pk}.jpg")
+                        source.profile_pic_url = perm_pic or pic
                     await db.commit()
                     logger.info("enriched @%s: bio=%d chars, followers=%d, pic=%s", handle, len(bio), followers, bool(pic))
 
