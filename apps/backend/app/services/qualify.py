@@ -177,8 +177,9 @@ async def qualify_account(db: AsyncSession, source_id) -> dict:
     result = await db.execute(q)
     captions = [r for r in result.scalars().all() if r and r.strip()]
 
-    # Fetch profile + recent posts if missing bio/followers (discovered via following list = minimal data)
-    if not bio and followers == 0 and source.user_pk and source.plateforme == "ig":
+    # Fetch profile + recent posts if missing data (bio/followers/pic)
+    needs_enrich = (not bio and followers == 0) or not source.profile_pic_url
+    if needs_enrich and source.user_pk and source.plateforme == "ig":
         try:
             from app.services.veille import _build_scraper_pool, _fetch_feed_items
             pool = await _build_scraper_pool(db)
@@ -188,18 +189,21 @@ async def qualify_account(db: AsyncSession, source_id) -> dict:
                 # 1. Fetch profile info (bio, followers, pic)
                 info = await feed.get_user_info(source.user_pk)
                 if info:
-                    bio = info.get("biography", "") or ""
-                    full_name = info.get("full_name", "") or full_name
-                    followers = info.get("follower_count", 0) or 0
-                    source.biography = bio
-                    source.full_name = full_name
-                    source.follower_count = followers
-                    source.following_count = info.get("following_count", 0)
+                    if not bio:
+                        bio = info.get("biography", "") or ""
+                        source.biography = bio
+                    if not full_name or full_name == handle:
+                        full_name = info.get("full_name", "") or full_name
+                        source.full_name = full_name
+                    if followers == 0:
+                        followers = info.get("follower_count", 0) or 0
+                        source.follower_count = followers
+                        source.following_count = info.get("following_count", 0)
                     pic = info.get("hd_profile_pic_url") or info.get("profile_pic_url")
                     if pic:
                         source.profile_pic_url = pic
                     await db.commit()
-                    logger.info("enriched @%s: bio=%d chars, followers=%d", handle, len(bio), followers)
+                    logger.info("enriched @%s: bio=%d chars, followers=%d, pic=%s", handle, len(bio), followers, bool(pic))
 
                 # 2. Fetch 3 recent posts for captions + 1 image each (needed for LLM vision)
                 if not captions:
