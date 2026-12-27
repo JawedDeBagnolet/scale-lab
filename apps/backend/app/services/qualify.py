@@ -1,4 +1,5 @@
 """Account qualification via Cloudflare Workers AI — adapted from production worker.js prompts."""
+import base64
 import json
 import logging
 import re
@@ -14,8 +15,10 @@ logger = logging.getLogger("veille.qualify")
 
 CF_ACCOUNT = _cfg.cf_account
 CF_TOKEN = _cfg.cf_token
-CF_MODEL = "@cf/meta/llama-3.1-8b-instruct"
-CF_URL = f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT}/ai/run/{CF_MODEL}"
+CF_MODEL_TEXT = "@cf/meta/llama-3.1-8b-instruct"
+CF_MODEL_VISION = "@cf/meta/llama-3.2-11b-vision-instruct"
+CF_URL_TEXT = f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT}/ai/run/{CF_MODEL_TEXT}"
+CF_URL_VISION = f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT}/ai/run/{CF_MODEL_VISION}"
 
 _IG_NICHES = "GFE, Cosplay / Gameuse, MILF, Girl Next Door, Fitness, Foot Fetish, Femdom / Domina, Couple, Latina / Ebony / Asian, Alt / Gothic, ASMR / Vocal, Infirmiere / Prof, Etudiante, BBW, Curvy, Petite, Lifestyle, Trans, BabyFace, Tomboy, Gay, BBL, Big Tits"
 
@@ -55,6 +58,35 @@ def _map_niches(raw_niches: list) -> list[str]:
         if nid and nid not in ids:
             ids.append(nid)
     return ids
+
+
+async def _download_image_b64(url: str) -> str | None:
+    """Download an image and return as base64 data URI. Returns None on failure."""
+    try:
+        async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client:
+            resp = await client.get(url)
+            if resp.status_code == 200 and len(resp.content) > 1000:
+                b64 = base64.b64encode(resp.content).decode()
+                ct = resp.headers.get("content-type", "image/jpeg")
+                return f"data:{ct};base64,{b64}"
+    except Exception:
+        pass
+    return None
+
+
+def _extract_image_url(item: dict) -> str | None:
+    """Extract the first image URL from a feed item (1 per post, prefer carousel first image)."""
+    # Carousel: take first image
+    if item.get("carousel_media"):
+        for c in item["carousel_media"]:
+            cands = c.get("image_versions2", {}).get("candidates", [])
+            if cands:
+                return cands[0].get("url")
+    # Single image
+    cands = item.get("image_versions2", {}).get("candidates", [])
+    if cands:
+        return cands[0].get("url")
+    return None
 
 
 def _build_prompt(handle: str, full_name: str, bio: str, followers: int, captions: list[str]) -> str:
@@ -105,13 +137,15 @@ async def qualify_account(db: AsyncSession, source_id) -> dict:
     result = await db.execute(q)
     captions = [r for r in result.scalars().all() if r and r.strip()]
 
-    # Fetch profile if missing bio/followers (discovered via following list = minimal data)
+    # Fetch profile + recent posts if missing bio/followers (discovered via following list = minimal data)
     if not bio and followers == 0 and source.user_pk and source.plateforme == "ig":
         try:
-            from app.services.veille import _build_scraper_pool
+            from app.services.veille import _build_scraper_pool, _fetch_feed_items
             pool = await _build_scraper_pool(db)
             if pool:
                 feed = pool[0]["feed"]  # use first available scraper
+
+                # 1. Fetch profile info (bio, followers, pic)
                 info = await feed.get_user_info(source.user_pk)
                 if info:
                     bio = info.get("biography", "") or ""
@@ -126,8 +160,37 @@ async def qualify_account(db: AsyncSession, source_id) -> dict:
                         source.profile_pic_url = pic
                     await db.commit()
                     logger.info("enriched @%s: bio=%d chars, followers=%d", handle, len(bio), followers)
+
+                # 2. Fetch 3 recent posts for captions + 1 image each (needed for LLM vision)
+                if not captions:
+                    try:
+                        import asyncio as _aio
+                        await _aio.sleep(1)  # rate limit
+                        items = await _fetch_feed_items(feed, source.user_pk, per_source=3)
+                        _img_urls = []
+                        for item in items[:5]:
+                            cap = (item.get("caption") or {})
+                            cap_text = cap.get("text", "") if isinstance(cap, dict) else str(cap)
+                            if cap_text and cap_text.strip():
+                                captions.append(cap_text.strip())
+                            # Collect 1 image per post (max 3)
+                            if len(_img_urls) < 3:
+                                img = _extract_image_url(item)
+                                if img:
+                                    _img_urls.append(img)
+                        if captions:
+                            logger.info("fetched %d captions + %d images for @%s", len(captions), len(_img_urls), handle)
+                    except Exception as ce:
+                        logger.warning("captions fetch @%s failed: %s", handle, str(ce)[:80])
+                        _img_urls = []
         except Exception as e:
             logger.warning("profile fetch @%s failed: %s", handle, str(e)[:80])
+    else:
+        _img_urls = []
+
+    # Also collect image URLs from existing inspirations if no fresh fetch
+    if not _img_urls:
+        _img_urls = []
 
     # Skip accounts with no data (not yet scanned — keep pending)
     if not bio and not captions and followers == 0:
@@ -136,14 +199,35 @@ async def qualify_account(db: AsyncSession, source_id) -> dict:
 
     prompt = _build_prompt(handle, full_name, bio, followers, captions)
 
+    # Download images as base64 for vision model (max 3, 1 per post)
+    image_b64s = []
+    for img_url in _img_urls[:3]:
+        b64 = await _download_image_b64(img_url)
+        if b64:
+            image_b64s.append(b64)
+    use_vision = len(image_b64s) > 0
+    if use_vision:
+        logger.info("using vision model for @%s with %d images", handle, len(image_b64s))
+
+    # Build message content (multimodal if images available)
+    if use_vision:
+        content = [{"type": "text", "text": prompt}]
+        for b64 in image_b64s:
+            content.append({"type": "image_url", "image_url": {"url": b64}})
+        messages = [{"role": "user", "content": content}]
+        cf_url = CF_URL_VISION
+    else:
+        messages = [{"role": "user", "content": prompt}]
+        cf_url = CF_URL_TEXT
+
     # Call Cloudflare Workers AI
     try:
-        async with httpx.AsyncClient(timeout=30) as client:
+        async with httpx.AsyncClient(timeout=60) as client:
             resp = await client.post(
-                CF_URL,
+                cf_url,
                 headers={"Authorization": f"Bearer {CF_TOKEN}"},
                 json={
-                    "messages": [{"role": "user", "content": prompt}],
+                    "messages": messages,
                     "max_tokens": 300,
                     "temperature": 0.1,
                 },
