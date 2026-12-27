@@ -22,6 +22,33 @@ CF_URL_VISION = f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT}/ai/
 
 _IG_NICHES = "GFE, Cosplay / Gameuse, MILF, Girl Next Door, Fitness, Foot Fetish, Femdom / Domina, Couple, Latina / Ebony / Asian, Alt / Gothic, ASMR / Vocal, Infirmiere / Prof, Etudiante, BBW, Curvy, Petite, Lifestyle, Trans, BabyFace, Tomboy, Gay, BBL, Big Tits"
 
+_NICHE_DEFS = (
+    "Definitions des niches (choisis UNIQUEMENT dans cette liste):\n"
+    "- GFE: copine accessible, selfies intimes du quotidien, ton personnel et complice\n"
+    "- Cosplay / Gameuse: deguisements, references anime/jeux video, esthetique manga\n"
+    "- MILF: femme mature 35+, apparence de femme experimentee\n"
+    "- Girl Next Door: look naturel, peu de maquillage, contenu simple et relatable\n"
+    "- Fitness: photos salle de sport, corps athletique, contenu workout/motivation\n"
+    "- Foot Fetish: contenu axe sur les pieds\n"
+    "- Femdom / Domina: persona dominante, esthetique cuir/latex, references BDSM\n"
+    "- Couple: contenu a deux, dynamique de couple visible\n"
+    "- Latina / Ebony / Asian: esthetique exotique, ethnie mise en avant\n"
+    "- Alt / Gothic: tatouages, piercings, maquillage sombre, style alternatif/punk\n"
+    "- ASMR / Vocal: contenu audio, chuchotements, notes vocales\n"
+    "- Infirmiere / Prof: themes roleplay (infirmiere, prof, secretaire)\n"
+    "- Etudiante: esthetique jeune, ambiance campus/universitaire\n"
+    "- BBW: femme en surpoids prononce, corps tres genereux (pas juste ronde, vraiment grosse)\n"
+    "- Curvy: formes mises en avant, voluptueuse sans etre plus-size\n"
+    "- Petite: petite et mince, corps fin\n"
+    "- Lifestyle: luxe, voyages, vie glamour, contenu aspirationnel\n"
+    "- Trans: modele transgenre\n"
+    "- BabyFace: visage tres juvenil, esthetique innocente\n"
+    "- Tomboy: style masculin-feminin, sporty, peu feminine classique\n"
+    "- Gay: modele homme ciblant un public masculin\n"
+    "- BBL: corps retouche chirurgicalement (fesses), esthetique instabaddie\n"
+    "- Big Tits: poitrine genereuse mise en avant dans le contenu\n"
+)
+
 # Mapping from LLM label → niche ID (matches NICHE_DEF in the front)
 NICHE_TO_ID = {
     "gfe": "gfe", "girlfriend": "gfe", "copine": "gfe",
@@ -90,24 +117,34 @@ def _extract_image_url(item: dict) -> str | None:
 
 
 def _build_prompt(handle: str, full_name: str, bio: str, followers: int, captions: list[str], has_images: bool = False) -> str:
-    """Build the qualification prompt (adapted from production worker.js)."""
-    img_instruction = " Analyse aussi les photos jointes pour determiner le type de contenu." if has_images else ""
+    """Build the qualification prompt."""
     prompt = (
-        "Tu qualifies un compte Instagram public de creatrice adulte. "
-        "Analyse la bio, les legendes" + (" et les photos" if has_images else "") + " ci-dessous." + img_instruction + " "
-        "IMPORTANT: reponds UNIQUEMENT avec un objet JSON brut. Pas de texte avant ou apres, pas de markdown, pas de ```json, pas de liste a puces. Juste le JSON. "
-        "Champs obligatoires: "
-        "\"sexe\" (homme|femme|autre|indetermine), "
-        "\"niches\" (tableau parmi: " + _IG_NICHES + "), "
-        "\"marche\" (FR|US|autre, selon la langue), "
-        "\"confiance\" (0.0 a 1.0), "
-        "\"note\" (une phrase courte).\n"
-        "Exemple de reponse attendue: {\"sexe\":\"femme\",\"niches\":[\"GFE\",\"Fitness\"],\"marche\":\"FR\",\"confiance\":0.85,\"note\":\"Contenu suggestif avec lien OF\"}\n\n"
-        f"Username: @{handle}\n"
-        f"Nom: {full_name}\n"
-        f"Bio: {bio or '(vide)'}\n"
-        f"Followers: {followers}\n"
+        "Tu analyses des comptes Instagram de creatrices de contenu. "
+        "Ces comptes sont SFW (pas de nudite sur IG) mais appartiennent a des modeles qui monetisent leur image via des plateformes tierces (OnlyFans, MYM, etc). "
+        "Le lien n'est jamais direct (sinon ban), il passe par un Linktree ou un lien en bio. "
+        "Tu dois determiner:\n"
+        "1. Le sexe de la personne qui tient le compte\n"
+        "2. Si c'est bien une creatrice/modele (et pas un brand, un media, un meme page, un photographe, un coach, etc.)\n"
+        "3. Son style/esthetique parmi les niches ci-dessous\n"
+        "4. Son marche (langue de la bio et des legendes)\n\n"
     )
+    prompt += _NICHE_DEFS + "\n"
+    prompt += (
+        "IMPORTANT: reponds UNIQUEMENT avec un objet JSON brut. "
+        "Pas de texte avant ou apres, pas de markdown, pas de ```json. Juste le JSON.\n"
+        "Champs: \"sexe\" (homme|femme|autre|indetermine), "
+        "\"niches\" (tableau de niches qui collent, [] si aucune), "
+        "\"marche\" (FR|US|autre), "
+        "\"confiance\" (0.0 a 1.0), "
+        "\"note\" (une phrase courte justifiant).\n"
+        "Exemple: {\"sexe\":\"femme\",\"niches\":[\"Alt / Gothic\",\"Petite\"],\"marche\":\"FR\",\"confiance\":0.85,\"note\":\"Tatouages, piercings, style sombre, lien Linktree en bio\"}\n\n"
+    )
+    if has_images:
+        prompt += "Des photos de ses posts sont jointes. Analyse le style visuel, le physique, la mise en scene pour determiner les niches.\n\n"
+    prompt += f"Username: @{handle}\n"
+    prompt += f"Nom complet: {full_name or '(inconnu)'}\n"
+    prompt += f"Bio: {bio or '(vide)'}\n"
+    prompt += f"Followers: {followers}\n"
     if captions:
         prompt += "\nDernieres legendes de ses posts:\n"
         for i, cap in enumerate(captions[:5], 1):
