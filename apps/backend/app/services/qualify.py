@@ -105,6 +105,30 @@ async def qualify_account(db: AsyncSession, source_id) -> dict:
     result = await db.execute(q)
     captions = [r for r in result.scalars().all() if r and r.strip()]
 
+    # Fetch profile if missing bio/followers (discovered via following list = minimal data)
+    if not bio and followers == 0 and source.user_pk and source.plateforme == "ig":
+        try:
+            from app.services.veille import _build_scraper_pool
+            pool = await _build_scraper_pool(db)
+            if pool:
+                feed = pool[0]["feed"]  # use first available scraper
+                info = await feed.get_user_info(source.user_pk)
+                if info:
+                    bio = info.get("biography", "") or ""
+                    full_name = info.get("full_name", "") or full_name
+                    followers = info.get("follower_count", 0) or 0
+                    source.biography = bio
+                    source.full_name = full_name
+                    source.follower_count = followers
+                    source.following_count = info.get("following_count", 0)
+                    pic = info.get("hd_profile_pic_url") or info.get("profile_pic_url")
+                    if pic:
+                        source.profile_pic_url = pic
+                    await db.commit()
+                    logger.info("enriched @%s: bio=%d chars, followers=%d", handle, len(bio), followers)
+        except Exception as e:
+            logger.warning("profile fetch @%s failed: %s", handle, str(e)[:80])
+
     # Skip accounts with no data (not yet scanned — keep pending)
     if not bio and not captions and followers == 0:
         logger.info("skipping @%s: no bio, no captions, 0 followers — not yet scanned", handle)
