@@ -246,37 +246,53 @@ async def qualify_account(db: AsyncSession, source_id) -> dict:
         logger.info("skipping @%s: no bio, no captions, 0 followers — not yet scanned", handle)
         return {"handle": handle, "status": "pending", "skipped": True, "reason": "not yet scanned"}
 
-    prompt = _build_prompt(handle, full_name, bio, followers, captions, has_images=len(_img_urls) > 0)
-
-    # Download images as base64 for vision model (max 3, 1 per post)
+    # ── Step 1: Vision analysis (if images available) ──
+    vision_desc = ""
     image_b64s = []
     for img_url in _img_urls[:3]:
         b64 = await _download_image_b64(img_url)
         if b64:
             image_b64s.append(b64)
-    use_vision = len(image_b64s) > 0
-    if use_vision:
-        logger.info("using vision model for @%s with %d images", handle, len(image_b64s))
 
-    # Build message content (multimodal if images available)
-    if use_vision:
-        content = [{"type": "text", "text": prompt}]
+    if image_b64s:
+        logger.info("step 1: vision analysis for @%s with %d images", handle, len(image_b64s))
+        vision_prompt = (
+            "Decris brievement ces photos Instagram en 2-3 phrases. "
+            "Concentre-toi sur: l'apparence physique (corpulence, age apparent, style), "
+            "le type de contenu (selfie, photo posee, lifestyle, sport, cosplay...), "
+            "les elements visuels notables (tatouages, piercings, maquillage, tenue, decor). "
+            "Reponds en francais, description factuelle uniquement."
+        )
+        content = [{"type": "text", "text": vision_prompt}]
         for b64 in image_b64s:
             content.append({"type": "image_url", "image_url": {"url": b64}})
-        messages = [{"role": "user", "content": content}]
-        cf_url = CF_URL_VISION
-    else:
-        messages = [{"role": "user", "content": prompt}]
-        cf_url = CF_URL_TEXT
+        try:
+            async with httpx.AsyncClient(timeout=45) as client:
+                resp = await client.post(
+                    CF_URL_VISION,
+                    headers={"Authorization": f"Bearer {CF_TOKEN}"},
+                    json={"messages": [{"role": "user", "content": content}], "max_tokens": 200, "temperature": 0.1},
+                )
+                resp.raise_for_status()
+                vdata = resp.json()
+                vision_desc = (vdata.get("result", {}).get("response", "") or "").strip()
+                if vision_desc:
+                    logger.info("vision desc @%s: %s", handle, vision_desc[:120])
+        except Exception as e:
+            logger.warning("vision call failed for @%s: %s", handle, str(e)[:80])
 
-    # Call Cloudflare Workers AI
+    # ── Step 2: Text model for structured JSON qualification ──
+    prompt = _build_prompt(handle, full_name, bio, followers, captions, has_images=bool(vision_desc))
+    if vision_desc:
+        prompt += f"\nDescription visuelle de ses photos (generee par IA):\n{vision_desc}\n"
+
     try:
-        async with httpx.AsyncClient(timeout=60) as client:
+        async with httpx.AsyncClient(timeout=30) as client:
             resp = await client.post(
-                cf_url,
+                CF_URL_TEXT,
                 headers={"Authorization": f"Bearer {CF_TOKEN}"},
                 json={
-                    "messages": messages,
+                    "messages": [{"role": "user", "content": prompt}],
                     "max_tokens": 300,
                     "temperature": 0.1,
                 },
