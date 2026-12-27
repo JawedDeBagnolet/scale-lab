@@ -345,6 +345,56 @@ async def qualify_source(source_id: UUID, db: AsyncSession = Depends(get_db)):
     return result
 
 
+@router.post("/enrich-pics")
+async def enrich_missing_pics(
+    limit: int = 50,
+    db: AsyncSession = Depends(get_db),
+):
+    """One-shot: fetch profile pics for sources that don't have one."""
+    import asyncio as _aio
+    from app.services.veille import _build_scraper_pool
+
+    q = (
+        select(VeilleSource)
+        .where(
+            VeilleSource.profile_pic_url.is_(None),
+            VeilleSource.user_pk.isnot(None),
+            VeilleSource.plateforme == "ig",
+        )
+        .order_by(VeilleSource.created_at.desc())
+        .limit(limit)
+    )
+    result = await db.execute(q)
+    sources = result.scalars().all()
+    if not sources:
+        return {"enriched": 0, "message": "no sources without pic"}
+
+    pool = await _build_scraper_pool(db)
+    if not pool:
+        raise HTTPException(503, "no scraper available")
+
+    feed = pool[0]["feed"]
+    enriched = 0
+    for src in sources:
+        try:
+            info = await feed.get_user_info(src.user_pk)
+            if info:
+                pic = info.get("hd_profile_pic_url") or info.get("profile_pic_url")
+                if pic:
+                    src.profile_pic_url = pic
+                    enriched += 1
+                if not src.biography and info.get("biography"):
+                    src.biography = info["biography"]
+                if not src.follower_count and info.get("follower_count"):
+                    src.follower_count = info["follower_count"]
+            await _aio.sleep(0.5)  # rate limit
+        except Exception as e:
+            logger.warning("enrich pic @%s failed: %s", src.handle, str(e)[:80])
+
+    await db.commit()
+    return {"enriched": enriched, "total": len(sources)}
+
+
 # --- Scan -------------------------------------------------------------------
 
 @router.post("/scan")
