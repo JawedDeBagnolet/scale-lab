@@ -395,7 +395,7 @@ if ('serviceWorker' in navigator) {
       weight: cfg.weight || 1,
       p: cfg.p || {},
       pauses: (cfg.pauses || []).map(function (x, i) {
-        return { id: b.id + 'p' + i, label: x.label || x[0], min: x.min || x[1], max: x.max || x[2], prob: x.prob || x[3] };
+        return { id: b.id + 'p' + i, label: x.label || x[0], min: x.min || x[1], max: x.max || x[2], prob: x.prob || x[3], scope: x.scope || 'both' };
       }),
       durations: (cfg.durations || []).map(function (x, i) {
         return { id: b.id + 'd' + i, min: x.min || x[0], max: x.max || x[1], weight: x.weight || x[2] };
