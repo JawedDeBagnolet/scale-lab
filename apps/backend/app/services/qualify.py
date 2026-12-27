@@ -89,19 +89,20 @@ def _extract_image_url(item: dict) -> str | None:
     return None
 
 
-def _build_prompt(handle: str, full_name: str, bio: str, followers: int, captions: list[str]) -> str:
+def _build_prompt(handle: str, full_name: str, bio: str, followers: int, captions: list[str], has_images: bool = False) -> str:
     """Build the qualification prompt (adapted from production worker.js)."""
+    img_instruction = " Analyse aussi les photos jointes pour determiner le type de contenu." if has_images else ""
     prompt = (
         "Tu qualifies un compte Instagram public de creatrice adulte. "
-        "Analyse la bio et les legendes ci-dessous. "
-        "Renvoie UNIQUEMENT un objet JSON valide, sans texte autour ni markdown ni backtick. "
-        "Champs: "
-        "- sexe: homme | femme | autre | indetermine. "
-        "- niches: tableau de libelles choisis EXCLUSIVEMENT dans cette liste fermee: " + _IG_NICHES + ". "
-        "Toutes celles qui collent. [] si aucune. N invente rien. "
-        "- marche: FR | US | autre. Deduis-le de la langue de la bio (francophone=FR, anglophone=US). "
-        "- confiance: 0.0 a 1.0. Haute si signaux clairs, basse si ambigu. "
-        "- note: une phrase courte justifiant ton choix.\n\n"
+        "Analyse la bio, les legendes" + (" et les photos" if has_images else "") + " ci-dessous." + img_instruction + " "
+        "IMPORTANT: reponds UNIQUEMENT avec un objet JSON brut. Pas de texte avant ou apres, pas de markdown, pas de ```json, pas de liste a puces. Juste le JSON. "
+        "Champs obligatoires: "
+        "\"sexe\" (homme|femme|autre|indetermine), "
+        "\"niches\" (tableau parmi: " + _IG_NICHES + "), "
+        "\"marche\" (FR|US|autre, selon la langue), "
+        "\"confiance\" (0.0 a 1.0), "
+        "\"note\" (une phrase courte).\n"
+        "Exemple de reponse attendue: {\"sexe\":\"femme\",\"niches\":[\"GFE\",\"Fitness\"],\"marche\":\"FR\",\"confiance\":0.85,\"note\":\"Contenu suggestif avec lien OF\"}\n\n"
         f"Username: @{handle}\n"
         f"Nom: {full_name}\n"
         f"Bio: {bio or '(vide)'}\n"
@@ -188,16 +189,27 @@ async def qualify_account(db: AsyncSession, source_id) -> dict:
     else:
         _img_urls = []
 
-    # Also collect image URLs from existing inspirations if no fresh fetch
+    # Collect image URLs from existing inspirations if no fresh fetch
     if not _img_urls:
         _img_urls = []
+        try:
+            iq = (
+                select(Inspiration.thumbnail_url)
+                .where(Inspiration.source_id == source_id, Inspiration.thumbnail_url.isnot(None))
+                .order_by(Inspiration.saved_at.desc())
+                .limit(3)
+            )
+            iresult = await db.execute(iq)
+            _img_urls = [u for u in iresult.scalars().all() if u and u.strip()]
+        except Exception:
+            pass
 
     # Skip accounts with no data (not yet scanned — keep pending)
     if not bio and not captions and followers == 0:
         logger.info("skipping @%s: no bio, no captions, 0 followers — not yet scanned", handle)
         return {"handle": handle, "status": "pending", "skipped": True, "reason": "not yet scanned"}
 
-    prompt = _build_prompt(handle, full_name, bio, followers, captions)
+    prompt = _build_prompt(handle, full_name, bio, followers, captions, has_images=len(_img_urls) > 0)
 
     # Download images as base64 for vision model (max 3, 1 per post)
     image_b64s = []
@@ -255,8 +267,26 @@ async def qualify_account(db: AsyncSession, source_id) -> dict:
             else:
                 parsed = json.loads(clean)
     except (json.JSONDecodeError, TypeError, KeyError) as e:
-        logger.warning("Parse failed for @%s: %s — raw: %s", handle, e, str(ai_resp)[:200])
-        return {"error": f"Parse failed: {str(ai_resp)[:100]}"}
+        # Fallback: try to extract fields from markdown/text response
+        text_raw = str(ai_resp).lower()
+        _sex_m = re.search(r"sexe[^:]*:\s*\**\s*(homme|femme|autre|indetermine)", text_raw)
+        if _sex_m:
+            _niches_found = []
+            for n in _IG_NICHES.split(", "):
+                if n.lower() in text_raw:
+                    _niches_found.append(n)
+            _mkt_m = re.search(r"march[eé][^:]*:\s*\**\s*(fr|us|autre)", text_raw)
+            parsed = {
+                "sexe": _sex_m.group(1),
+                "niches": _niches_found,
+                "marche": _mkt_m.group(1).upper() if _mkt_m else "FR",
+                "confiance": 0.5,
+                "note": "parsed from text fallback",
+            }
+            logger.info("fallback parse for @%s: sexe=%s, niches=%s", handle, parsed["sexe"], _niches_found)
+        else:
+            logger.warning("Parse failed for @%s: %s — raw: %s", handle, e, str(ai_resp)[:200])
+            return {"error": f"Parse failed: {str(ai_resp)[:100]}"}
 
     sexe = (parsed.get("sexe") or "").lower().strip()
     raw_niches = parsed.get("niches") or []
