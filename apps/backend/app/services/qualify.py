@@ -119,28 +119,30 @@ def _extract_image_url(item: dict) -> str | None:
 def _build_prompt(handle: str, full_name: str, bio: str, followers: int, captions: list[str], has_images: bool = False) -> str:
     """Build the qualification prompt."""
     prompt = (
-        "Tu analyses des comptes Instagram de creatrices de contenu. "
-        "Ces comptes sont SFW (pas de nudite sur IG) mais appartiennent a des modeles qui monetisent leur image via des plateformes tierces (OnlyFans, MYM, etc). "
-        "Le lien n'est jamais direct (sinon ban), il passe par un Linktree ou un lien en bio. "
-        "Tu dois determiner:\n"
-        "1. Le sexe de la personne qui tient le compte\n"
-        "2. Si c'est bien une creatrice/modele (et pas un brand, un media, un meme page, un photographe, un coach, etc.)\n"
-        "3. Son style/esthetique parmi les niches ci-dessous\n"
-        "4. Son marche (langue de la bio et des legendes)\n\n"
+        "Tu analyses un compte Instagram. "
+        "Determine:\n"
+        "1. Le sexe de la personne (homme/femme/autre/indetermine)\n"
+        "2. Si c'est un compte personnel tenu par une personne (pas un brand, media, meme page, photographe, agence, boutique)\n"
+        "3. L'esthetique/style parmi les niches ci-dessous\n"
+        "4. Le marche (langue de la bio et legendes)\n\n"
     )
     prompt += _NICHE_DEFS + "\n"
     prompt += (
+        "Regle simple: si le compte est tenu par une femme et que le contenu est centre sur son image/apparence → c'est une creatrice. "
+        "Peu importe s'il y a du contenu suggestif ou non: cosplay, fitness, lifestyle, art, mode, selfies = creatrice.\n"
+        "Seuls les comptes qui ne sont PAS tenus par une personne (marques, medias, memes, agences, photographes) sont rejetes.\n\n"
         "IMPORTANT: reponds UNIQUEMENT avec un objet JSON brut. "
         "Pas de texte avant ou apres, pas de markdown, pas de ```json. Juste le JSON.\n"
         "Champs: \"sexe\" (homme|femme|autre|indetermine), "
+        "\"est_personnel\" (true si c'est un compte personnel d'une personne, false si brand/media/agence), "
         "\"niches\" (tableau de niches qui collent, [] si aucune), "
-        "\"marche\" (FR|US|autre), "
+        "\"marche\" (FR|US|ES|autre), "
         "\"confiance\" (0.0 a 1.0), "
         "\"note\" (une phrase courte justifiant).\n"
-        "Exemple: {\"sexe\":\"femme\",\"niches\":[\"Alt / Gothic\",\"Petite\"],\"marche\":\"FR\",\"confiance\":0.85,\"note\":\"Tatouages, piercings, style sombre, lien Linktree en bio\"}\n\n"
+        "Exemple: {\"sexe\":\"femme\",\"est_personnel\":true,\"niches\":[\"Alt / Gothic\",\"Petite\"],\"marche\":\"FR\",\"confiance\":0.85,\"note\":\"Tatouages, piercings, style sombre, contenu centre sur son apparence\"}\n\n"
     )
     if has_images:
-        prompt += "Des photos de ses posts sont jointes. Analyse le style visuel, le physique, la mise en scene pour determiner les niches.\n\n"
+        prompt += "Une description visuelle de ses photos est fournie plus bas. Utilise-la pour determiner les niches.\n\n"
     prompt += f"Username: @{handle}\n"
     prompt += f"Nom complet: {full_name or '(inconnu)'}\n"
     prompt += f"Bio: {bio or '(vide)'}\n"
@@ -350,8 +352,9 @@ async def qualify_account(db: AsyncSession, source_id) -> dict:
     # Map niches to IDs
     niche_ids = _map_niches(raw_niches)
 
-    # Determine if model: femme with niches = model, everything else = rejected
-    is_model = sexe == "femme" and len(niche_ids) > 0
+    # Determine if model: femme + compte personnel = model
+    est_personnel = parsed.get("est_personnel", True)  # default true for backward compat
+    is_model = sexe == "femme" and est_personnel is True
 
     # Update source
     source.is_model = is_model
