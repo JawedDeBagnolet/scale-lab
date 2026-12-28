@@ -182,7 +182,7 @@ async def _check_target(
             select(Snipe).where(
                 Snipe.inspiration_id == inspiration.id,
                 Snipe.pool_id == pool.id,
-            )
+            ).limit(1)
         )).scalar_one_or_none()
         if existing_snipe:
             seen_set.add(pk)
