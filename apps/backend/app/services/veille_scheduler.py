@@ -89,50 +89,158 @@ async def _run_refresh(plat: str, period: int):
             logger.warning("veille scheduler: failed to log refresh event: %s", str(e)[:100])
 
 
-async def _run_discover(plat: str, period: int):
-    """Discovery scan: explore following of qualified accounts to find new models."""
-    handles = await _get_qualified_handles(plat)
-    if not handles:
-        logger.info("auto discover %s: no qualified accounts, skipping", plat)
+async def _run_discover(plat: str, period: int, batch_size: int = 10, following_per_source: int = 20):
+    """Discovery scan: explore following of qualified accounts to find new models.
+
+    - Takes qualified accounts whose following have NOT been fully explored yet
+    - Resumes from where we left off (following_cursor)
+    - Marks accounts as exhausted when all following have been read
+    - Qualifies ALL newly discovered accounts
+    - Does NOT fetch posts (that's refresh's job)
+    """
+    from app.services.veille import _build_scraper_pool, _download_thumb
+    from app.services.qualify import qualify_account
+
+    # 1. Get qualified accounts with unexplored following
+    async with AsyncSessionLocal() as db:
+        q = (
+            select(VeilleSource)
+            .where(
+                VeilleSource.plateforme == plat,
+                VeilleSource.qualification_status == "qualified",
+                VeilleSource.following_exhausted == False,
+                VeilleSource.user_pk.isnot(None),
+            )
+            .order_by(VeilleSource.created_at.asc())
+            .limit(batch_size)
+        )
+        result = await db.execute(q)
+        sources_to_explore = result.scalars().all()
+
+    if not sources_to_explore:
+        logger.info("auto discover %s: all qualified accounts fully explored", plat)
         return
 
-    # Use a subset as seeds (max 10 to avoid overloading proxy)
-    seeds = handles[:10]
-    logger.info("auto discover %s: exploring following of %d accounts (period=%dd)", plat, len(seeds), period)
+    logger.info("auto discover %s: exploring following of %d accounts", plat, len(sources_to_explore))
 
-    if plat == "th":
-        from app.services.veille import run_scan_th_background, get_scan_status_th
-        await run_scan_th_background(
-            seeds=seeds,
-            period=period,
-            per_source=20,
-            explorer_following=20,
-            expansion=1,
-            sources_per_wave=10,
-        )
-        result = get_scan_status_th() or {}
-    else:
-        from app.services.veille import run_scan_background, get_scan_status
-        await run_scan_background(
-            seeds=seeds, period=period, per_source=12,
-            explorer_following=20, expansion=1,
-            sources_per_wave=10, comptes_per_source=5,
-        )
-        result = get_scan_status() or {}
-
-    logger.info(
-        "auto discover %s done: %d sources created, %d posts new, %d waves",
-        plat, result.get("sources_created", 0), result.get("posts_new", 0), result.get("wave", 0),
-    )
-
-    # Qualify newly discovered accounts
-    from app.services.qualify import qualify_pending
-
+    # 2. Build scraper pool
     async with AsyncSessionLocal() as db:
-        qualified = await qualify_pending(db, limit=20)
-        logger.info("auto discover %s: qualified %d pending accounts", plat, len(qualified))
+        pool = await _build_scraper_pool(db)
+    if not pool:
+        logger.error("auto discover %s: no scraper available", plat)
+        return
 
-    # Log the event
+    # 3. Build set of all known handles
+    async with AsyncSessionLocal() as db:
+        known_q = select(VeilleSource.handle).where(VeilleSource.plateforme == plat)
+        known_result = await db.execute(known_q)
+        known_handles = {h.lower() for h in known_result.scalars().all() if h}
+
+    # 4. Explore following for each source
+    total_discovered = 0
+    explored_handles = []
+    scraper_idx = 0
+
+    for source in sources_to_explore:
+        feed = pool[scraper_idx % len(pool)]["feed"]
+        scraper_idx += 1
+
+        cursor = source.following_cursor
+        new_users = []
+        final_cursor = cursor
+        exhausted = False
+
+        try:
+            max_id = cursor
+            pages_fetched = 0
+            while len(new_users) < following_per_source and pages_fetched < 10:
+                result = await feed.get_following(source.user_pk, count=50, max_id=max_id)
+                users = result.get("users", [])
+                if not users:
+                    exhausted = True
+                    break
+                for u in users:
+                    uname = (u.get("username") or "").lower()
+                    if uname and uname not in known_handles and not u.get("is_private", False):
+                        new_users.append(u)
+                        known_handles.add(uname)
+                        if len(new_users) >= following_per_source:
+                            break
+                if not result.get("has_more"):
+                    exhausted = True
+                    break
+                max_id = result.get("next_max_id")
+                final_cursor = max_id
+                pages_fetched += 1
+                await asyncio.sleep(1)
+        except Exception as e:
+            logger.warning("auto discover %s: @%s following fetch failed: %s", plat, source.handle, str(e)[:80])
+
+        # 5. Save discovered accounts to DB
+        async with AsyncSessionLocal() as db:
+            src = await db.get(VeilleSource, source.id)
+            if src:
+                src.following_cursor = final_cursor if not exhausted else src.following_cursor
+                src.following_exhausted = exhausted
+                await db.commit()
+
+            for u in new_users:
+                uname = (u.get("username") or "").lower()
+                # Check not already in DB (race condition safety)
+                exists = await db.execute(
+                    select(VeilleSource).where(
+                        VeilleSource.handle == uname, VeilleSource.plateforme == plat
+                    ).limit(1)
+                )
+                if exists.scalar_one_or_none():
+                    continue
+
+                u_pk = str(u.get("pk", ""))
+                pic_url = u.get("hd_profile_pic_url") or u.get("profile_pic_url") or ""
+                # Upload pic to R2
+                if pic_url and u_pk:
+                    perm_pic = await _download_thumb(pic_url, f"pp_{plat}_{u_pk}.jpg")
+                    if perm_pic:
+                        pic_url = perm_pic
+
+                new_source = VeilleSource(
+                    handle=uname,
+                    plateforme=plat,
+                    user_pk=u_pk,
+                    full_name=u.get("full_name", ""),
+                    profile_pic_url=pic_url,
+                    follower_count=u.get("follower_count", 0),
+                    following_count=u.get("following_count", 0),
+                    is_verified=u.get("is_verified", False),
+                    biography=u.get("biography", ""),
+                    qualification_status="pending",
+                    active=True,
+                )
+                db.add(new_source)
+                total_discovered += 1
+
+            await db.commit()
+
+        explored_handles.append(source.handle)
+        logger.info(
+            "auto discover %s: @%s → %d new following (exhausted=%s)",
+            plat, source.handle, len(new_users), exhausted,
+        )
+        await asyncio.sleep(2)  # rate limit between sources
+
+    logger.info("auto discover %s: explored %d accounts, found %d new", plat, len(explored_handles), total_discovered)
+
+    # 6. Qualify ALL newly discovered accounts
+    if total_discovered > 0:
+        async with AsyncSessionLocal() as db:
+            from app.services.qualify import qualify_pending
+            qualified = await qualify_pending(db, limit=total_discovered + 10)
+            n_qualified = sum(1 for r in qualified if r.get("is_model"))
+            logger.info("auto discover %s: qualified %d/%d new accounts as models", plat, n_qualified, len(qualified))
+    else:
+        n_qualified = 0
+
+    # 7. Log event
     async with AsyncSessionLocal() as db:
         from app.models.log import Event
         try:
@@ -140,15 +248,15 @@ async def _run_discover(plat: str, period: int):
                 module="veille",
                 event_type="veille.scan",
                 level="info",
-                message=f"Auto discover {plat}: {result.get('sources_created', 0)} new sources, {result.get('posts_new', 0)} new posts",
+                message=f"Auto discover {plat}: {total_discovered} new sources, {n_qualified} qualified",
                 meta={
                     "kind": "discover",
                     "plat": plat,
-                    "seeds": seeds,
-                    "waves": result.get("waves_completed", 0),
-                    "analysed": len(seeds),
-                    "qualified": result.get("sources_created", 0),
-                    "posts": result.get("posts_found", 0),
+                    "seeds": explored_handles,
+                    "waves": 0,
+                    "analysed": len(explored_handles),
+                    "qualified": n_qualified,
+                    "posts": 0,
                     "dur": "-",
                 },
             ))
@@ -332,9 +440,11 @@ async def check_and_run():
                 logger.error("auto refresh %s failed: %s", plat, str(e)[:200])
 
         if today in discover_days:
-            logger.info("auto: today is discover day for %s (day %d)", plat, today)
+            discover_batch = plat_cfg.get("discover_batch", 10)
+            following_per = plat_cfg.get("following_per_source", 20)
+            logger.info("auto: today is discover day for %s (day %d, batch=%d, following=%d)", plat, today, discover_batch, following_per)
             try:
-                await _run_discover(plat, period)
+                await _run_discover(plat, period, batch_size=discover_batch, following_per_source=following_per)
             except Exception as e:
                 logger.error("auto discover %s failed: %s", plat, str(e)[:200])
 

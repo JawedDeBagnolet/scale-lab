@@ -31,6 +31,9 @@ class VeilleSource(Base):
     is_model: Mapped[bool | None] = mapped_column(Boolean)  # True = model account, False = brand/media/other
     niche_labels: Mapped[list | None] = mapped_column(JSONB)  # ["GFE", "Fitness", ...]
     reject_reason: Mapped[str | None] = mapped_column(String(200))  # why rejected (brand, media, etc.)
+    # Following exploration tracking (for discovery scan)
+    following_cursor: Mapped[str | None] = mapped_column(String(200))  # IG pagination max_id
+    following_exhausted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # True = all following read
     last_checked: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
