@@ -79,8 +79,8 @@ async def _run_refresh(plat: str, period: int):
                     "seeds": [],
                     "waves": 0,
                     "analysed": len(handles),
-                    "qualified": result.get("sources_updated", 0),
-                    "posts": result.get("posts_found", 0),
+                    "qualified": len(handles),
+                    "posts": result.get("posts_new", 0),
                     "dur": "-",
                 },
             ))
