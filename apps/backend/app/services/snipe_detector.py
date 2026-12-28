@@ -226,12 +226,24 @@ async def _ensure_source(db, username: str, user: dict, plateforme: str) -> Veil
     if existing:
         return existing
 
+    # Download pic to R2 for permanent storage
+    pic_url = user.get("hd_profile_pic_url") or user.get("profile_pic_url", "")
+    user_pk = str(user.get("pk", ""))
+    if pic_url and user_pk:
+        try:
+            from app.services.veille import _download_thumb
+            perm_pic = await _download_thumb(pic_url, f"pp_{plateforme}_{user_pk}.jpg")
+            if perm_pic:
+                pic_url = perm_pic
+        except Exception:
+            pass
+
     source = VeilleSource(
         handle=username,
         plateforme=plateforme,
-        user_pk=str(user.get("pk", "")),
+        user_pk=user_pk,
         full_name=user.get("full_name", ""),
-        profile_pic_url=user.get("profile_pic_url", ""),
+        profile_pic_url=pic_url,
         follower_count=user.get("follower_count", 0),
         is_verified=user.get("is_verified", False),
         last_checked=datetime.now(UTC),
@@ -245,7 +257,7 @@ async def _ensure_source(db, username: str, user: dict, plateforme: str) -> Veil
 async def _ensure_inspiration(db, source: VeilleSource, post: dict, plateforme: str) -> Inspiration:
     """Get or create Inspiration for this post."""
     pk = str(post.get("pk", ""))
-    q = select(Inspiration).where(Inspiration.media_pk == pk)
+    q = select(Inspiration).where(Inspiration.media_pk == pk).limit(1)
     existing = (await db.execute(q)).scalar_one_or_none()
     if existing:
         # Update stats
