@@ -403,6 +403,21 @@ async def enrich_missing_pics(
     return {"enriched": enriched, "total": len(sources)}
 
 
+# --- Discover ----------------------------------------------------------------
+
+@router.post("/discover")
+async def discover(
+    batch: int = Query(default=5, ge=1, le=50),
+    following: int = Query(default=20, ge=5, le=100),
+):
+    """Manually trigger a discovery run."""
+    import asyncio
+    from app.services.veille_scheduler import _run_discover
+
+    asyncio.create_task(_run_discover("ig", period=7, batch_size=batch, following_per_source=following))
+    return {"status": "started", "batch": batch, "following_per_source": following}
+
+
 # --- Scan -------------------------------------------------------------------
 
 @router.post("/scan")
