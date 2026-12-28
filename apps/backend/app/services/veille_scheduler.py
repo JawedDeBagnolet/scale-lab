@@ -142,39 +142,56 @@ async def _run_discover(plat: str, period: int, batch_size: int = 10, following_
     scraper_idx = 0
 
     for source in sources_to_explore:
-        feed = pool[scraper_idx % len(pool)]["feed"]
-        scraper_idx += 1
-
         cursor = source.following_cursor
         new_users = []
         final_cursor = cursor
         exhausted = False
+        used_scraper = None
 
-        try:
-            max_id = cursor
-            pages_fetched = 0
-            while len(new_users) < following_per_source and pages_fetched < 10:
-                result = await feed.get_following(source.user_pk, count=50, max_id=max_id)
-                users = result.get("users", [])
-                if not users:
-                    exhausted = True
-                    break
-                for u in users:
-                    uname = (u.get("username") or "").lower()
-                    if uname and uname not in known_handles and not u.get("is_private", False):
-                        new_users.append(u)
-                        known_handles.add(uname)
-                        if len(new_users) >= following_per_source:
-                            break
-                if not result.get("has_more"):
-                    exhausted = True
-                    break
-                max_id = result.get("next_max_id")
-                final_cursor = max_id
-                pages_fetched += 1
+        # Try each scraper until one succeeds (handles 403)
+        for attempt in range(len(pool)):
+            idx = (scraper_idx + attempt) % len(pool)
+            feed = pool[idx]["feed"]
+            scraper_handle = pool[idx].get("handle", f"scraper-{idx}")
+
+            try:
+                max_id = cursor
+                pages_fetched = 0
+                while len(new_users) < following_per_source and pages_fetched < 10:
+                    result = await feed.get_following(source.user_pk, count=50, max_id=max_id)
+                    users = result.get("users", [])
+                    if not users:
+                        exhausted = True
+                        break
+                    for u in users:
+                        uname = (u.get("username") or "").lower()
+                        if uname and uname not in known_handles and not u.get("is_private", False):
+                            new_users.append(u)
+                            known_handles.add(uname)
+                            if len(new_users) >= following_per_source:
+                                break
+                    if not result.get("has_more"):
+                        exhausted = True
+                        break
+                    max_id = result.get("next_max_id")
+                    final_cursor = max_id
+                    pages_fetched += 1
+                    await asyncio.sleep(1)
+                used_scraper = scraper_handle
+                break  # success, no need to retry
+            except Exception as e:
+                err_str = str(e)[:80]
+                is_403 = "403" in err_str
+                logger.warning(
+                    "auto discover %s: @%s following fetch failed with scraper %s: %s%s",
+                    plat, source.handle, scraper_handle, err_str,
+                    " — retrying with next scraper" if is_403 and attempt < len(pool) - 1 else "",
+                )
+                if not is_403:
+                    break  # non-403 error, don't retry
                 await asyncio.sleep(1)
-        except Exception as e:
-            logger.warning("auto discover %s: @%s following fetch failed: %s", plat, source.handle, str(e)[:80])
+
+        scraper_idx += 1
 
         # 5. Save discovered accounts to DB
         async with AsyncSessionLocal() as db:
@@ -223,8 +240,8 @@ async def _run_discover(plat: str, period: int, batch_size: int = 10, following_
 
         explored_handles.append(source.handle)
         logger.info(
-            "auto discover %s: @%s → %d new following (exhausted=%s)",
-            plat, source.handle, len(new_users), exhausted,
+            "auto discover %s: @%s → %d new following (exhausted=%s, scraper=%s)",
+            plat, source.handle, len(new_users), exhausted, used_scraper or "none",
         )
         await asyncio.sleep(2)  # rate limit between sources
 
