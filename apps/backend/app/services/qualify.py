@@ -182,61 +182,106 @@ async def qualify_account(db: AsyncSession, source_id) -> dict:
     _pic = source.profile_pic_url or ""
     _pic_is_cdn = "cdninstagram.com" in _pic or "fbcdn.net" in _pic
     needs_enrich = (not bio and followers == 0) or not _pic or _pic_is_cdn
-    if needs_enrich and source.user_pk and source.plateforme == "ig":
+    if needs_enrich and source.user_pk and source.plateforme in ("ig", "th"):
         try:
-            from app.services.veille import _build_scraper_pool, _fetch_feed_items
-            pool = await _build_scraper_pool(db)
-            if pool:
-                feed = pool[0]["feed"]  # use first available scraper
+            if source.plateforme == "th":
+                from app.services.veille import _build_th_scraper_pool, _download_thumb
+                th_pool = await _build_th_scraper_pool(db)
+                if th_pool:
+                    scraper = th_pool[0]["scraper"]
 
-                # 1. Fetch profile info (bio, followers, pic)
-                info = await feed.get_user_info(source.user_pk)
-                if info:
-                    if not bio:
-                        bio = info.get("biography", "") or ""
-                        source.biography = bio
-                    if not full_name or full_name == handle:
-                        full_name = info.get("full_name", "") or full_name
-                        source.full_name = full_name
-                    if followers == 0:
-                        followers = info.get("follower_count", 0) or 0
-                        source.follower_count = followers
-                        source.following_count = info.get("following_count", 0)
-                    pic = info.get("hd_profile_pic_url") or info.get("profile_pic_url")
-                    if pic:
-                        # Download to R2 for permanent storage (IG CDN URLs expire)
-                        from app.services.veille import _download_thumb
-                        perm_pic = await _download_thumb(pic, f"pp_ig_{source.user_pk}.jpg")
-                        source.profile_pic_url = perm_pic or pic
-                    await db.commit()
-                    logger.info("enriched @%s: bio=%d chars, followers=%d, pic=%s", handle, len(bio), followers, bool(pic))
+                    # 1. Fetch profile info
+                    info = await scraper.get_user_info(source.user_pk)
+                    if info:
+                        if not bio:
+                            bio = info.get("biography", "") or info.get("text", "") or ""
+                            source.biography = bio
+                        if not full_name or full_name == handle:
+                            full_name = info.get("full_name", "") or full_name
+                            source.full_name = full_name
+                        if followers == 0:
+                            followers = info.get("follower_count", 0) or 0
+                            source.follower_count = followers
+                            source.following_count = info.get("following_count", 0)
+                        pic = info.get("hd_profile_pic_url") or info.get("profile_pic_url")
+                        if pic:
+                            perm_pic = await _download_thumb(pic, f"pp_th_{source.user_pk}.jpg")
+                            source.profile_pic_url = perm_pic or pic
+                        await db.commit()
+                        logger.info("enriched @%s (th): bio=%d chars, followers=%d, pic=%s", handle, len(bio), followers, bool(pic))
 
-                # 2. Fetch 3 recent posts for captions + 1 image each (needed for LLM vision)
-                if not captions:
-                    try:
-                        import asyncio as _aio
-                        await _aio.sleep(1)  # rate limit
-                        items = await _fetch_feed_items(feed, source.user_pk, per_source=3)
-                        _img_urls = []
-                        for item in items[:5]:
-                            cap = (item.get("caption") or {})
-                            cap_text = cap.get("text", "") if isinstance(cap, dict) else str(cap)
-                            if cap_text and cap_text.strip():
-                                captions.append(cap_text.strip())
-                            # Collect 1 image per post (max 3)
-                            if len(_img_urls) < 3:
-                                img = _extract_image_url(item)
-                                if img:
-                                    _img_urls.append(img)
-                        if captions:
-                            logger.info("fetched %d captions + %d images for @%s", len(captions), len(_img_urls), handle)
-                    except Exception as ce:
-                        logger.warning("captions fetch @%s failed: %s", handle, str(ce)[:80])
-                        _img_urls = []
+                    # 2. Fetch recent threads for captions + images
+                    if not captions:
+                        try:
+                            import asyncio as _aio
+                            await _aio.sleep(1)
+                            posts = await scraper.get_user_threads_all(source.user_pk, max_posts=3)
+                            for post in posts[:5]:
+                                # Threads post caption
+                                cap_text = post.get("caption", {})
+                                if isinstance(cap_text, dict):
+                                    cap_text = cap_text.get("text", "")
+                                if not cap_text:
+                                    cap_text = post.get("text_post_app_info", {}).get("share_info", {}).get("quoted_text", "")
+                                if cap_text and cap_text.strip():
+                                    captions.append(cap_text.strip())
+                                # Collect images
+                                if len(_img_urls) < 3:
+                                    img = _extract_image_url(post)
+                                    if img:
+                                        _img_urls.append(img)
+                            if captions:
+                                logger.info("fetched %d captions + %d images for @%s (th)", len(captions), len(_img_urls), handle)
+                        except Exception as ce:
+                            logger.warning("threads fetch @%s failed: %s", handle, str(ce)[:80])
+            else:
+                from app.services.veille import _build_scraper_pool, _fetch_feed_items, _download_thumb
+                pool = await _build_scraper_pool(db)
+                if pool:
+                    feed = pool[0]["feed"]
+
+                    # 1. Fetch profile info (bio, followers, pic)
+                    info = await feed.get_user_info(source.user_pk)
+                    if info:
+                        if not bio:
+                            bio = info.get("biography", "") or ""
+                            source.biography = bio
+                        if not full_name or full_name == handle:
+                            full_name = info.get("full_name", "") or full_name
+                            source.full_name = full_name
+                        if followers == 0:
+                            followers = info.get("follower_count", 0) or 0
+                            source.follower_count = followers
+                            source.following_count = info.get("following_count", 0)
+                        pic = info.get("hd_profile_pic_url") or info.get("profile_pic_url")
+                        if pic:
+                            perm_pic = await _download_thumb(pic, f"pp_ig_{source.user_pk}.jpg")
+                            source.profile_pic_url = perm_pic or pic
+                        await db.commit()
+                        logger.info("enriched @%s: bio=%d chars, followers=%d, pic=%s", handle, len(bio), followers, bool(pic))
+
+                    # 2. Fetch 3 recent posts for captions + 1 image each
+                    if not captions:
+                        try:
+                            import asyncio as _aio
+                            await _aio.sleep(1)
+                            items = await _fetch_feed_items(feed, source.user_pk, per_source=3)
+                            for item in items[:5]:
+                                cap = (item.get("caption") or {})
+                                cap_text = cap.get("text", "") if isinstance(cap, dict) else str(cap)
+                                if cap_text and cap_text.strip():
+                                    captions.append(cap_text.strip())
+                                if len(_img_urls) < 3:
+                                    img = _extract_image_url(item)
+                                    if img:
+                                        _img_urls.append(img)
+                            if captions:
+                                logger.info("fetched %d captions + %d images for @%s", len(captions), len(_img_urls), handle)
+                        except Exception as ce:
+                            logger.warning("captions fetch @%s failed: %s", handle, str(ce)[:80])
+                            _img_urls = []
         except Exception as e:
             logger.warning("profile fetch @%s failed: %s", handle, str(e)[:80])
-    else:
-        _img_urls = []
 
     # Collect image URLs from existing inspirations if no fresh fetch
     if not _img_urls:
