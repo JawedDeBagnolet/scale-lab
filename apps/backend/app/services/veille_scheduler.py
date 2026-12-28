@@ -101,6 +101,11 @@ async def _run_discover(plat: str, period: int, batch_size: int = 10, following_
     from app.services.veille import _build_scraper_pool, _download_thumb
     from app.services.qualify import qualify_account
 
+    # Only IG and Threads supported (X has no following API)
+    if plat not in ("ig", "th"):
+        logger.info("auto discover %s: platform not supported for discovery, skipping", plat)
+        return
+
     # 1. Get qualified accounts with unexplored following
     async with AsyncSessionLocal() as db:
         q = (
@@ -123,9 +128,13 @@ async def _run_discover(plat: str, period: int, batch_size: int = 10, following_
 
     logger.info("auto discover %s: exploring following of %d accounts", plat, len(sources_to_explore))
 
-    # 2. Build scraper pool
+    # 2. Build scraper pool (IG or Threads)
     async with AsyncSessionLocal() as db:
-        pool = await _build_scraper_pool(db)
+        if plat == "th":
+            from app.services.veille import _build_th_scraper_pool
+            pool = await _build_th_scraper_pool(db)
+        else:
+            pool = await _build_scraper_pool(db)
     if not pool:
         logger.error("auto discover %s: no scraper available", plat)
         return
@@ -151,7 +160,8 @@ async def _run_discover(plat: str, period: int, batch_size: int = 10, following_
         # Try each scraper until one succeeds (handles 403)
         for attempt in range(len(pool)):
             idx = (scraper_idx + attempt) % len(pool)
-            feed = pool[idx]["feed"]
+            # IG: get_following is on feed client; Threads: on scraper directly
+            feed = pool[idx].get("feed") or pool[idx].get("scraper")
             scraper_handle = pool[idx].get("handle", f"scraper-{idx}")
 
             try:
