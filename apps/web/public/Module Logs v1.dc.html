@@ -637,7 +637,11 @@ class Component extends DCLogic {
       };
       const groups = []; list.forEach(e => { const h = Math.floor(e.t / 36e5); let g = groups[groups.length - 1]; if (!g || g.h !== h) { g = { h, items: [] }; groups.push(g); } g.items.push(e); });
       const today = new Date(); today.setHours(0, 0, 0, 0);
-      out.groups = groups.map(g => { const d = new Date(g.h * 36e5); const H = d.getHours(); const isToday = d >= today; return { label: this.pad(H) + ' h – ' + this.pad((H + 1) % 24) + ' h', sub: (isToday ? 'Aujourd\'hui' : 'Hier') + ' · ' + g.items.length + ' événement' + (g.items.length > 1 ? 's' : ''),
+      const yesterday = new Date(today); yesterday.setDate(yesterday.getDate() - 1);
+      const _jours = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+      const _mois = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+      const _dayLabel = d => d >= today ? 'Aujourd\'hui' : d >= yesterday ? 'Hier' : _jours[d.getDay()] + ' ' + d.getDate() + ' ' + _mois[d.getMonth()];
+      out.groups = groups.map(g => { const d = new Date(g.h * 36e5); const H = d.getHours(); return { label: this.pad(H) + ' h – ' + this.pad((H + 1) % 24) + ' h', sub: _dayLabel(d) + ' · ' + g.items.length + ' événement' + (g.items.length > 1 ? 's' : ''),
         mix: ['error', 'warn'].map(k => ({ k, n: g.items.filter(e => e.lvl === k).length })).filter(x => x.n).map(x => ({ v: x.n + ' ' + (x.k === 'error' ? 'erreur' + (x.n > 1 ? 's' : '') : 'avert.'), style: { ...this.badge(this.LV[x.k][1]), height: 20, fontSize: 10.5 } })),
         rows: g.items.map(e => { const L = this.LV[e.lvl] || this.LV.info; const m = this.mod(e.mod); const inc = e.key && s.incs[e.key]; return { time: this.hms(e.t), lvl: L[0], lvlIcon: L[2], lvlStyle: { ...this.badge(L[1]), height: 22, fontSize: 11, justifySelf: 'start' }, mod: m[1], modIcon: m[2], msg: e.msg,
           open: () => this.setState({ evView: e.id }), hasInc: !!inc && inc.count > 1, incCount: inc ? inc.count : 0, openInc: ev => { if (ev) ev.stopPropagation(); this.openRes(e.key); }, openIncOld: () => this.setState({ tab: 'incidents', incF: inc.status === 'resolved' ? 'resolved' : inc.status, openInc: e.key }),
